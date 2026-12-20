@@ -86,6 +86,31 @@ function rainFrame(dt) {
   }
   rain.geometry.attributes.position.needsUpdate = true;
 }
+// el perrito (low-poly) que invade la cancha
+let dogG = null;
+function buildDog() {
+  const g = new THREE.Group(), fur = new THREE.MeshStandardMaterial({ color: '#b5793f', roughness: 0.8 }), dark = new THREE.MeshStandardMaterial({ color: '#3b2414', roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 0.45), fur); body.position.y = 0.6; g.add(body);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.38), fur); head.position.set(0.68, 0.88, 0); g.add(head);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.22), dark); snout.position.set(0.95, 0.8, 0); g.add(snout);
+  for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.12), dark); ear.position.set(0.62, 1.12, s * 0.14); g.add(ear); }
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.09), fur); tail.position.set(-0.7, 0.85, 0); tail.rotation.z = 0.7; tail.name = 'tail'; g.add(tail);
+  g.userData.legs = [];
+  for (const [x, z] of [[0.38, 0.15], [0.38, -0.15], [-0.38, 0.15], [-0.38, -0.15]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.12), fur); l.geometry.translate(0, -0.21, 0); l.position.set(x, 0.42, z); g.add(l); g.userData.legs.push(l); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); g.scale.setScalar(1.3); g.visible = false; scene.add(g);
+  return g;
+}
+function dogFrame(m, t) {
+  if (!m || !m.dog) { if (dogG) dogG.visible = false; return; }
+  if (!dogG) dogG = buildDog();
+  const d = m.dog; dogG.visible = true;
+  dogG.position.set(d.x, 0, d.z);
+  const vx = Math.cos(d.t * 2.6) * 4 * 2.6, vz = d.dir * ((2 * WD + 6) / 6); dogG.rotation.y = -Math.atan2(vz, vx);
+  dogG.userData.legs.forEach((l, i) => { l.rotation.z = Math.sin(t * 18 + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.7; });
+  const tl = dogG.getObjectByName('tail'); if (tl) tl.rotation.x = Math.sin(t * 20) * 0.6;
+}
+// foto: renderiza este cuadro y devuelve la imagen
+export function snapshotJPG() { try { renderer.render(scene, camera); return canvas.toDataURL('image/jpeg', 0.88); } catch { return null; } }
 let nightG = null;
 function applyNight(on, e) {
   if (nightG) { scene.remove(nightG); nightG.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); nightG = null; }
@@ -281,6 +306,7 @@ export function draw(m, dt, t, me, opts = {}) {
   crowd.instanceMatrix.needsUpdate = true;
   // confeti
   try { rainFrame(dt); } catch { /* */ }
+  try { dogFrame(m, t); } catch { /* */ }
   if (confLife > 0) {
     confLife -= dt;
     for (let i = 0; i < confPos.length / 3; i++) { confVel[i * 3 + 1] -= 6 * dt; confVel[i * 3] *= 0.99; confVel[i * 3 + 2] *= 0.99; for (let k = 0; k < 3; k++) confPos[i * 3 + k] += confVel[i * 3 + k] * dt; if (confPos[i * 3 + 1] < 0) confPos[i * 3 + 1] = 0; }

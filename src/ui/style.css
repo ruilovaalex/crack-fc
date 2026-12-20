@@ -189,3 +189,5 @@ table.mini td { padding: 3px 6px; border-bottom: 1px solid #1d2c44; }
 .mtro { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
 .mtro span { display: flex; flex-direction: column; align-items: center; font-size: 26px; filter: drop-shadow(0 0 8px rgba(250,204,21,.6)); animation: tglow 1.6s ease-in-out infinite alternate; }
 .mtro small { font-size: 9px; opacity: .8; max-width: 70px; text-align: center; }
+
+.photo-btn { display: inline-block; background: #facc15; color: #111; font-weight: 900; padding: 8px 14px; border-radius: 8px; text-decoration: none; margin-right: 10px; }

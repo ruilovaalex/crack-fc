@@ -21,6 +21,7 @@ export function newsHTML(n, opts = {}) {
         <div class="box"><b>Goles</b><br>${goles}</div>
         ${n.mvp ? `<div class="box"><b>Figura del partido</b><br>⭐ ${esc(n.mvp)}</div>` : ''}
         <div class="box"><b>Curiosidades</b><br>${esc(n.curio)}</div>
+        ${n.polemica ? `<div class="box rev"><b>🙈 POLÉMICA ARBITRAL</b><br>${esc(n.polemica)}</div>` : ''}
       </div>
       <div>
         ${next}

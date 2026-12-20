@@ -7,7 +7,7 @@ import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS,
   playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
-import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup } from './render/render.js';
+import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
@@ -257,6 +257,7 @@ function hostMsg(key, d) {
       p.in = cleanInput(d, { shN: +d.shN || 0, paN: +d.paN || 0, drN: +d.drN || 0 });
       p.prev.shN = p.in.shN; p.prev.paN = p.in.paN; p.prev.drN = p.in.drN; pl.fresh = false;
     } else p.in = cleanInput(d, p.in);
+  } else if (d.t === 'food') { buyFood(key);
   } else if (d.t === 'prof') {
     const pl = G.lobby.players.get(key); if (!pl) return;
     pl.prof = newProfile(key, d.prof || {}); upsertCareerPlayer(key, pl.prof); sendLobby(); renderLobby();
@@ -341,7 +342,7 @@ function buildCfg(fx, slots, seed, half) {
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: s === 4 ? fx.rival.star.split(' ').slice(-1)[0] : SUR[Math.floor(r() * SUR.length)], human: false, stats: botStats(fx.lv), num: [1, 2, 5, 8, 10][s], lv: fx.lv }));
   return {
     teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
-    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
+    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, halfBreak: 7, career: true, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
     venue: { type: venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
     weather: pickWeather(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)), night: pickNight(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)),
   };
@@ -558,6 +559,9 @@ function handleEvent(e) {
       if (e.team === 0 && !e.own) G.scorers.push(e.name); else if (e.team === 0 && e.own) G.scorers.push('autogol rival');
       break;
     case 'end': whistle(true, 3); crowd(0.25, 3); break;
+    case 'dog': setTimeout(() => { for (let i = 0; i < 4; i++) setTimeout(() => tone(620 + Math.random() * 80, 380, 0.12, 'square', 0.07), i * 260); }, 400); crowd(0.25, 5); break;
+    case 'extra': showBanner('⏱️ TIEMPO EXTRA', '¡GOL DE ORO! El que meta, gana'); whistle(true, 2); crowd(0.35, 3); break;
+    case 'half': if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 ¡Llegó el carrito del encebollado! Tecla E: 20 🪙 = +5% energía', 0), 900); } break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
   }
 }
@@ -576,7 +580,7 @@ function matchOver() {
     const mvp = R.recs[R.mvp];
     const res = {
       gf: R.sc[0], ga: R.sc[1], pens: m.pens ? [m.pens.sc[0], m.pens.sc[1]] : null,
-      recs: R.recs.filter((r) => r.ctl && r.t === 0), mvpCtl: mvp && mvp.ctl, mvpName: mvp ? mvp.name : null, scorers: G.scorers.slice(),
+      recs: R.recs.filter((r) => r.ctl && r.t === 0), mvpCtl: mvp && mvp.ctl, mvpName: mvp ? mvp.name : null, scorers: G.scorers.slice(), dog: !!R.dog, refErr: R.refErr | 0,
     };
     out = recordResult(G.career, res);
     saveCareer(store, G.career);
@@ -593,10 +597,43 @@ function matchOver() {
   G.net && G.net.broadcast({ t: 'news', news });
   showNews(news, true);
 }
+// cartel grande en el centro (tiempo extra, etc.)
+function showBanner(t1, t2) {
+  try { const el = document.createElement('div'); el.className = 'cup-cine'; el.innerHTML = `<div class="cc-title" style="font-size:clamp(36px,6vw,70px)">${esc(t1)}</div><div class="cc-rw">${esc(t2)}</div>`; document.body.appendChild(el); setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 2600); } catch { /* */ }
+}
+// ENCEBOLLADO del medio tiempo: lo cobra el anfitrión de las monedas del club
+function buyFood(key) {
+  const m = G.m; if (G.role !== 'host' || !m || m.ph !== PH.HALF || !G.cfg.career || !G.career) return;
+  G.foodBought = G.foodBought || new Set(); if (G.foodBought.has(key)) return;
+  const p = m.P.find((q) => q.ctl === key); if (!p) return;
+  if (G.career.money < 20) { m.ev.push({ k: 'msg', s: '🍲 No alcanzan las monedas para el encebollado', t: 0 }); return; }
+  G.career.money -= 20; saveCareer(store, G.career); G.foodBought.add(key);
+  p.food = true; p.stam = 1;
+  m.ev.push({ k: 'msg', s: '🍲 ' + p.name + ' se comió un encebollado: +5% energía', t: 0 });
+}
+// FOTO DE CAMPEONES: el cuadro de la copa + cartel con el club y los jugadores
+function makeCupPhoto(cup) {
+  const shot = snapshotJPG(); if (!shot) return;
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const W = 1280, H = 720, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+      const s = Math.max(W / img.width, H / img.height); x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
+      const g = x.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.85)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+      x.textAlign = 'center'; x.fillStyle = '#facc15'; x.font = 'italic 900 72px system-ui, sans-serif'; x.fillText('¡CAMPEONES!', W / 2, H - 150);
+      x.fillStyle = '#fff'; x.font = '900 40px system-ui, sans-serif'; x.fillText((cup.club || '') + ' · ' + (cup.stage || ''), W / 2, H - 95);
+      const names = ((G.cfg && G.cfg.teams[0].players) || []).filter((p) => p.human).map((p) => p.name).join(' · ');
+      x.font = '600 26px system-ui, sans-serif'; x.fillText(names, W / 2, H - 52);
+      x.font = '600 18px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText('CRACK FC · ' + new Date().toLocaleDateString('es-EC'), W / 2, H - 20);
+      G.cupPhoto = { url: c.toDataURL('image/jpeg', 0.9), name: 'campeones-' + String(cup.stage || 'copa').replace(/[^a-z0-9áéíóúñ]+/gi, '-').toLowerCase() + '.jpg' };
+    } catch (e) { window.__log('foto falló: ' + e.message); }
+  };
+  img.src = shot;
+}
 const CUP_SEC = 7.5;
 function playCup(cup, done) {
   try {
-    G.cupT = CUP_SEC; startCup(CUP_SEC);
+    G.cupT = CUP_SEC; startCup(CUP_SEC); G.cupPhoto = null; setTimeout(() => { if (G.cupT > 0) makeCupPhoto(cup); }, 5200);
     $('hud').classList.add('cupmode');
     const el = document.createElement('div'); el.id = 'cupCine'; el.className = 'cup-cine';
     el.innerHTML = `<div class="cc-top">${esc(cup.stage)}</div><div class="cc-title">¡CAMPEONES!</div><div class="cc-club">${esc(cup.club || '')}</div><div class="cc-rw">${esc(cup.reward || '')}</div>`;
@@ -630,6 +667,7 @@ function showNews(n, isHost) {
     tone(300, 150, 0.6, 'sawtooth', 0.05); setTimeout(() => tone(150, 60, 0.2, 'square', 0.12), 1000);
   } catch (e) { window.__log('periódico falló: ' + e.message); el.classList.add('hide'); } // si el periódico falla, se salta
   G.news = n;
+  try { if (n.trophy && G.cupPhoto) { const f = document.querySelector('#paper .foot'); if (f) { const a = document.createElement('a'); a.className = 'photo-btn'; a.href = G.cupPhoto.url; a.download = G.cupPhoto.name; a.textContent = '📸 Descargar foto de campeones'; f.prepend(a); } } } catch { /* */ }
   if (isHost) {
     const go = () => { closeNews(); G.net && G.net.broadcast({ t: 'tolobby' }); sendLobby(); showLobby(); };
     const b = $('nGo'); if (b) b.onclick = go; else go();
@@ -652,6 +690,7 @@ function closeNews() { $('news').classList.add('hide'); $('news').innerHTML = ''
 setKeyHandler((code) => {
   audioInit();
   if ((code === 'Space' || code === 'Enter') && G.role === 'solo' && G.introT > 0) { endIntro(); return; }
+  if (code === 'KeyE' && G.screen === 'match' && G.m && G.m.ph === PH.HALF && G.cfg && G.cfg.career) { if (G.role === 'host') buyFood(G.profile.key); else if (G.net) G.net.send({ t: 'food' }); }
   if (code === 'KeyC' && G.screen === 'match') toggleCam();
   if (code === 'Escape' && G.role === 'solo' && G.screen === 'match') G.paused = !G.paused;
   else if (code === 'KeyM' && G.paused && G.role === 'solo' && G.screen === 'match') { G.paused = false; $('hud').classList.add('hide'); showMenu(); }

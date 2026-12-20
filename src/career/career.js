@@ -327,7 +327,8 @@ export function makeNews(c, o) {
     headline = pick(r, [`DOLOROSA CAÍDA ANTE ${rv}`, 'NOCHE PARA OLVIDAR', `${rv} LES AGUÓ LA FIESTA`]);
     sub = `Perdieron ${sc}. El DT pidió calma y doble turno de entrenamiento.`;
   }
-  const curio = pick(r, [
+  const polemica = o.res.refErr > 0 ? pick(r, [`¡ESCÁNDALO! El árbitro vio una falta que solo existió en su cabeza. La hinchada pide lentes para el juez.`, `¿ÁRBITRO O TURISTA? Pitó al revés ${o.res.refErr} ${o.res.refErr > 1 ? 'veces' : 'vez'} y se fue escoltado.`, `El VAR del barrio (un señor con celular) confirma: el árbitro se equivocó.`]) : null;
+  const curio = o.res.dog ? '🐕 Un perro invadió la cancha y el árbitro tuvo que parar el partido. Nadie lo pudo marcar.' : pick(r, [
     'Un perro invadió la cancha y nadie lo pudo marcar.', 'El árbitro llegó en bus y casi no alcanza.',
     'La barra estrenó un bombo nuevo que suena a olla de encebollado.', 'Se vendieron más canguiles que entradas.',
     'El utilero jura que las medias de la suerte no se lavan.', 'Un vecino vio el partido desde el árbol de siempre.',
@@ -337,7 +338,7 @@ export function makeNews(c, o) {
     home: club, away: rv, scorers: o.res.scorers || [], mvp: o.res.mvpName || null, curio, money: o.money,
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
     table: tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
-    season: o.season || null, revenge: !!o.revengeDone,
+    season: o.season || null, revenge: !!o.revengeDone, polemica,
     nextRivalry: o.next && o.next.rivalry && o.next.rivalry.revenge ? o.next.rivalry.lost - o.next.rivalry.won : 0,
   };
 }
