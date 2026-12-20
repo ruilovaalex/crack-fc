@@ -454,21 +454,27 @@ function processHuman(m, p, dt) {
     const d = hyp(b.x - p.x, b.z - p.z);
     if (owns) p.intent = { k: 'shot', c: SHOT_C }; // tiro al instante, siempre fuerte
     else if (!carrier && d < 2.4 && b.y > 0.8) p.intent = { k: 'volley' };
-    else if (!carrier && d < 1.7) p.intent = { k: 'shot', c: SHOT_C };
+    else if (!carrier && d < 1.7) {
+      // en tu mitad = DESPEJE hacia adelante; en la mitad rival = tiro
+      const sgF = Math.sign(goalX(p.t));
+      if (sgF * p.x < 0) p.intent = { k: 'shot', c: SHOT_C, dir: Math.atan2(clamp(p.in.z, -0.6, 0.6), sgF), clear: true };
+      else p.intent = { k: 'shot', c: SHOT_C };
+    }
     else if (p.role === 'POR' && !carrier && inOwnArea(p)) p.intent = { k: 'dive' };
-    else if (carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 4) p.intent = { k: 'slide' };
+    else if (carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 2.3) p.intent = { k: 'tackle' }; // despeje: le quitas el balón del pie
     else if (p.role === 'POR' && inOwnArea(p)) p.intent = { k: 'dive' };
   }
   // pase (S): toque = corto, mantener = largo
   if (p.chg === 2) {
     p.chgT = Math.min(1.2, p.chgT + dt);
-    if (!I.pa) { const long = p.chgT > 0.22; p.intent = { k: 'pass', long, c: clamp((p.chgT - 0.22) / 0.6, 0, 1), thru: !!I.sp }; p.chg = 0; }
+    if (!I.pa) { const long = p.chgT > 0.22; p.intent = { k: 'pass', long, c: clamp((p.chgT - 0.22) / 0.6, 0, 1) }; p.chg = 0; }
   } else if (press('pa')) {
-    if (owns) { if (I.pa) { p.chg = 2; p.chgT = 0; } else p.intent = { k: 'pass', long: false, c: 0, thru: !!I.sp }; }
+    if (owns) { if (I.pa) { p.chg = 2; p.chgT = 0; } else p.intent = { k: 'pass', long: false, c: 0 }; }
+    else if (carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 4) p.intent = { k: 'slide' }; // barrida
     else if (carrier && carrier.t === p.t) { p.call = 1.5; if (!carrier.human) carrier.ai.t = Math.min(carrier.ai.t, 0.04); emit(m, { k: 'call', i: p.i, by: carrier.i }); }
   }
-  if (press('pa') && !owns && carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 2.3) p.intent = { k: 'tackle' };
-  if (I.pa && !owns && carrier && carrier.t !== p.t) p.press = 0.12; // presionar
+  // Shift defendiendo = PRESIÓN: vas solo encima del que lleva el balón
+  if (I.sp && !owns && carrier && carrier.t !== p.t && p.role !== 'POR' && hyp(carrier.x - p.x, carrier.z - p.z) < 20) p.press = 0.12;
   // regate (D)
   if (press('dr') && owns && !b.hold) p.intent = { k: 'drib' };
   P0.sh = I.sh; P0.pa = I.pa; P0.dr = I.dr; P0.shN = I.shN; P0.paN = I.paN; P0.drN = I.drN;
@@ -522,12 +528,12 @@ function updPlayer(m, p, dt) {
   // presionar: corre solo hacia el que lleva el balón
   if (p.press > 0 && play && p.human && b.owner >= 0 && m.P[b.owner].t !== p.t) {
     const c = m.P[b.owner];
-    // contener: ponerse entre el rival y nuestro arco, a ~1.3 m, sin chocarlo
-    const gx = ownX(p.t), cx = c.x + c.vx * 0.2, cz = c.z + c.vz * 0.2;
+    // presionar: ir encima del rival, un poco del lado de nuestro arco, para robarla o taparle el camino
+    const gx = ownX(p.t), lead = Math.min(0.45, hyp(c.x - p.x, c.z - p.z) / 14), cx = c.x + c.vx * lead, cz = c.z + c.vz * lead;
     const gdx = gx - cx, gdz = -cz, gl = hyp(gdx, gdz) || 1;
-    const tx = cx + gdx / gl * 1.3, tz = cz + gdz / gl * 1.3;
+    const tx = cx + gdx / gl * 0.7, tz = cz + gdz / gl * 0.7;
     const dx = tx - p.x, dz = tz - p.z, d = hyp(dx, dz);
-    if (d > 0.25) { const k = Math.min(1, d / 1.2); ix = dx / d * k; iz = dz / d * k; mm = k; } else { ix = iz = 0; mm = 0; }
+    if (d > 0.2) { const k = Math.min(1, d / 0.8); ix = dx / d * k; iz = dz / d * k; mm = k; } else { ix = iz = 0; mm = 0; }
     p.faceTo = Math.atan2(cz - p.z, cx - p.x);
   }
   if (play && b.owner < 0 && b.passTo === p.i && (!p.human || mm < 0.2) && p.stun <= 0) {

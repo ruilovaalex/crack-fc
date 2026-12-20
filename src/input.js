@@ -1,4 +1,4 @@
-// Teclado: flechas mover · Shift correr · Espacio patear/barrida · S pase/presión/pedir pase · D regate · C cámara.
+// Teclado: flechas mover · Shift correr/presionar · Espacio tiro/despeje · S pase/barrida · D regate · C cámara.
 // Además de "mantenido", cuenta pulsaciones (shN/paN/drN) para que un toque corto nunca se pierda en la red.
 const keys = {};
 const st = { shN: 0, paN: 0, drN: 0 };

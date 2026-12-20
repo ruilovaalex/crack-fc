@@ -418,22 +418,19 @@ function beginMatch(cfg) {
   crowd(0.15, 2); whistle(true);
 }
 const CONTROLS = [
-  ['⚽ CON BALÓN', [
-    ['Espacio', 'Patear (siempre fuerte)'],
-    ['S', 'Pase corto · mantén = pase largo'],
-    ['Shift + S', 'Pase al hueco (al espacio)'],
-    ['D', 'Regate / amague'],
-    ['S → correr', 'Pared: pasa y corre, te la devuelven'],
+  ['⚽ ATACANDO', [
+    ['Espacio', 'Tiro'],
+    ['S', 'Pase (mantén = largo)'],
+    ['Shift', 'Correr'],
+    ['D', 'Regate'],
   ]],
-  ['🛡️ SIN BALÓN', [
-    ['S (toque)', 'Quite de pie'],
-    ['S (mantén)', 'Contener al rival'],
-    ['Espacio', 'Barrida'],
-    ['S', 'Pedir pase 🙋 (si tu equipo la tiene)'],
+  ['🛡️ DEFENDIENDO', [
+    ['S', 'Barrida'],
+    ['Espacio', 'Despeje / quitarla al pie'],
+    ['Shift', 'Presión (vas encima del rival)'],
   ]],
   ['🎮 GENERAL', [
     ['← ↑ ↓ →', 'Moverse'],
-    ['Shift', 'Correr'],
     ['C', 'Cambiar cámara'],
     ['Esc', 'Pausa · M = menú'],
   ]],

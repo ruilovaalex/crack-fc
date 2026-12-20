@@ -13,13 +13,13 @@
 4. Axel aprieta **¡A JUGAR!** Cada humano va a su posición y los huecos los llenan bots.
 
 ## 3. Controles
-| Tecla | Con balón | Sin balón (defendiendo) |
+| Tecla | Atacando | Defendiendo |
 |---|---|---|
 | Flechas | Moverse | Moverse |
-| **Shift** | Correr (gasta stamina) | Correr |
-| **Espacio** | Tiro, siempre fuerte y al instante. Flecha en diagonal = a la esquina | **Barrida**: cuesta stamina y tiene recarga. Si no tocas balón, es falta |
-| **S** | Pase. Toque = corto, mantener = largo. **Shift + S = pase al hueco** (al espacio delante del compañero). La línea en el suelo muestra a quién va y su color la fuerza (blanco suave · amarillo medio · naranja fuerte · celeste punteado al hueco) | **Toque = quite de pie** (mejor de frente o de lado; por detrás es arriesgado y puede ser falta). **Mantener = contener**: te pegas al rival tapando tu arco. Si un compañero tiene el balón: **pedir pase 🙋** |
-| **D** | Regate (amague, elástico o ruleta según la dirección) | — |
+| **Espacio** | **Tiro** (siempre fuerte; flecha en diagonal = a la esquina) | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
+| **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuesta stamina; si no tocas balón es falta) |
+| **Shift** | **Correr** | **Presión**: vas solo encima del rival que lleva el balón |
+| **D** | **Regate** | — |
 | C | Cambiar cámara | |
 
 **Barrida:** la 2ª falta es amarilla. La 4ª es roja, y ese jugador **ya no puede barrer** en todo el partido.
@@ -40,6 +40,6 @@ Corre `npm test` en esta carpeta (o `node tests/run-all.mjs`). Debe terminar en 
 
 ## Ayudas
 - **Balón suelto o por el aire:** si eres el más cercano y no tocas las flechas, tu jugador va solo a buscarlo. Una marca amarilla muestra dónde va a caer.
-- **Pared (pase y corre):** pásala a un compañero bot y sal corriendo hacia adelante (o pídela con S): te la devuelve al primer toque al espacio por donde vas.
+- **Pared (pase y corre):** pásala a un compañero bot y sal corriendo hacia adelante: te la devuelve al primer toque al espacio por donde vas.
 - **Recibir:** el pase busca tus pies y tu jugador sale a su encuentro.
 - **Faltas:** se cobran como tiro libre (rivales a 5 m; apunta con flechas y patea con Espacio o pasa con S). **Falta dentro del área = penal**: apunta con las flechas y patea.

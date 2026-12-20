@@ -58,7 +58,7 @@ export function aimFrame(m, me, inp, figs, t) {
   const dir = Math.hypot(ix, iz) > 0.15 ? Math.atan2(iz, ix) : p.f;
   const charging = p.chg === 2;
   const long = charging && p.chgT > 0.22;
-  const thru = !!(inp && inp.sp);
+  const thru = false; // ya no hay pase al hueco con tecla
   const q = selectPassTarget(m, p, dir, long);
   const f = figs[p.i], fq = q ? figs[q.i] : null;
   const x0 = f ? f.rx : p.x, z0 = f ? f.rz : p.z;
