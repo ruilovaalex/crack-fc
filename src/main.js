@@ -261,6 +261,7 @@ function hostMsg(key, d) {
   if (d.t === 'in' && G.m) {
     const p = G.m.P.find((q) => q.ctl === key); if (!p) return;
     const pl = G.lobby.players.get(key);
+    p.lag = pl && pl.ping > 0 ? Math.min(0.15, pl.ping / 2000) : 0; // medio ping: ventanas de tiempo más anchas para el invitado
     if (pl && pl.fresh) { // primera entrada tras entrar/reconectar: alinear contadores
       p.in = cleanInput(d, { shN: +d.shN || 0, paN: +d.paN || 0, drN: +d.drN || 0 });
       p.prev.shN = p.in.shN; p.prev.paN = p.in.paN; p.prev.drN = p.in.drN; pl.fresh = false;
@@ -619,6 +620,10 @@ function handleEvent(e) {
   switch (e.k) {
     case 'kick': { const pw = +e.pw || 0; if (!(pw > 0.55 ? sfx(Math.random() < 0.5 ? 'tiro1' : 'tiro2', 0.55 + pw * 0.6, vr()) : sfx(Math.random() < 0.5 ? 'pase1' : 'pase2', 0.45 + pw * 0.6, vr() * 1.08))) tone(130 + pw * 40, 40, 0.12, 'square', 0.12 + pw * 0.2); shake(pw * 0.25); break; }
     case 'whiff': tone(300, 200, 0.1, 'sine', 0.05); break;
+    case 'header': if (!sfx('pase1', 0.7, 0.8)) tone(180, 90, 0.12, 'square', 0.12); crowd(0.12, 1.2); break;
+    case 'jump': tone(220, 330, 0.08, 'sine', 0.04); break;
+    case 'bump': tone(120, 70, 0.12, 'sawtooth', 0.08); break;
+    case 'bala': tone(900, 140, 0.9, 'sine', 0.12); crowd(0.3, 2); shake(0.3); break;
     case 'bounce': if (!sfx('bote', 0.15 + Math.min(1, +e.v || 0) * 0.35, vr())) tone(180, 90, 0.08, 'sine', 0.04 + (e.v || 0) * 0.1); break;
     case 'post': if (!sfx('palo', 0.9, vr())) tone(900, 500, 0.25, 'triangle', 0.3); setTimeout(() => sfx('uy', 0.8, vr()), 150); crowd(0.2, 2); shake(0.4); toast('¡AL PALO!', -1); break;
     case 'save': if (!sfx('quite', 0.7, 0.85)) tone(250, 60, 0.2, 'sawtooth', 0.14); sfx('uy', 0.6, vr()); crowd(0.13, 1.5); break;

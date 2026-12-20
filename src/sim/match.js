@@ -6,7 +6,18 @@ import { botThink } from './ai.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
 const hsh = (n) => { n = (n ^ 0x5bd1e995) >>> 0; n = Math.imul(n ^ (n >>> 15), 2246822519) >>> 0; n = Math.imul(n ^ (n >>> 13), 3266489917) >>> 0; return (n ^ (n >>> 16)) >>> 0; };
-const TIMERS = ['stun', 'slow', 'dodge', 'shield', 'kcd', 'steal', 'fakeT', 'dashT', 'spinT', 'slideT', 'recT', 'kickT', 'chilT', 'diveT', 'press', 'call', 'tackleT'];
+const TIMERS = ['stun', 'slow', 'dodge', 'shield', 'kcd', 'steal', 'fakeT', 'dashT', 'spinT', 'slideT', 'recT', 'kickT', 'chilT', 'diveT', 'press', 'call', 'tackleT', 'hdT', 'dhT', 'ctrlT', 'scT', 'stbT', 'thrT'];
+// CANCHAS: cómo pica y rueda el balón en cada una (tierra y arena frenan y pican raro; la sintética y el cemento corren)
+const SURFS = {
+  tierra: { rest: 0.5, fric: 1.22, air: 0.06, bump: 0.45 }, barrio: { rest: 0.68, fric: 0.95, air: 0.06, bump: 0 },
+  playa: { rest: 0.36, fric: 1.45, air: 0.06, bump: 0.25 }, calle: { rest: 0.74, fric: 0.9, air: 0.06, bump: 0 },
+  altura: { rest: 0.62, fric: 1.0, air: 0.045, bump: 0, alt: 1 },
+};
+const SURF0 = { rest: 0.6, fric: 1.05, air: 0.06, bump: 0 };
+export const surfOf = (m) => SURFS[m.cfg && m.cfg.venue && m.cfg.venue.type] || SURF0;
+export const PGRAV = 20, HEAD = 1.95;           // gravedad de los jugadores al saltar, altura de la frente
+export const jumpV = (p) => 4.6 + clamp(p.at.phys, 0, 99) / 100 * 1.4;
+const histAt = (p) => { const n = Math.round((p.lag || 0) * 60); return n > 0 && p.hist && p.hist.length ? p.hist[Math.max(0, p.hist.length - 1 - n)] : null; };
 
 export function botStats(lv) {
   const s = clamp(Math.round(34 + 6.2 * lv), 30, 99);
@@ -25,6 +36,7 @@ function mkPlayer(i, t, s, info, teamLv) {
     stam: 1, cd: { fake: 0, elas: 0, spin: 0, slide: 0, tackle: 0, shoulder: 0 },
     stun: 0, slow: 0, dodge: 0, shield: 0, kcd: 0, steal: 0, fakeT: 0, dashT: 0, dx: 0, dz: 0, spinT: 0,
     slideT: 0, recT: 0, kickT: 0, chilT: 0, diveT: 0, press: 0, call: 0, tackleT: 0, tkDone: false,
+    y: 0, vy: 0, hdT: 0, dhT: 0, ctrlT: 0, ctrlK: 0, scT: 0, stbT: 0, thrT: 0, aer: null, buf: null, lag: 0, fw: 0, hist: [], jockey: false,
     chg: 0, chgT: 0, lastLat: 1, sprinting: false, runPh: 0, anim: 0,
     in: emptyIn(), prev: emptyIn(), intent: null, ai: { t: 0, ch: null },
     rec: { g: 0, a: 0, sv: 0, sh: 0, ps: 0, pc: 0, tk: 0 },
@@ -36,12 +48,14 @@ export function createMatch(cfg) {
   const seed = (cfg.seed ?? 12345) >>> 0;
   const m = {
     cfg: { half: 150, knockout: false, ...cfg, seed }, seed, rng: makeRng(seed),
-    P: [], ball: { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, owner: -1, hold: false, holdT: 0, noPick: 0, lastTouch: -1, passTo: -1, passT: 0, shot: null },
+    P: [], ball: { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, top: 0, cross: null, owner: -1, hold: false, holdT: 0, noPick: 0, lastTouch: -1, passTo: -1, passT: 0, shot: null },
     ph: PH.KICK, time: 0, half: 1, sc: [0, 0], kc: 0, gT: 0, hT: 0, celeb: -1, conceder: 0,
     golden: false, goldenT: 0, pens: null, result: null, ev: [], tick: 0, elapsed: 0,
     lastPass: null, wd: { x: 0, z: 0, t: 0 },
     dog: null, dogDone: false, refErr: 0,
+    slowT: 0, lastChil: -99, kinds: {},
   };
+  m.surf = surfOf(m);
   // perrito: 40% de los partidos, en un momento al azar (sin gastar el rng del partido)
   { const h = hsh(seed + 77); m.dogAt = h % 100 < 45 ? m.cfg.half * (0.35 + (hsh(seed + 91) % 100) / 100 * 1.2) : -1;
     const h2 = hsh(seed + 333) % 100; m.invKind = m.cfg.night && h2 < 40 ? 'blackout' : h2 < 70 ? 'dog' : 'drone'; }
@@ -72,6 +86,7 @@ function resetPlayer(p) {
   for (const k of TIMERS) p[k] = 0;
   for (const k in p.cd) p.cd[k] = 0;
   p.vx = p.vz = 0; p.chg = 0; p.chgT = 0; p.intent = null; p.ai.ch = null; p.sprinting = false;
+  p.y = 0; p.vy = 0; p.aer = null; p.buf = null; p.ctrlK = 0; p.jockey = false;
   p.f = p.t === 0 ? 0 : Math.PI;
 }
 
@@ -86,7 +101,8 @@ export function kickoff(m, team) {
   }
   const k = m.P[team * 5 + 4];
   const b = m.ball;
-  Object.assign(b, { x: k.x + Math.cos(k.f) * 0.8, y: BR, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, owner: k.i, hold: false, holdT: 0, noPick: 0, lastTouch: k.i, passTo: -1, passT: 0, shot: null });
+  Object.assign(b, { x: k.x + Math.cos(k.f) * 0.8, y: BR, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, top: 0, cross: null, owner: k.i, hold: false, holdT: 0, noPick: 0, lastTouch: k.i, passTo: -1, passT: 0, shot: null });
+  m.slowT = 0;
   m.wd = { x: b.x, z: b.z, t: 0 };
 }
 
@@ -143,8 +159,9 @@ function goal(m, team) {
   if (sc && sc.t === team) {
     scorer = sc; sc.rec.g++;
     const lp = m.lastPass;
-    if (lp && lp.to === sc.i && lp.by !== sc.i && m.elapsed - lp.t < 10 && m.P[lp.by].t === team) { assist = m.P[lp.by]; assist.rec.a++; }
+    if (lp && (lp.to === sc.i || (lp.cross && m.elapsed - lp.t < 5)) && lp.by !== sc.i && m.elapsed - lp.t < 10 && m.P[lp.by].t === team) { assist = m.P[lp.by]; assist.rec.a++; }
   } else own = true;
+  { const kd = b.shot && b.shot.kd ? b.shot.kd : 'pie'; m.kinds[kd] = (m.kinds[kd] || 0) + 1; }
   emit(m, { k: 'goal', team, scorer: scorer ? scorer.i : -1, name: scorer ? scorer.name : 'AUTOGOL', assist: assist ? assist.i : -1, own });
   if (scorer && scorer.human && !m.gfDone && !m.golden && hsh(m.seed + m.tick * 3 + scorer.i) % 100 < 30) { m.gfDone = true; m.gfName = scorer.name; m.gf = { i: scorer.i, t: 0 }; m.gT += 3; emit(m, { k: 'gf', i: scorer.i }); }
   else if (team === 0 && m.gpDone < 2 && hsh(m.seed + m.tick * 5) % 100 < 30) { m.gpDone++; m.gT += 0.6; emit(m, { k: 'grandpa' }); }
@@ -161,9 +178,24 @@ export function doShot(m, p, c, opts = {}) {
   const b = m.ball, r = m.rng;
   const holdKick = b.hold && b.owner === p.i;
   const d = hyp(b.x - p.x, b.z - p.z);
+  // BALÓN EN EL AIRE: según la altura y hacia dónde miras sale cabezazo, chilena, tijera o volea
+  let aerial = null;
+  if (opts.volley && b.owner < 0) {
+    const gx0 = goalX(p.t), ang0 = Math.atan2(-p.z, gx0 - p.x), back = Math.abs(adiff(p.f, ang0));
+    const att = Math.sign(gx0) * p.x > 0;
+    const chilOk = p.human || (p.lv >= 6 && m.elapsed - m.lastChil > 25);
+    if ((back > 1.9 || opts.forceChil) && b.y >= 1.2 && b.y < 2.3 + (p.y || 0) && att && chilOk && d < 2.0) aerial = 'chil';
+    else if (b.y > 1.45) {
+      const mode = att ? 'shot' : 'clear';
+      if (doHeader(m, p, mode)) return true;
+      p.aer = { mode, exp: m.elapsed + 1.2, err: 0 }; // no llega todavía: va a buscarla
+      return false;
+    }
+    else if (back > 0.9 && b.y >= 0.6 && att && d < 1.9) aerial = 'tij';
+  }
   p.kickT = 0.3; p.kcd = 0.35;
   if (!holdKick && !opts.volley && (d > 1.8 || b.y > 1.6)) { emit(m, { k: 'whiff' }); return false; }
-  if (opts.volley && (d > 2.5 || b.y > 2.6)) { emit(m, { k: 'whiff' }); return false; }
+  if (opts.volley && (d > 2.5 || b.y - (p.y || 0) > 2.6)) { emit(m, { k: 'whiff' }); return false; }
   let a0 = opts.dir ?? inputDir(p);
   const gx = goalX(p.t);
   const dg = hyp(gx - p.x, p.z);
@@ -190,7 +222,11 @@ export function doShot(m, p, c, opts = {}) {
       }
     }
     const kOff = Math.abs(kk.x - ownX(kk.t));
-    if (opts.volley) { sp = 26; vy = 1.2; kind = b.y > 1.3 ? 5 : 6; }
+    if (opts.volley) {
+      sp = 26; kind = aerial === 'chil' ? 5 : aerial === 'tij' ? 9 : 6;
+      if (aerial) { const tz = (kk.z > 0 ? -1 : 1) * (GW - 0.8) * (0.45 + r() * 0.55); a0 = Math.atan2(tz - p.z, gx - p.x); }
+      const T = Math.max(0.15, dg / sp); vy = clamp((1.0 - b.y) / T + 0.5 * GRAV * T, -4, 5);
+    }
     else if (kOff > 3.8 && dg > 11 && c > 0.35 && !kk.human) { kind = 2; }
     else if (kOff > 3.8 && dg > 11 && c > 0.35 && kk.human && kOff > 6) { kind = 2; }
     else if (Math.abs(p.z) > GW + 4.5 && dg < 24) { kind = 3; }
@@ -224,14 +260,32 @@ export function doShot(m, p, c, opts = {}) {
       a0 = Math.atan2(-sgn * (GW - 0.9) - p.z, gx - p.x); // rosca al segundo palo
       a0 += off * 0.34; spin = -off * 1.0;
     }
-    let err = ((99 - p.at.shot) / 99) * 0.11 + (p.sprinting ? 0.03 : 0);
+    // PICADITA: el arquero salió encima y vienes tranquilo → se la picas por arriba
+    const kdist = hyp(kk.x - p.x, kk.z - p.z);
+    if ((kind === 1 || kind === 7) && !opts.volley && !opts.clear && kOff > 2.2 && kdist < 6.5 && kdist > 1.4 && dg < 15 &&
+        (p.human ? !p.in.sp : r() < 0.25 + 0.35 * Math.min(1, p.lv / 10))) {
+      kind = 8; spin = 0; sp = clamp(dg / 1.05, 7, 13); const T = dg / sp, gE = GRAV - 1.1 * 0.16 * sp;
+      vy = (1.0 - b.y + 0.5 * gE * T * T) / T; a0 = Math.atan2(clamp(p.z * 0.3, -1, 1) - p.z, gx - p.x);
+    }
+    // CARRERA PREVIA: venir corriendo hacia donde pateas suma fuerza; de espaldas o girando resta precisión
+    const hs = histAt(p) || [p.vx, p.vz, p.fw];
+    const along = hs[0] * Math.cos(a0) + hs[1] * Math.sin(a0);
+    if (kind !== 8) sp *= 1 + 0.08 * clamp(along / 8, -0.6, 1);
+    if (m.surf && m.surf.alt) sp *= 1.02; // en la altura el balón vuela
+    let err = ((99 - p.at.shot) / 99) * 0.11 + (p.sprinting ? 0.03 : 0) + Math.min(0.05, Math.abs(hs[2] || 0) * 0.007) + (along < -1.5 ? 0.035 : 0);
+    if (kind === 5) err += 0.06; else if (kind === 9) err += 0.04;
     if (opts.err) err += opts.err;
     a0 += (r() - 0.5) * 2 * err;
     if (c > 0.95 && (kind === 1 || kind === 7)) vy += 2.6; // pasarse de fuerza la manda arriba
   }
-  b.vx = Math.cos(a0) * sp; b.vz = Math.sin(a0) * sp; b.vy = vy; b.spin = spin;
+  // efecto según el golpe: empeine cae (topspin), vaselina y picadita flotan (backspin)
+  const top = kind === 1 ? 0.3 + 0.6 * c : kind === 7 ? 0.15 : kind === 3 ? 0.25 : kind === 2 ? -0.9 : kind === 8 ? -1.1 : kind === 6 || kind === 9 ? 0.6 : kind === 5 ? 0.4 : 0;
+  b.vx = Math.cos(a0) * sp; b.vz = Math.sin(a0) * sp; b.vy = vy; b.spin = spin; b.top = top; b.cross = null;
   b.owner = -1; b.hold = false; b.noPick = 0.28; b.lastTouch = p.i; b.passTo = -1;
-  b.shot = kind === 4 ? null : { by: p.i, t: m.elapsed };
+  b.shot = kind === 4 ? null : { by: p.i, t: m.elapsed, kd: kind === 5 ? 'chilena' : kind === 9 ? 'tijera' : kind === 6 ? 'volea' : kind === 8 ? 'picadita' : 'pie' };
+  p.aer = null; p.buf = null;
+  if (kind === 5) { if (p.y <= 0.02) { p.vy = 4.2; p.y = 0.01; } else p.vy = Math.max(p.vy, 2); m.lastChil = m.elapsed; if (dg < 22) { m.slowT = 0.8; emit(m, { k: 'bala' }); } } // TIEMPO BALA: solo la chilena
+  if (kind === 9) { p.scT = 0.45; if (p.y <= 0.02) { p.vy = 2.4; p.y = 0.01; } }
   p.f = a0;
   if (kind === 5) p.chilT = 0.55;
   if (kind !== 4) p.rec.sh++;
@@ -241,6 +295,8 @@ export function doShot(m, p, c, opts = {}) {
   else if (kind === 5) emit(m, { k: 'msg', s: '¡CHILENA! 🚲', t: p.t });
   else if (kind === 6) emit(m, { k: 'msg', s: '¡DE PRIMERA!', t: p.t });
   else if (kind === 7) emit(m, { k: 'msg', s: '¡CON CURVA!', t: p.t });
+  else if (kind === 8) emit(m, { k: 'msg', s: '¡PICADITA!', t: p.t });
+  else if (kind === 9) emit(m, { k: 'msg', s: '¡TIJERA! ✂️', t: p.t });
   else if (kind === 1 && c > 0.85) emit(m, { k: 'msg', s: '¡CAÑONAZO!', t: p.t });
   return true;
 }
@@ -271,13 +327,16 @@ export function selectPassTarget(m, p, ang, long) {
   return best;
 }
 
-export function doPass(m, p, long, c, target, thru = false, lead = false) {
+export function doPass(m, p, long, c, target, thru = false, lead = false, cross = false) {
   const b = m.ball, r = m.rng;
   const holdKick = b.hold && b.owner === p.i;
   const d = hyp(b.x - p.x, b.z - p.z);
   p.kickT = 0.25; p.kcd = 0.3;
   if (!holdKick && (d > 1.8 || b.y > 1.6)) { emit(m, { k: 'whiff' }); return false; }
   const ang = inputDir(p);
+  // CENTRO: pase largo desde la banda en campo rival → al área, a la altura de la cabeza
+  { const gx = goalX(p.t), sg = Math.sign(gx);
+    if (long && !thru && !holdKick && (cross || (Math.abs(p.z) > WD - 6.5 && sg * p.x > L * 0.25 && Math.abs(gx - p.x) > 6))) return doCross(m, p, c); }
   const q = target ?? selectPassTarget(m, p, ang, long);
   let tx, tz, T = 0;
   if (q) {
@@ -304,9 +363,10 @@ export function doPass(m, p, long, c, target, thru = false, lead = false) {
   a += (r() - 0.5) * 2 * ((99 - p.at.pass) / 99) * 0.07 * (long ? 1.6 : 1) * (pressured ? 1.5 : 1);
   let v, vy = 0;
   if (thru && !long) { v = clamp(dd * 0.95 + 4, 8, 22); }
-  else if (!long) { v = p.human ? clamp(dd * 1.3 + 8.5, 13, 31) : clamp(dd * 1.05 + 5, 8, 26); } // humanos: raso tenso, llega rápido al pie
+  else if (!long) { v = p.human ? clamp(dd * 1.3 + 8.5, 13, 31) : clamp(dd * 1.05 + 5, 8, 26); v *= Math.sqrt((m.surf || SURF0).fric / 1.05); } // humanos: raso tenso, llega rápido al pie (en arena, más fuerte)
   else { T = clamp(0.55 + dd / 28, 0.6, 1.6); v = clamp((dd / T) * 1.04, 6, 30); vy = (GRAV * T) / 2; }
-  b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = vy; b.spin = 0;
+  if (holdKick && !long) { v *= 0.85; vy = 0.6; p.thrT = 0.35; } // saque con la mano: rodado
+  b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = vy; b.spin = 0; b.top = 0; b.cross = null;
   b.owner = -1; b.hold = false; b.noPick = 0.22; b.lastTouch = p.i; b.shot = null;
   b.passTo = q ? q.i : -1; b.passT = long ? T + 0.9 : dd / v * 2 + 0.6;
   m.lastPass = { by: p.i, to: q ? q.i : -1, t: m.elapsed };
@@ -316,6 +376,88 @@ export function doPass(m, p, long, c, target, thru = false, lead = false) {
   if (thru) { b.passT += 0.8; emit(m, { k: 'msg', s: '¡AL HUECO!', t: p.t }); }
   if (lead) { b.passT += 0.6; emit(m, { k: 'msg', s: '¡PARED!', t: p.t }); }
   emit(m, { k: 'pass', long: !!long, thru });
+  return true;
+}
+
+function doCross(m, p, c) {
+  const b = m.ball, r = m.rng, gx = goalX(p.t), sg = Math.sign(gx), side = Math.sign(p.z) || 1, far = c > 0.7;
+  const mates = m.P.filter((o) => o.t === p.t && o !== p && o.role !== 'POR' && Math.abs(o.x - gx) < AREA_X + 5 && Math.abs(o.z) < AREA_Z + 1);
+  let cx = gx - sg * 4.5, cz = far ? -side * 2.4 : side * 0.4, q = null;
+  if (mates.length) {
+    mates.sort((a1, a2) => (far ? side * a1.z - side * a2.z : Math.abs(a1.x - gx) - Math.abs(a2.x - gx)));
+    q = mates[0]; cx = q.x + q.vx * 0.6 - sg * 0.6; cz = q.z + q.vz * 0.6;
+  }
+  cx += (r() - 0.5) * 2 * (99 - p.at.pass) / 99 * 1.6; cz += (r() - 0.5) * 2 * (99 - p.at.pass) / 99 * 1.6;
+  const dx = cx - b.x, dz = cz - b.z, dd = Math.max(2, hyp(dx, dz));
+  const T = clamp(0.7 + dd / 32, 0.75, 1.3), vh = dd / T * 1.03, a = Math.atan2(dz, dx);
+  b.vx = Math.cos(a) * vh; b.vz = Math.sin(a) * vh; b.vy = (1.8 - b.y + 0.5 * GRAV * T * T) / T; b.spin = 0; b.top = -0.2;
+  b.owner = -1; b.hold = false; b.noPick = 0.25; b.lastTouch = p.i; b.shot = null; b.passTo = -1; b.passT = 0;
+  b.cross = { t: p.t, at: m.elapsed };
+  m.lastPass = { by: p.i, to: q ? q.i : -1, t: m.elapsed, cross: true };
+  p.f = a; p.rec.ps++; p.kickT = 0.3; p.kcd = 0.3; m.wall = null;
+  emit(m, { k: 'msg', s: '¡CENTRO!', t: p.t }); emit(m, { k: 'pass', long: true });
+  return true;
+}
+
+// CABEZAZO: al arco (apuntas con las flechas), de pase a un compañero o despeje largo
+export function doHeader(m, p, mode, opts = {}) {
+  const b = m.ball, r = m.rng;
+  const d = hyp(b.x - p.x, b.z - p.z), hy = b.y - (p.y || 0);
+  if (b.owner >= 0 || d > (opts.dive ? 1.15 : 1.0) || hy < (opts.dive ? 0.1 : 1.0) || hy > 2.3) return false;
+  const gx = goalX(p.t), kk = keeperOf(m, 1 - p.t), hv = hyp(b.vx, b.vz);
+  const pw = 0.85 + p.at.phys / 400 + (opts.dive ? 0.2 : 0) + (p.y > 0.2 ? 0.08 : 0);
+  let a, sp, vy;
+  if (mode === 'shot') {
+    const ang = Math.atan2(-p.z, gx - p.x), a0 = inputDir(p), dxg = gx - p.x;
+    let tz;
+    if (p.human && Math.abs(adiff(ang, a0)) < 1.05 && Math.abs(dxg) > 1 && Math.sign(Math.cos(a0)) === Math.sign(dxg)) tz = clamp(p.z + Math.tan(a0) * dxg, -(GW - 0.5), GW - 0.5);
+    else tz = (kk.z > 0 ? -1 : 1) * (GW - 0.7) * (0.5 + r() * 0.5);
+    sp = clamp((13 + hv * 0.4) * pw, 12, 22);
+    const dist = hyp(dxg, tz - p.z), T = dist / sp;
+    vy = clamp((0.5 - b.y) / T + 0.5 * GRAV * T, -6, 4); // de cabeza: hacia abajo, con pique
+    a = Math.atan2(tz - p.z, dxg) + (r() - 0.5) * 2 * (0.05 + (99 - p.at.shot) / 99 * 0.1 + (opts.duel ? 0.05 : 0) + (p.aer && p.aer.err ? Math.abs(p.aer.err) * 0.4 : 0));
+    b.shot = { by: p.i, t: m.elapsed, kd: opts.dive ? 'palomita' : 'cabeza' }; p.rec.sh++;
+    emit(m, { k: 'msg', s: opts.dive ? '¡PALOMITA!' : '¡CABEZAZO!', t: p.t });
+  } else if (mode === 'pass') {
+    const q = selectPassTarget(m, p, inputDir(p), false);
+    if (q) { const dd = hyp(q.x - b.x, q.z - b.z); a = Math.atan2(q.z + q.vz * 0.4 - b.z, q.x + q.vx * 0.4 - b.x); sp = clamp(dd * 0.9 + 4, 7, 15); vy = 2.2 + dd * 0.08; b.passTo = q.i; b.passT = dd / sp * 2 + 0.8; m.lastPass = { by: p.i, to: q.i, t: m.elapsed }; }
+    else { a = inputDir(p); sp = 9; vy = 3; b.passTo = -1; }
+    b.shot = null;
+  } else { // despeje: lejos de tu arco, alto
+    const ax = -Math.sign(ownX(p.t)), iz = hyp(p.in.x, p.in.z) > 0.3 ? clamp(p.in.z, -0.8, 0.8) : (p.z >= 0 ? 0.5 : -0.5);
+    a = Math.atan2(iz, ax); sp = 14 * pw; vy = 6; b.shot = null; b.passTo = -1;
+  }
+  b.vx = Math.cos(a) * sp; b.vz = Math.sin(a) * sp; b.vy = vy; b.spin = 0; b.top = mode === 'shot' ? 0.2 : 0;
+  b.owner = -1; b.hold = false; b.noPick = 0.25; b.lastTouch = p.i; b.cross = null;
+  p.f = a; p.hdT = 0.35; p.kcd = 0.3; p.aer = null; p.buf = null;
+  emit(m, { k: 'kick', pw: 0.5, kind: 10 });
+  return true;
+}
+
+// ¿dónde y cuándo puedo cabecear este balón? (simula la pelota hacia adelante)
+export function aerialPlan(m, p, maxT = 1.25, reachTop = HEAD) {
+  const b = m.ball, S = m.surf || SURF0;
+  let x = b.x, y = b.y, z = b.z, vx = b.vx, vy = b.vy, vz = b.vz;
+  const top = b.top || 0, h = 1 / 30, jv = jumpV(p), jmp = jv * jv / (2 * PGRAV), run = 6.8 * statMul(p.at.pace), k = Math.exp(-S.air * h);
+  for (let i = 1; i <= maxT * 30; i++) {
+    const hs = hyp(vx, vz); vy -= (GRAV + top * 0.16 * hs) * h; x += vx * h; z += vz * h; y += vy * h; vx *= k; vz *= k;
+    if (y < BR + 0.05) return null;
+    const t = i * h;
+    if (y > 1.25 && y < reachTop + 0.1 + jmp && Math.abs(x) < L + 0.5) {
+      const d = hyp(x - p.x, z - p.z);
+      if (d - 0.7 <= run * t + 0.1) return { t, x, z, y };
+    }
+  }
+  return null;
+}
+
+// PALOMITA: te tiras de cabeza a un balón a media altura
+function doDiveHeader(m, p) {
+  const b = m.ball, d = hyp(b.x - p.x, b.z - p.z);
+  if (b.owner >= 0 || b.y < 0.3 || b.y > 1.35 || d > 3.8 || p.dhT > 0) return false;
+  const tx = b.x + b.vx * 0.2 - p.x, tz = b.z + b.vz * 0.2 - p.z, tl = hyp(tx, tz) || 1;
+  p.dx = tx / tl; p.dz = tz / tl; p.dhT = 0.5; p.f = Math.atan2(p.dz, p.dx); p.vy = 1.6; p.y = 0.01;
+  emit(m, { k: 'dive' });
   return true;
 }
 
@@ -502,6 +644,7 @@ function doDive(m, p, dirZ, dur) {
   if (p.diveT > 0 || p.recT > 0) return false;
   const s = dirZ >= 0 ? 1 : -1;
   p.dx = 0; p.dz = s; p.diveT = clamp(dur ?? 0.45, 0.15, 0.45); p.dashT = 0;
+  if (m.ball.y > 1.3 && p.y <= 0.02) { p.vy = Math.min(4.5, 2.8 + (m.ball.y - 1.3) * 1.5); p.y = 0.01; } // estirada en arco hacia arriba
   emit(m, { k: 'dive' });
   return true;
 }
@@ -527,6 +670,9 @@ function processHuman(m, p, dt) {
       else p.intent = { k: 'shot', c: SHOT_C };
     }
     else if (p.role === 'POR' && !carrier && inOwnArea(p)) p.intent = { k: 'dive' };
+    else if (!carrier && p.role !== 'POR' && b.y > 0.3 && b.y < 1.35 && d < 3.8 && d > 1.2 && Math.sign(goalX(p.t)) * p.x > L - 13 && hyp(b.vx, b.vz) > 3) p.intent = { k: 'dhead' }; // palomita
+    else if (!carrier && p.role !== 'POR' && (b.y > 1.0 || b.vy > 2.5) && aerialPlan(m, p, 1.3)) p.aer = { mode: Math.sign(goalX(p.t)) * p.x > L * 0.2 ? 'shot' : 'clear', exp: m.elapsed + 1.5, err: 0 };
+    else if (!carrier && p.role !== 'POR' && d < 9) p.buf = { k: 'shot', t: 0.45 + (p.lag || 0) }; // de primera: le pegas apenas llegue
     else if (carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 2.3) p.intent = { k: 'tackle' }; // despeje: le quitas el balón del pie
     else if (p.role === 'POR' && inOwnArea(p)) p.intent = { k: 'dive' };
   }
@@ -537,6 +683,8 @@ function processHuman(m, p, dt) {
   } else if (press('pa')) {
     if (owns) { if (I.pa) { p.chg = 2; p.chgT = 0; } else p.intent = { k: 'pass', long: false, c: 0, auto: true }; }
     else if (carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 4) p.intent = { k: 'slide' }; // barrida
+    else if (!carrier && p.role !== 'POR' && (b.y > 1.0 || b.vy > 2.5) && aerialPlan(m, p, 1.3)) p.aer = { mode: 'pass', exp: m.elapsed + 1.5, err: 0 };
+    else if (!carrier && hyp(b.x - p.x, b.z - p.z) < 9) p.buf = { k: 'pass', t: 0.45 + (p.lag || 0) };
     else if (carrier && carrier.t === p.t) { p.call = 1.5; if (!carrier.human) carrier.ai.t = Math.min(carrier.ai.t, 0.04); emit(m, { k: 'call', i: p.i, by: carrier.i }); }
   }
   // Shift defendiendo = PRESIÓN: vas solo encima del que lleva el balón
@@ -554,7 +702,7 @@ export function inOwnArea(p) {
 function applyIntent(m, p) {
   const it = p.intent; p.intent = null;
   if (!it) return;
-  const free = p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.spinT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0;
+  const free = p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.spinT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && p.dhT <= 0 && p.scT <= 0;
   if (!free) return;
   if (m.fk && m.fk.setup > 0) return; // reposición del tiro libre
   const b = m.ball;
@@ -566,7 +714,8 @@ function applyIntent(m, p) {
   }
   else if (it.k === 'shot') { if (b.owner === p.i || b.owner < 0) doShot(m, p, it.c, it); }
   else if (it.k === 'volley') { if (b.owner < 0) doShot(m, p, 1, { ...it, volley: true }); }
-  else if (it.k === 'pass') { if (b.owner === p.i) { if (it.auto && p.human) passAssist(m, p); else doPass(m, p, it.long, it.c, it.target != null ? m.P[it.target] : null, !!it.thru, !!it.lead); } }
+  else if (it.k === 'pass') { if (b.owner === p.i) { if (it.auto && p.human) passAssist(m, p); else doPass(m, p, it.long, it.c, it.target != null ? m.P[it.target] : null, !!it.thru, !!it.lead, !!it.cross); } }
+  else if (it.k === 'dhead') { if (b.owner < 0 && p.y <= 0.02) doDiveHeader(m, p); }
   else if (it.k === 'drib') { if (b.owner === p.i && !b.hold && !m.fk) doDribble(m, p, it.type); }
   else if ((it.k === 'tackle' || it.k === 'slide') && m.fk) { /* tiro libre: no se puede */ }
   else if (it.k === 'tackle') { const c = b.owner >= 0 ? m.P[b.owner] : null; if (c && c.t !== p.t && !b.hold) doTackle(m, p); }
@@ -578,8 +727,13 @@ function applyIntent(m, p) {
 function updPlayer(m, p, dt) {
   const b = m.ball, play = m.ph === PH.PLAY;
   for (const k in p.cd) p.cd[k] = Math.max(0, p.cd[k] - dt);
-  const prevSlide = p.slideT, prevDive = p.diveT, prevTk = p.tackleT;
+  const prevSlide = p.slideT, prevDive = p.diveT, prevTk = p.tackleT, prevDh = p.dhT;
   for (const k of TIMERS) p[k] = Math.max(0, p[k] - dt);
+  if (prevDh > 0 && p.dhT <= 0) p.recT = Math.max(p.recT, 0.5); // tras la palomita queda en el suelo
+  if (p.buf) { p.buf.t -= dt; if (p.buf.t <= 0 || b.owner === p.i) p.buf = null; }
+  // salto: sube y baja con gravedad
+  if (p.y > 0 || p.vy > 0) { p.vy -= PGRAV * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
+  if (!fin(p.y) || p.y > 4) { p.y = 0; p.vy = 0; }
   if (prevSlide > 0 && p.slideT <= 0 && p.stun <= 0) p.recT = p.slideBall || p.slideHit ? 0.45 : 1.0; // fallar cuesta caro
   if (prevDive > 0 && p.diveT <= 0) p.recT = 0.45;
   if (prevTk > 0 && p.tackleT <= 0 && !p.tkDone && p.stun <= 0) p.recT = Math.max(p.recT, 0.25); // estirón al aire
@@ -631,25 +785,53 @@ function updPlayer(m, p, dt) {
       }
     }
   }
+  // JUEGO AÉREO: ir al punto donde se cabecea y saltar a tiempo
+  let aerRun = false;
+  if (p.aer && (!play || b.owner >= 0 || m.elapsed > p.aer.exp || p.stun > 0 || p.slideT > 0)) p.aer = null;
+  if (p.aer && p.dhT <= 0) {
+    const gk = p.aer.mode === 'gk', reachTop = gk ? 2.45 : HEAD;
+    const pl = aerialPlan(m, p, 1.3, reachTop);
+    if (!pl) { if (p.y <= 0.02) p.aer = null; }
+    else {
+      const dx = pl.x - p.x, dz = pl.z - p.z, d = hyp(dx, dz);
+      if (d > 0.25) { const k = Math.min(1, d / 0.6); ix = dx / d * k; iz = dz / d * k; mm = k; aerRun = d > 2; }
+      else { ix = iz = 0; mm = 0; }
+      if (p.y <= 0.02 && p.recT <= 0 && p.stun <= 0) {
+        const jv = jumpV(p), hReq = pl.y - reachTop;
+        if (hReq > 0.02) {
+          const hh = Math.min(hReq, jv * jv / (2 * PGRAV) - 0.001), tUp = (jv - Math.sqrt(Math.max(0, jv * jv - 2 * PGRAV * hh))) / PGRAV;
+          if (pl.t <= tUp + (p.aer.err || 0) && d < 1.6) { p.vy = jv; p.y = 0.01; emit(m, { k: 'jump', i: p.i }); }
+        } else if (pl.t < 0.14 && d < 1.2 && !p.aer.hop && !gk) { p.aer.hop = true; p.vy = 2.6; p.y = 0.01; }
+      }
+      p.faceTo = Math.atan2(b.z - p.z, b.x - p.x);
+    }
+  }
+  // JOCKEY: presionando de cerca, el defensor retrocede de frente al rival (gira y frena mejor)
+  p.jockey = false;
+  if (p.press > 0 && b.owner >= 0 && m.P[b.owner].t !== p.t && hyp(m.P[b.owner].x - p.x, m.P[b.owner].z - p.z) < 2.8) p.jockey = true;
   const pace = statMul(p.at.pace);
-  p.sprinting = play && mm > 0.1 && !!p.in.sp && p.stam > 0.03 && !p.chg && free && !(m.fk && m.fk.setup > 0);
+  p.sprinting = play && mm > 0.1 && (!!p.in.sp || aerRun) && p.stam > 0.03 && !p.chg && free && !(m.fk && m.fk.setup > 0);
   const drain = 0.17 * (1.25 - p.at.phys / 400) * (p.food ? 0.95 : 1); // ~6-7 s de sprint seguido (encebollado: 5% menos)
   p.stam = p.sprinting ? Math.max(0, p.stam - dt * drain) : Math.min(1, p.stam + dt * (mm > 0.1 ? 0.16 : 0.34));
   if (p.press > 0 && play) p.stam = Math.max(0, p.stam - dt * 0.06); // presionar también cansa
-  let speed = (p.sprinting ? 8.4 : 6.0) * pace;
+  let speed = (p.sprinting ? 8.4 : 6.0) * pace * (0.9 + 0.1 * p.stam);
+  if (p.jockey) speed *= 0.88;
+  if (p.stbT > 0) speed *= 0.4;
   if (p.press > 0 && !p.sprinting) speed *= 1.12;
   if (p.chg) speed *= 0.7;
   if (b.owner === p.i) speed *= b.hold ? 0.75 : 0.95;
   if (p.slow > 0) speed *= 0.45;
   let tvx = ix * speed, tvz = iz * speed, acc = 60;
-  if (p.stun > 0) { tvx = tvz = 0; acc = 12; }
+  if (p.y > 0.02 && p.diveT <= 0 && p.dhT <= 0) { acc = 0; } // en el aire no se cambia de rumbo
+  else if (p.stun > 0) { tvx = tvz = 0; acc = 12; }
+  else if (p.dhT > 0) { tvx = p.dx * 9; tvz = p.dz * 9; acc = 160; }
   else if (p.slideT > 0) { acc = 0; const k = Math.exp(-1.8 * dt); p.vx *= k; p.vz *= k; }
   else if (p.diveT > 0) { const dv = 8 + p.at.gk / 40; tvx = p.dx * dv; tvz = p.dz * dv; acc = 140; }
   else if (p.recT > 0 || p.chilT > 0) { tvx = tvz = 0; acc = 18; }
   else if (p.tackleT > 0) { const tx = b.x - p.x, tz = b.z - p.z, tl = hyp(tx, tz) || 1; tvx = tx / tl * 9.5; tvz = tz / tl * 9.5; acc = 150; }
   else if (p.dashT > 0) { tvx = p.dx * 12.5; tvz = p.dz * 12.5; acc = 200; }
   else if (p.spinT > 0) { const dx = mm > 0.1 ? ix : Math.cos(p.f), dz = mm > 0.1 ? iz : Math.sin(p.f); const n = hyp(dx, dz) || 1; tvx = (dx / n) * 8.8; tvz = (dz / n) * 8.8; acc = 120; }
-  if (acc === 60) steer(p, tvx, tvz, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === p.i, human: p.human }); // carrera normal: con inercia
+  if (acc === 60) steer(p, tvx, tvz, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === p.i, human: p.human, stam: p.stam, jockey: p.jockey }); // carrera normal: con inercia
   else if (acc > 0) { const ex = tvx - p.vx, ez = tvz - p.vz, el = hyp(ex, ez); if (el > 0) { const s = Math.min(el, acc * dt) / el; p.vx += ex * s; p.vz += ez * s; } }
   p.x = clamp(p.x + p.vx * dt, -(L + 0.3), L + 0.3);
   p.z = clamp(p.z + p.vz * dt, -(WD - 0.2), WD - 0.2);
@@ -659,17 +841,20 @@ function updPlayer(m, p, dt) {
     p.x = gx < 0 ? clamp(p.x, -L, -L + AREA_X - 0.2) : clamp(p.x, L - AREA_X + 0.2, L);
     p.z = clamp(p.z, -AREA_Z + 0.2, AREA_Z - 0.2);
   }
-  if (p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && play) {
+  const f0 = p.f;
+  if (p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && p.dhT <= 0 && play) {
     if (p.faceTo != null) p.f += adiff(p.f, p.faceTo) * Math.min(1, dt * 15); // contener mirando al rival
     else if (mm > 0.1) p.f += adiff(p.f, Math.atan2(iz, ix)) * Math.min(1, dt * (p.chg ? 8 : 15));
     else if (fkTaker && hyp(aimX, aimZ) > 0.1) p.f += adiff(p.f, Math.atan2(aimZ, aimX)) * Math.min(1, dt * 8);
     p.faceTo = null;
   }
+  p.fw = p.fw * 0.8 + (adiff(f0, p.f) / Math.max(dt, 1e-3)) * 0.2; if (!fin(p.fw)) p.fw = 0;
+  if (p.human && p.lag > 0) { p.hist.push([p.vx, p.vz, p.fw]); if (p.hist.length > 12) p.hist.shift(); } // para mirar atrás con ping
   p.runPh += hyp(p.vx, p.vz) * dt * 0.95;
   const celebrate = m.celeb === p.t && (m.ph === PH.GOAL || m.ph === PH.END);
   const car = b.owner >= 0 ? m.P[b.owner] : null;
   const gkSet = p.role === 'POR' && !(b.hold && b.owner === p.i) && ((car && car.t !== p.t && hyp(car.x - ownX(p.t), car.z) < 22) || (b.shot && m.P[b.shot.by] && m.P[b.shot.by].t !== p.t));
-  p.anim = fighting ? 14 : celebrate ? 8 : p.stun > 0 ? 7 : p.diveT > 0 ? 11 : p.slideT > 0 ? 3 : p.recT > 0 ? 10 : p.chilT > 0 ? 9 : p.spinT > 0 ? 6 : p.dashT > 0 ? 5 : p.fakeT > 0 ? 4 : p.kickT > 0 ? 2 : (b.hold && b.owner === p.i) ? 12 : p.chg ? 1 : gkSet ? 13 : 0;
+  p.anim = fighting ? 14 : celebrate ? 8 : p.stun > 0 ? 7 : p.diveT > 0 ? 11 : p.dhT > 0 ? 16 : p.slideT > 0 ? 3 : p.recT > 0 ? 10 : p.chilT > 0 ? 9 : p.scT > 0 ? 19 : (p.hdT > 0 || p.y > 0.05) ? (p.role === 'POR' && p.hdT <= 0 ? 20 : 15) : p.stbT > 0 ? 21 : p.thrT > 0 ? 20 : p.spinT > 0 ? 6 : p.dashT > 0 ? 5 : p.fakeT > 0 ? 4 : p.kickT > 0 ? 2 : (p.ctrlT > 0 && p.ctrlK) ? 16 + p.ctrlK : (b.hold && b.owner === p.i) ? 12 : p.chg ? 1 : gkSet ? 13 : 0;
   // quite de pie: se resuelve al alcanzar el balón
   if (p.tackleT > 0 && play && !p.tkDone && b.owner >= 0 && !b.hold) {
     const c = m.P[b.owner];
@@ -710,7 +895,16 @@ function collide(m) {
     const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, ov = (min - d) / 2;
     a.x -= nx * ov; a.z -= nz * ov; c.x += nx * ov; c.z += nz * ov;
     const rv = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
-    if (rv < 0) { const j2 = -rv * 0.6; a.vx -= j2 * nx; a.vz -= j2 * nz; c.vx += j2 * nx; c.vz += j2 * nz; }
+    if (rv < 0) {
+      // con masa: el más pesado (físico) y el que va lanzado empuja más
+      const ma = 72 + a.at.phys * 0.25 + (a.sprinting ? 8 : 0), mc = 72 + c.at.phys * 0.25 + (c.sprinting ? 8 : 0), j2 = -rv * 1.2;
+      const ka = mc / (ma + mc), kc = ma / (ma + mc);
+      a.vx -= j2 * ka * nx; a.vz -= j2 * ka * nz; c.vx += j2 * kc * nx; c.vz += j2 * kc * nz;
+      if (-rv > 6.5 && m.ph === PH.PLAY && a.y <= 0.02 && c.y <= 0.02) { // choque fuerte: el más liviano trastabilla
+        const lo = ma < mc ? a : c;
+        if (lo.stbT <= 0 && lo.role !== 'POR' && m.rng() < 0.3) { lo.stbT = 0.35; emit(m, { k: 'bump', i: lo.i }); }
+      }
+    }
   }
   for (const p of P) confine(p);
 }
@@ -741,7 +935,7 @@ function takeBall(m, p) {
   const prevTeam = b.lastTouch >= 0 ? m.P[b.lastTouch].t : -1;
   if (b.passTo === p.i && prevTeam === p.t && b.lastTouch !== p.i) m.P[b.lastTouch].rec.pc++;
   if (prevTeam >= 0 && prevTeam !== p.t && b.lastTouch >= 0) emit(m, { k: 'intercept', t: p.t });
-  b.owner = p.i; b.spin = 0; b.passTo = -1; b.lastTouch = p.i;
+  b.owner = p.i; b.spin = 0; b.top = 0; b.cross = null; b.passTo = -1; b.lastTouch = p.i; p.aer = null;
   if (m.wall && m.wall.to === p.i && !p.human) p.ai.t = Math.min(p.ai.t, 0.06);
   if (b.shot && m.P[b.shot.by].t !== p.t && p.role === 'POR') { p.rec.sv++; }
   b.shot = null;
@@ -754,7 +948,7 @@ function updBall(m, dt) {
   if (b.owner >= 0) {
     const p = P[b.owner];
     if (b.hold) {
-      b.x = p.x + Math.cos(p.f) * 0.45; b.z = p.z + Math.sin(p.f) * 0.45; b.y = 1.0; b.vx = p.vx; b.vz = p.vz; b.vy = 0;
+      b.x = p.x + Math.cos(p.f) * 0.45; b.z = p.z + Math.sin(p.f) * 0.45; b.y = 1.0 + (p.y || 0); b.vx = p.vx; b.vz = p.vz; b.vy = 0; b.top = 0; b.cross = null;
       b.holdT += dt;
       if (p.stun > 0) { b.hold = false; b.owner = -1; b.y = 0.6; }
       return;
@@ -763,7 +957,7 @@ function updBall(m, dt) {
     if (p.sprinting) ahead += 0.5 * (0.5 + 0.5 * Math.sin(p.runPh * 2.3));
     const tx = p.x + Math.cos(p.f) * ahead, tz = p.z + Math.sin(p.f) * ahead;
     b.vx = p.vx + (tx - b.x) * 16; b.vz = p.vz + (tz - b.z) * 16;
-    b.x += b.vx * dt; b.z += b.vz * dt; b.y = BR; b.vy = 0; b.spin = 0;
+    b.x += b.vx * dt; b.z += b.vz * dt; b.y = BR; b.vy = 0; b.spin = 0; b.top = 0; b.cross = null;
     const dist = hyp(b.x - p.x, b.z - p.z);
     if (dist > 2.2 || p.stun > 0) { b.owner = -1; b.noPick = 0.2; }
     else if (play && p.shield <= 0 && p.dodge <= 0 && p.steal <= 0 && p.stun <= 0) {
@@ -802,11 +996,20 @@ function updBall(m, dt) {
     return;
   }
   // balón libre
+  const S = m.surf || SURF0, hsp0 = hyp(b.vx, b.vz);
+  if (!fin(b.top)) b.top = 0;
+  if (b.y > BR + 0.01 && Math.abs(b.top) > 0.01) b.vy -= b.top * 0.16 * hsp0 * dt; // efecto: el topspin cae, el backspin flota
   b.vy -= GRAV * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
-  if (b.y < BR) { b.y = BR; if (b.vy < -1.6) { b.vy *= -0.6; emit(m, { k: 'bounce', v: Math.min(1, -b.vy / 10) }); } else b.vy = 0; }
+  if (b.y < BR) { b.y = BR; if (b.vy < -1.6) {
+    b.vy *= -S.rest * (m.wet ? 0.9 : 1);
+    const kk = clamp(1 + b.top * 0.12, 0.8, 1.15); b.vx *= kk; b.vz *= kk; b.top *= 0.5; // con topspin sale disparado; con backspin se frena
+    if (S.bump && hsp0 > 3) { const a = (m.rng() - 0.5) * 0.35 * S.bump, cs = Math.cos(a), sn = Math.sin(a), vx0 = b.vx; b.vx = vx0 * cs - b.vz * sn; b.vz = vx0 * sn + b.vz * cs; } // pique raro
+    emit(m, { k: 'bounce', v: Math.min(1, -b.vy / 10) }); } else b.vy = 0; }
   if (b.y > 30) { b.y = 30; b.vy = Math.min(0, b.vy); }
   const grounded = b.y <= BR + 0.01;
-  const k = Math.exp(-(grounded ? (m.wet ? 0.82 : 1.05) : 0.06) * dt); b.vx *= k; b.vz *= k;
+  const k = Math.exp(-(grounded ? S.fric * (m.wet ? 0.78 : 1) : S.air) * dt); b.vx *= k; b.vz *= k;
+  b.top *= Math.exp(-(grounded ? 2 : 0.4) * dt);
+  if (b.cross && (grounded || m.elapsed - b.cross.at > 2.5)) b.cross = null;
   if (Math.abs(b.spin) > 0.01) { const vx0 = b.vx; b.vx += -b.vz * b.spin * 0.65 * dt; b.vz += vx0 * b.spin * 0.65 * dt; b.spin *= Math.exp(-0.45 * dt); }
   const sp = hyp(b.vx, b.vz); if (sp > 35) { b.vx *= 35 / sp; b.vz *= 35 / sp; }
   // fondos / porterías
@@ -823,8 +1026,19 @@ function updBall(m, dt) {
       else {
         b.x = side * L;
         const nearPost = Math.abs(Math.abs(b.z) - GW) < 0.45 && b.y < GHT + 0.3, bar = Math.abs(b.z) < GW && Math.abs(b.y - GHT) < 0.5;
-        if ((nearPost || bar) && Math.abs(b.vx) > 6) emit(m, { k: 'post' });
-        b.vx = -side * Math.abs(b.vx) * 0.62;
+        const fastB = Math.abs(b.vx) > 6;
+        if ((nearPost || bar) && fastB) emit(m, { k: 'post' });
+        if (bar && fastB && play && b.y < GHT && Math.abs(b.z) < GW - 0.3 && m.rng() < 0.45) { // travesaño y adentro
+          b.x = side * (L + 0.05); b.y = GHT - 0.4; b.vy = -Math.abs(b.vx) * 0.3 - 3; b.vx = side * Math.abs(b.vx) * 0.35; b.top = 0;
+          emit(m, { k: 'msg', s: '¡TRAVESAÑO Y ADENTRO!', t: -1 });
+        } else if (nearPost && fastB && play && Math.abs(b.z) < GW && b.y < GHT - 0.2 && m.rng() < 0.4) { // palo y adentro
+          const sz = Math.sign(b.z) || 1; b.x = side * (L + 0.05); b.z = sz * (GW - 0.45); b.vz = -sz * Math.abs(b.vx) * 0.3; b.vx = side * Math.abs(b.vx) * 0.4;
+          emit(m, { k: 'msg', s: '¡PALO Y ADENTRO!', t: -1 });
+        } else {
+          b.vx = -side * Math.abs(b.vx) * 0.62;
+          if (bar) b.vy = b.y < GHT ? -Math.abs(b.vy) * 0.4 - 2 : Math.abs(b.vy) * 0.5 + 1.5; // el travesaño la baja o la manda arriba
+          if (nearPost) b.vz += (Math.sign(b.z) || 1) * Math.abs(b.vx) * 0.25 * (Math.abs(b.z) > GW ? 1 : -1);
+        }
       }
     }
   }
@@ -837,7 +1051,7 @@ function updBall(m, dt) {
     if (b.lastTouch === k2.i && b.noPick > 0) continue;
     const shotDist = b.shot ? hyp(b.x - k2.x, b.z - k2.z) : 99;
     const close = b.shot && m.P[b.shot.by] && hyp(m.P[b.shot.by].x - k2.x, m.P[b.shot.by].z - k2.z) < 14;
-    const reach = k2.diveT > 0 ? 1.85 + k2.at.gk / 350 : k2.recT > 0 ? 0.9 : close && shotDist < 3 ? 1.35 : 1.15;
+    const reach = (k2.diveT > 0 ? 1.85 + k2.at.gk / 350 : k2.recT > 0 ? 0.9 : close && shotDist < 3 ? 1.35 : 1.15) + (k2.human ? Math.min(0.3, (k2.lag || 0) * 2.5) : 0);
     const d = hyp(b.x - k2.x, b.z - k2.z);
     // reflejo en tiros a quemarropa (una sola oportunidad por tiro)
     if (close && b.shot && !b.shot.rx && d < 2.1 && d > reach && b.y < 2.2 && P[b.shot.by].t !== t) {
@@ -850,7 +1064,7 @@ function updBall(m, dt) {
         return;
       }
     }
-    if (d > reach || b.y > (k2.diveT > 0 ? 2.35 : 2.5)) continue;
+    if (d > reach || b.y > (k2.diveT > 0 ? 2.35 : 2.5) + (k2.y || 0)) continue;
     const spd = hyp(b.vx, b.vz, b.vy);
     const ownTeamTouch = b.lastTouch >= 0 && P[b.lastTouch].t === t;
     if (ownTeamTouch && spd < 14) continue; // un pase de un compañero no se agarra con la mano
@@ -859,8 +1073,15 @@ function updBall(m, dt) {
     if (wasShot) {
       if (b.shot.gkMiss && m.elapsed - b.shot.gkMiss < 0.3) continue;
       const corner = clamp((Math.abs(b.z) - 1.2) / (GW - 1.2), 0, 1), stretch = clamp(d / reach, 0, 1);
-      const pMiss = clamp(0.04 + corner * 0.2 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.1 : 0) + Math.max(0, spd - 22) * 0.01 - (k2.at.gk - 60) / 250, 0.02, 0.6);
+      const pMiss = clamp((b.shot.kd === 'cabeza' || b.shot.kd === 'palomita' ? 0.2 : 0) + 0.04 + corner * 0.2 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.1 : 0) + Math.max(0, spd - 22) * 0.01 - (k2.at.gk - 60) / 250, 0.02, 0.6);
       if (r() < pMiss) { b.shot.gkMiss = m.elapsed; b.vz += (b.z - k2.z) * 0.6; if (stretch > 0.6) emit(m, { k: 'msg', s: '¡LA ROZÓ!', t: -1 }); continue; }
+    }
+    if (b.cross && !wasShot && P.filter((o) => o !== k2 && hyp(o.x - k2.x, o.z - k2.z) < 1.7).length >= 2 && r() < 0.65) { // DE PUÑOS: mucha gente
+      const dirx = t === 0 ? 1 : -1;
+      b.vx = dirx * (11 + r() * 4); b.vz = (b.z - k2.z) * 2 + (r() - 0.5) * 6; b.vy = 5 + r() * 2;
+      b.noPick = 0.2; b.spin = 0; b.top = 0; b.lastTouch = k2.i; b.passTo = -1; b.cross = null; b.shot = null; k2.thrT = 0.35;
+      emit(m, { k: 'msg', s: '👊 ¡DE PUÑOS!', t: -1 }); emit(m, { k: 'save' });
+      return;
     }
     const catchMax = 14 + k2.at.gk / 7;
     if (spd < catchMax - (k2.diveT > 0 ? 4 : 0)) {
@@ -877,6 +1098,7 @@ function updBall(m, dt) {
     }
     return;
   }
+  if (aerialContacts(m)) return;
   // recoger / rebotar en cuerpos
   // imán suave: el pase busca los pies del receptor
   if (b.passTo >= 0 && b.y < 1.4) {
@@ -889,7 +1111,7 @@ function updBall(m, dt) {
   if (b.y < 1.1 || (b.passTo >= 0 && b.y < 1.75)) {
     let best = null, bd = 1e9;
     for (const p of P) {
-      if (p.stun > 0 || p.slideT > 0 || p.diveT > 0) continue;
+      if (p.stun > 0 || p.slideT > 0 || p.diveT > 0 || p.dhT > 0 || p.y > 0.3) continue;
       const isRecv = b.passTo === p.i;
       if (b.y >= 1.1 && !isRecv) continue; // control de pecho solo para el receptor
       if (p.kcd > 0 || (b.noPick > 0 && !(isRecv && b.noPick < 0.12))) continue;
@@ -906,7 +1128,7 @@ function updBall(m, dt) {
         b.lastTouch = best.i; b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = 0.4; b.noPick = 0.2; b.passTo = best.i; b.passT = 0.6; b.shot = null;
         emit(m, { k: 'bounce', v: 0.4 });
       }
-      else if (spd < ctrl || b.passTo === best.i) { takeBall(m, best); if (b.y > 1.1) emit(m, { k: 'msg', s: '¡DE PECHO!', t: best.t }); }
+      else if (spd < ctrl || b.passTo === best.i) { const hgt = b.y; if (hgt > 1.1) emit(m, { k: 'msg', s: '¡DE PECHO!', t: best.t }); takeBall(m, best); controlTouch(m, best, hgt); }
       else if (b.shot && P[b.shot.by].t !== best.t) { // rebote vivo: el tiro pega en el cuerpo y cambia de dirección
         const a = Math.atan2(b.vz, b.vx) + (r() < 0.5 ? 1 : -1) * (0.5 + r() * 1.3), v = spd * (0.35 + r() * 0.2);
         b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = 1 + r() * 3; b.spin = (r() - 0.5) * 2;
@@ -918,6 +1140,63 @@ function updBall(m, dt) {
       }
     }
   }
+}
+
+// CONTROL: pecho / muslo según la altura, orientado hacia donde apuntas, o de primera si ya apretaste
+function controlTouch(m, p, hgt) {
+  p.ctrlT = 0.32; p.ctrlK = hgt > 1.1 ? 1 : hgt > 0.55 ? 2 : 0;
+  if (p.human && hyp(p.in.x, p.in.z) > 0.4) p.f = Math.atan2(p.in.z, p.in.x);
+  const bf = p.buf; p.buf = null;
+  if (bf && bf.t > 0 && p.kcd <= 0) {
+    p.ctrlK = 0; p.ctrlT = 0;
+    if (bf.k === 'pass') { if (p.human) passAssist(m, p); else doPass(m, p, false, 0, null); }
+    else doShot(m, p, SHOT_C, {});
+    emit(m, { k: 'msg', s: '¡DE PRIMERA!', t: p.t });
+  }
+}
+
+// cabezazos, palomitas y duelos aéreos (y el balón que pega en la cabeza de alguien)
+function aerialContacts(m) {
+  const b = m.ball, P = m.P, r = m.rng;
+  if (b.owner >= 0 || b.y < 0.35) return false;
+  const cand = [];
+  for (const p of P) {
+    if (p.stun > 0 || p.slideT > 0 || p.diveT > 0 || (b.lastTouch === p.i && b.noPick > 0)) continue;
+    const d = hyp(b.x - p.x, b.z - p.z), hy = b.y - (p.y || 0);
+    if (p.dhT > 0) { if (d < 1.05 && hy > 0.1 && hy < 1.5) cand.push({ p, d, dive: true }); continue; }
+    if (p.aer && p.aer.mode !== 'gk' && d < 0.85 && hy > 1.2 && hy < 2.25) { cand.push({ p, d }); continue; }
+    // sin buscarla: el balón rápido le pega en la cabeza y se desvía
+    if (!p.aer && p.role !== 'POR' && d < 0.42 && hy > 1.45 && hy < 2.0 && hyp(b.vx, b.vz) > 9 && b.noPick <= 0) {
+      const a = Math.atan2(b.vz, b.vx) + Math.PI + (r() - 0.5) * 2.2, v = hyp(b.vx, b.vz) * 0.35;
+      b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = Math.abs(b.vy) * 0.3 + 2; b.top = 0; b.spin = 0;
+      b.noPick = 0.2; b.lastTouch = p.i; b.passTo = -1; b.shot = null; b.cross = null; p.hdT = 0.25;
+      emit(m, { k: 'bounce', v: 0.6 }); return true;
+    }
+  }
+  if (!cand.length) return false;
+  for (const c of cand) c.sc = -c.d + (c.p.y || 0) * 1.5 + c.p.at.phys / 150 + r() * 0.35 + (c.dive ? 0.2 : 0);
+  cand.sort((a1, a2) => a2.sc - a1.sc);
+  const w = cand[0].p, duel = cand.some((c) => c.p.t !== w.t);
+  if (duel) {
+    for (const c of cand) {
+      const o = c.p; if (o === w || o.t === w.t) continue;
+      o.aer = null;
+      if (hyp(o.x - w.x, o.z - w.z) < 1.2 && (o.y > 0.05 || w.y > 0.05)) {
+        if (r() < 0.04 && Math.abs(w.x) < L - AREA_X - 1) { emit(m, { k: 'fall', i: w.i }); foul(m, o, w); return true; }
+        o.stbT = 0.35; emit(m, { k: 'bump', i: o.i });
+      }
+    }
+    emit(m, { k: 'msg', s: '¡LA GANÓ ARRIBA!', t: w.t });
+  }
+  const mode = cand[0].dive ? 'shot' : w.aer ? w.aer.mode : 'shot';
+  if (mode === 'shot' && !cand[0].dive) { // de espaldas al arco y a buena altura: ¡CHILENA!
+    const gx = goalX(w.t), back = Math.abs(adiff(w.f, Math.atan2(-w.z, gx - w.x))), hy = b.y - (w.y || 0);
+    const toGoal = w.human && hyp(w.in.x, w.in.z) > 0.3 && Math.abs(adiff(Math.atan2(w.in.z, w.in.x), Math.atan2(-w.z, gx - w.x))) < 1.2; // con la flecha hacia el arco: cabezazo
+    if (back > 2.1 && hy > 1.2 && hy < 2.3 && !toGoal && (w.human || (w.lv >= 6 && m.elapsed - m.lastChil > 25 && r() < 0.5))) { w.aer = null; return doShot(m, w, 1, { volley: true, forceChil: true }); }
+  }
+  const ok = doHeader(m, w, mode, { dive: !!cand[0].dive, duel });
+  if (ok) emit(m, { k: 'header', i: w.i });
+  return ok;
 }
 
 /* ---------------- defensas (vigilante) ---------------- */
@@ -1000,6 +1279,7 @@ function watchdog(m, dt) {
 /* ---------------- paso principal ---------------- */
 export function step(m, dt) {
   if (m.ph === PH.END) return;
+  if (m.slowT > 0) { m.slowT = Math.max(0, m.slowT - dt); dt *= 0.4; } // TIEMPO BALA (chilena): el partido va lento un instante
   m.tick++;
   if (m.ph === PH.KICK) { m.kc -= dt; if (m.kc <= 0) { m.ph = PH.PLAY; emit(m, { k: 'whistle' }); variedKickoff(m); } }
   else if (m.ph === PH.GOAL) { m.gT -= dt; if (m.gf) m.gf.t += dt; if (m.gT <= 0) { m.gf = null; if (m.golden) finish(m); else kickoff(m, m.conceder); } }
@@ -1070,9 +1350,10 @@ export function snapshot(m) {
   const s = {
     t: 's', ph: m.ph, tm: r2(m.time), hf: m.half, gd: m.golden ? 1 : 0, gdt: r2(m.goldenT), sc: m.sc, kc: r2(m.kc), cel: m.celeb,
     b: [r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner, b.hold ? 1 : 0],
-    p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl]),
+    p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0)]),
     ev: m.ev, res: m.result, pens: m.pens, pk: m.fk && m.fk.pen ? m.fk.i : -1,
     dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, m.dog.kind === 'drone' ? 1 : m.dog.kind === 'blackout' ? 2 : 0] : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0,
+    bs: [r2(b.spin || 0), r2(b.top || 0)], sl: r2(m.slowT || 0),
     gfx: m.gf ? [m.gf.i, r2(m.gf.t)] : 0, fg: m.fight ? [m.fight.a, m.fight.b] : 0, wt: m.wet ? 1 : 0,
   };
   m.ev = [];
@@ -1085,9 +1366,11 @@ export function applySnapshot(m, s) {
   s.p.forEach((a, i) => {
     const p = m.P[i]; if (!p) return;
     p.x = a[0]; p.z = a[1]; p.vx = a[2]; p.vz = a[3]; p.f = a[4]; p.anim = a[5]; p.stam = a[6]; p.chgT = a[7]; p.chg = a[8];
-    p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17];
+    p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17]; p.y = Number.isFinite(a[18]) ? clamp(a[18], 0, 4) : 0;
   });
   m.pkView = s.pk ?? -1; m.fkSetup = !!s.fs;
+  if (Array.isArray(s.bs)) { b.spin = +s.bs[0] || 0; b.top = +s.bs[1] || 0; }
+  m.slowT = Number.isFinite(s.sl) ? clamp(s.sl, 0, 2) : 0;
   m.dog = Array.isArray(s.dg) ? { x: +s.dg[0] || 0, z: +s.dg[1] || 0, t: +s.dg[2] || 0, dir: s.dg[3] === -1 ? -1 : 1, kind: s.dg[4] === 1 ? 'drone' : s.dg[4] === 2 ? 'blackout' : 'dog' } : null;
   m.gf = Array.isArray(s.gfx) && m.P[s.gfx[0] | 0] ? { i: s.gfx[0] | 0, t: +s.gfx[1] || 0 } : null;
   m.fight = Array.isArray(s.fg) && m.P[s.fg[0] | 0] && m.P[s.fg[1] | 0] ? { a: s.fg[0] | 0, b: s.fg[1] | 0, t: 0 } : null;

@@ -1,6 +1,6 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff } from './const.js';
-import { keeperOf, homePos, inOwnArea, meetPoint } from './match.js';
+import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint } from './match.js';
 
 const goalX = (t) => (t === 0 ? L : -L);
 // estilo de juego del equipo (cada rival juega distinto)
@@ -60,9 +60,35 @@ export function botThink(m, p, dt) {
   if (p.role === 'POR') { keeperThink(m, p, s); return; }
   const carrier = b.owner >= 0 ? m.P[b.owner] : null;
   if (carrier === p) { withBall(m, p, s); return; }
+  if (!carrier && airPlay(m, p, s)) return;
   if (carrier && carrier.t === p.t) { shape(m, p, s, true); return; }
   if (isChaser(m, p)) { chase(m, p, s, carrier); return; }
   shape(m, p, s, false);
+}
+
+// BALÓN AÉREO: los 1-2 más cercanos de cada equipo van a disputarlo; el resto ataca/marca el área en los centros
+function airPlay(m, p, s) {
+  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  if (p.aer) return true;
+  if (!(b.y > 1.2 || b.vy > 3)) return false;
+  const pl = aerialPlan(m, p, 1.2);
+  if (pl) {
+    const closer = m.P.filter((q) => q.t === p.t && q !== p && q.role !== 'POR' && hyp(q.x - pl.x, q.z - pl.z) < hyp(p.x - pl.x, p.z - pl.z) - 0.5).length;
+    if (closer < 1 && r() < 0.35 + 0.6 * Math.min(1, s)) {
+      const att = sg * pl.x > L * 0.3, def = sg * pl.x < -L * 0.2;
+      p.aer = { mode: att ? 'shot' : def ? 'clear' : 'pass', exp: m.elapsed + 1.5, err: (r() - 0.5) * 2 * (1.1 - Math.min(1, s)) * 0.12 };
+      return true;
+    }
+  }
+  if (b.cross && m.elapsed - b.cross.at < 1.6) { // centro: a ocupar el área
+    const lp = landPoint(b); if (!lp) return false;
+    const gx = goalX(b.cross.t), mine = b.cross.t === p.t;
+    if (Math.abs(lp[0] - p.x) + Math.abs(lp[1] - p.z) > 16 || (mine && p.role === 'DEF')) return false;
+    const off = (p.s % 2 ? 1 : -1) * 1.6;
+    setMove(p, mine ? lp[0] : lp[0] - Math.sign(gx) * 0.6, lp[1] + off, true, 0.3);
+    return true;
+  }
+  return false;
 }
 
 /* ---------- portero ---------- */
@@ -77,6 +103,13 @@ function keeperThink(m, p, s) {
     return;
   }
   const carrier = b.owner >= 0 ? m.P[b.owner] : null;
+  if (!carrier && b.cross && b.cross.t !== p.t && (b.y > 1.4 || b.vy > 2)) { // centro al área: salir a cortarlo si llego
+    const pl = aerialPlan(m, p, 1.2, 2.45);
+    if (pl && Math.abs(pl.x - ox) < AREA_X && Math.abs(pl.z) < AREA_Z) {
+      const dOpp = Math.min(...m.P.filter((q) => q.t !== p.t).map((q) => hyp(q.x - pl.x, q.z - pl.z)));
+      if (hyp(pl.x - p.x, pl.z - p.z) < dOpp * (0.9 + 0.3 * Math.min(1, s)) + 1) { p.aer = { mode: 'gk', exp: m.elapsed + 1.3, err: 0 }; setMove(p, pl.x, pl.z, true, 0.15); return; }
+    }
+  }
   const dBall = hyp(b.x - p.x, b.z - p.z);
   const ballInArea = Math.abs(b.x - ox) < AREA_X && Math.abs(b.z) < 8;
   // ARQUERO LÍBERO: balón suelto o pase largo cerca de su área y él llega primero → sale (fuera del área juega con los pies)
@@ -170,6 +203,7 @@ function chase(m, p, s, carrier) {
   setMove(p, tx, tz, d0 > 2.5, 0.1);
   const dg = hyp(goalX(p.t) - p.x, p.z);
   if (d0 < 2.2 && b.y > 0.9 && b.y < 2.4 && dg < 18 && r() < 0.35 * s) p.intent = { k: 'volley' };
+  else if (d0 > 1.4 && d0 < 3.4 && b.y > 0.4 && b.y < 1.25 && dg < 12 && hyp(b.vx, b.vz) > 4 && r() < 0.15 * s) p.intent = { k: 'dhead' };
 }
 
 function shape(m, p, s, ours) {
@@ -184,6 +218,15 @@ function shape(m, p, s, ours) {
   if (!ours && sty === 'contraataque' && p.role === 'DEL') tx = sg * -2;
   tx = sg * clamp(sg * tx, lim[0], lim[1]);
   if (ours && p.role === 'DEL' && sg * b.x > -5) { tx = sg * (L - 7); tz = clamp(b.z * 0.4 + (p.z > 0 ? 2 : -2), -8, 8); }
+  // ATACAR EL ÁREA: compañero abierto por la banda en campo rival → uno al primer palo y otro al segundo
+  if (ours && b.owner >= 0 && p.role !== 'DEF') {
+    const c = m.P[b.owner];
+    if (c !== p && Math.abs(c.z) > WD - 9 && sg * c.x > L * 0.2) {
+      const side = Math.sign(c.z) || 1, near = p.role === 'DEL' || (p.s === 2 && !m.P.some((q) => q.t === p.t && q.role === 'DEL' && q !== c));
+      tx = sg * (L - (near ? 4.5 : 6.5)); tz = near ? side * 1.6 : -side * 2.2;
+      tz = clamp(tz, -(WD - 1.5), WD - 1.5); setMove(p, tx, tz, true, 0.6); return;
+    }
+  }
   if (!ours && p.role === 'DEF') {
     // marcar al atacante más adelantado del rival que no lleva el balón
     let tgt = null, best = 1e9;
@@ -257,6 +300,11 @@ function withBall(m, p, s) {
     p.intent = { k: 'pass', target: caller.i, long: d > 16, c: 0.5, lead: hyp(caller.vx, caller.vz) > 4 };
     return;
   }
+  // 1b) centrar desde la banda si hay compañeros en el área
+  if (Math.abs(p.z) > WD - 9 && sg * p.x > L * 0.25 && dg > 7) {
+    const inBox = m.P.filter((q) => q.t === p.t && q !== p && q.role !== 'POR' && Math.abs(q.x - gx) < AREA_X + 6 && Math.abs(q.z) < AREA_Z + 2).length;
+    if (inBox && r() < 0.25 + 0.35 * Math.min(1, s)) { p.intent = { k: 'pass', long: true, c: r() < 0.4 ? 0.8 : 0.4, cross: true }; return; }
+  }
   // 1) tirar
   const shootRange = 12 + 9 * Math.min(1, s);
   const lane = front === 0 || dg < 12 || (od < 2.2 && dg < shootRange);
@@ -283,6 +331,7 @@ function withBall(m, p, s) {
   }
   // 3) regatear hacia la portería
   let dx = gx - p.x, dz = clamp(p.z * 0.5, -6, 6) - p.z;
+  if (p.role === 'MED' && Math.abs(p.z) > 6 && sg * p.x > -2 && sg * p.x < L - 6) dz = Math.sign(p.z) * (WD - 3) - p.z; // el volante va por la banda a centrar
   const dn = hyp(dx, dz) || 1; dx /= dn; dz /= dn;
   for (const o of m.P) {
     if (o.t === p.t) continue;

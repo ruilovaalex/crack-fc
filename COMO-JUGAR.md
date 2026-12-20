@@ -66,6 +66,19 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.
 
 ## Novedades
+
+### Juego aéreo y físicas nuevas
+- **Cabezazo:** con el balón por el aire, aprieta **Tirar**: tu jugador va al balón y salta a tiempo. Apunta con las flechas. En tu campo despeja; con **Pase** la cabeceas a un compañero.
+- **Chilena:** de espaldas al arco y con el balón alto, aprieta **Tirar** (sin flecha hacia el arco). Sale en cámara lenta. Si mantienes la flecha hacia el arco, hace cabezazo.
+- **Palomita:** con el balón a media altura cerca del área rival, aprieta **Tirar** y te lanzas de cabeza.
+- **Tijera:** sale sola cuando el balón te llega de costado a la altura de la cintura.
+- **De primera:** aprieta **Tirar** o **Pase** antes de que te llegue la pelota y le pegas sin controlarla.
+- **Centros:** un pase largo desde la banda en campo rival va al área a la altura de la cabeza. Si lo cargas más, va al segundo palo.
+- **Picadita:** si el arquero sale encima y tiras sin correr, se la picas por arriba.
+- **El balón tiene efecto:** el tiro fuerte cae y la vaselina flota. La estela cambia de color según el efecto.
+- **Cada cancha rueda distinto:** la tierra y la arena frenan y pican raro, la sintética y el cemento corren, y en la altura el balón vuela un poco más.
+- **Control:** de pecho o de muslo según la altura. Si apuntas con la flecha, el balón queda hacia ese lado.
+- **Cuerpo:** los choques fuertes hacen trastabillar. Cansado aceleras menos. Presionando de cerca, defiendes de frente.
 - **Teclas:** en el menú, "Configurar teclas" (cada uno en su PC). **C** cambia de cámara (normal, aérea, TV, detrás de tu jugador).
 - **Shift cerca del rival** = hombro: gana el más fuerte; por detrás es falta.
 - **Festejo de gol:** elígelo en "Editar mi jugador".

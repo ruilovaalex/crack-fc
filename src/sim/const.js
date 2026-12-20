@@ -55,9 +55,10 @@ export const statMul = (s) => 0.88 + clamp(s, 0, 99) / 500;
 // Correr con peso: arrancar, frenar y girar no cuestan lo mismo. A más velocidad, más cuesta girar.
 // v = {vx, vz}; o = { pace, drib, carrier, human }
 export function runAcc(sp, o) {
-  const up = (27 + (o.pace || 50) * 0.09) * (o.human ? 1.12 : 1);
-  const brake = 50 * (o.human ? 1.08 : 1);
-  const turn = Math.max(24, 52 - sp * 2.6) * (o.carrier ? 0.82 + (o.drib || 50) / 500 : 1) * (o.human ? 1.1 : 1);
+  const st = o.stam == null ? 1 : o.stam;
+  const up = (27 + (o.pace || 50) * 0.09) * (o.human ? 1.12 : 1) * (0.78 + 0.22 * st); // cansado arranca peor
+  const brake = 50 * (o.human ? 1.08 : 1) * (o.jockey ? 1.2 : 1);
+  const turn = Math.max(24, 52 - sp * 2.6) * (o.carrier ? 0.82 + (o.drib || 50) / 500 : 1) * (o.human ? 1.1 : 1) * (o.jockey ? 1.35 : 1);
   return { up, brake, turn };
 }
 export function steer(v, tvx, tvz, dt, o) {

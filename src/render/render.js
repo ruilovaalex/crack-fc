@@ -308,29 +308,41 @@ function botLook(seed) {
 }
 
 function animFig(f, p, t, dt) {
-  const v = Math.hypot(p.vx, p.vz), k = Math.min(1, v / 6.5), ph = (f.ph = (f.ph || 0) + v * dt * 0.95);
+  const v = Math.hypot(p.vx, p.vz), k = Math.min(1, v / 6.5), ph = (f.ph = (f.ph || 0) + v * dt * Math.max(1.2, 1.9 - 0.06 * v));
+  const amp = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5);
   if (p.anim !== f.animCode) {
     if (p.anim === 11) { // al empezar la estirada: lado y altura quedan fijos
       f.diveSide = (p.vz * Math.cos(f.rf) - p.vx * Math.sin(f.rf)) >= 0 ? 1 : -1;
       f.diveHigh = ballMesh && ballMesh.position.y > 1.25;
     }
     f.prevAnim = f.animCode; f.animCode = p.anim; f.animT = 0;
+    // transición suave entre animaciones (más corta en golpes rápidos)
+    f.blendDur = [2, 9, 11, 15, 16, 19].includes(p.anim) ? 0.07 : 0.16; f.blendT = f.lastPose ? f.blendDur : 0; f.fromPose = f.lastPose ? f.lastPose.slice() : null;
   } else f.animT += dt;
   f.armL.rotation.x = 0; f.armR.rotation.x = 0;
-  f.root.rotation.y = -f.rf; f.root.position.set(f.rx, 0, f.rz);
+  const py = Math.max(0, p.y || 0), vyR = (py - (f.py ?? py)) / Math.max(dt, 1e-3);
+  if ((f.py || 0) > 0.06 && py <= 0.01) f.landT = 0.18; // aterrizaje
+  f.py = py; f.landT = Math.max(0, (f.landT || 0) - dt);
+  f.root.rotation.y = -f.rf; f.root.position.set(f.rx, py, f.rz);
   f.tilt.rotation.set(0, 0, 0); f.tilt.position.set(0, 0, 0);
-  let lL = Math.sin(ph * 1.3) * 0.9 * k, lR = -lL, aL = -lL * 0.8, aR = -aL;
+  let lL = Math.sin(ph * 1.3) * amp, lR = -lL, aL = -lL * 0.8, aR = -aL;
   const st = p.anim, at = f.animT;
   if (st === 0 && v < 0.3) { lL = lR = 0; aL = aR = 0; f.tilt.position.y = Math.sin(t * 3 + p.i) * 0.012; }
   if (st === 0) f.tilt.rotation.z = -0.12 * k;
+  if (st === 0 && v > 0.6) { // de espaldas (jockey) o de lado: pasos cortos
+    const fw = p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf), lat = -p.vx * Math.sin(f.rf) + p.vz * Math.cos(f.rf);
+    if (fw < -0.35 * v) { lL *= 0.6; lR *= 0.6; aL = -0.35; aR = 0.35; f.tilt.rotation.z = 0.1; f.back = 1; }
+    else if (Math.abs(lat) > 0.75 * v) { lL = Math.sin(ph * 1.6) * 0.3; lR = -lL * 0.6; aL = -0.45; aR = 0.45; f.side = 1; }
+  }
   { // peso del cuerpo: se inclina hacia adelante al arrancar, hacia atrás al frenar y hacia adentro en las curvas
     const id = Math.max(dt, 1e-3), pv = f.pv ?? v; f.pv = v;
     f.accS = (f.accS || 0) + (clamp((v - pv) / id, -40, 40) - (f.accS || 0)) * Math.min(1, dt * 9);
     let dfa = f.rf - (f.pf ?? f.rf); dfa = Math.atan2(Math.sin(dfa), Math.cos(dfa)); f.pf = f.rf;
     f.turnS = (f.turnS || 0) + (clamp(dfa / id, -9, 9) - (f.turnS || 0)) * Math.min(1, dt * 9);
     if (st === 0 || st === 12 || st === 1) {
-      f.tilt.rotation.z += -clamp(f.accS * 0.009, -0.22, 0.2);
-      f.tilt.rotation.x = clamp(f.turnS * Math.min(1, v / 4) * 0.055, -0.32, 0.32);
+      if (!f.back) f.tilt.rotation.z += -clamp(f.accS * 0.009, -0.22, 0.2);
+      if (!f.side) f.tilt.rotation.x = clamp(f.turnS * Math.min(1, v / 4) * 0.055, -0.32, 0.32);
+      f.back = 0; f.side = 0;
       if (st === 0 && v > 0.3) f.tilt.position.y += Math.abs(Math.sin(ph * 1.3)) * 0.06 * k;
       if (f.accS < -14 && v > 2) { lL = -0.55; lR = -0.25; } // frenazo: planta los pies adelante
     }
@@ -352,7 +364,37 @@ function animFig(f, p, t, dt) {
     else { f.tilt.position.y = Math.abs(Math.sin(t * 7 + p.i)) * 0.55; aL = -2.9; aR = 2.9; lL = Math.sin(t * 14) * 0.4; lR = -lL; }
   }
   else if (st === 14) { const s2 = Math.sin(t * 11 + p.i); f.tilt.rotation.z = 0.25 + s2 * 0.12; aL = -1.5 + s2 * 0.5; aR = 1.5 + s2 * 0.5; f.armL.rotation.x = -0.6; f.armR.rotation.x = 0.6; lL = 0.35; lR = -0.25; } // empujones
-  else if (st === 9) { f.tilt.rotation.z = 1.7; f.tilt.position.set(-0.15, 0.55, 0); lL = -0.7; lR = 1.7; aL = -1.5; aR = -1.2; }
+  else if (st === 9) { // CHILENA: voltereta hacia atrás con tijera de piernas
+    const q = clamp(at / 0.55, 0, 1), e = q * q * (3 - 2 * q);
+    f.tilt.rotation.z = e * Math.PI * 1.05; f.tilt.position.set(-0.15 * e, 0.15 + Math.sin(q * Math.PI) * 0.55, 0);
+    lL = 0.9 - e * 1.8; lR = -0.7 + e * 2.6; aL = -1.6 + e * 0.4; aR = 1.6 - e * 0.4; f.armL.rotation.x = -0.6; f.armR.rotation.x = 0.6;
+  }
+  else if (st === 15) { // CABEZAZO: salta, se echa atrás y remata con la frente
+    const air = py > 0.04, hit = at < 0.35 && f.prevAnim !== 15 ? 0 : 1;
+    const lean = air ? (vyR > 0.3 ? 0.32 : -0.42) : -0.35 * clamp(1 - at / 0.3, 0, 1);
+    f.tilt.rotation.z = lean * (hit ? 1 : 1); aL = -1.15; aR = 1.15; f.armL.rotation.x = -0.55; f.armR.rotation.x = 0.55;
+    lL = air ? 0.75 : 0.15; lR = air ? -0.35 : -0.1;
+  }
+  else if (st === 16) { // PALOMITA: vuela de cabeza, horizontal, y cae
+    const q = clamp(at / 0.5, 0, 1);
+    f.tilt.rotation.z = -1.4 * Math.min(1, at / 0.1); f.tilt.position.set(0.35 * q, -0.5 * q + Math.sin(q * Math.PI) * 0.12, 0);
+    aL = -2.8; aR = 2.8; lL = -0.35; lR = -0.15;
+  }
+  else if (st === 17) { f.tilt.rotation.z = 0.32; aL = -0.5; aR = 0.5; f.armL.rotation.x = 0.85; f.armR.rotation.x = -0.85; lL = 0.15; lR = -0.1; } // control de pecho
+  else if (st === 18) { f.tilt.rotation.z = 0.12; lR = 1.35; lL = -0.1; aL = -0.45; aR = 0.45; f.armL.rotation.x = 0.4; f.armR.rotation.x = -0.4; } // control de muslo
+  else if (st === 19) { // TIJERA: de costado en el aire, piernas que se cruzan
+    const q = clamp(at / 0.45, 0, 1);
+    f.tilt.rotation.x = 1.15 * Math.min(1, at / 0.12); f.tilt.position.set(0, 0.2 + Math.sin(q * Math.PI) * 0.3, 0.2);
+    lL = 1.3 - q * 2.1; lR = -0.6 + q * 2.3; aL = -1.7; aR = 1.7;
+  }
+  else if (st === 20) { aL = -2.9; aR = 2.9; f.tilt.rotation.z = 0.1; lL = py > 0.04 ? 0.6 : 0.05; lR = py > 0.04 ? -0.25 : -0.05; f.armL.rotation.x = -0.2; f.armR.rotation.x = 0.2; } // arquero arriba / saque
+  else if (st === 21) { const w = Math.sin(at * 20); f.tilt.rotation.z = -0.55 + w * 0.1; aL = -1.2 + w * 0.8; aR = 1.2 - w * 0.8; lL = 0.6; lR = -0.5; } // trastabilla
+  else if (st === 10 && f.prevAnim === 9) { // tras la chilena: de espaldas en el piso y se levanta
+    const q = clamp(at / 0.45, 0, 1); f.tilt.rotation.z = 1.45 * (1 - q * q); f.tilt.position.set(-0.1, -0.34 * (1 - q), 0); aL = -2.2 * (1 - q); aR = 2.2 * (1 - q); lL = 0.4 * (1 - q); lR = 0.3 * (1 - q);
+  }
+  else if (st === 10 && f.prevAnim === 16) { // tras la palomita: boca abajo y se levanta
+    const q = clamp(at / 0.5, 0, 1); f.tilt.rotation.z = -1.4 * (1 - q * q); f.tilt.position.set(0.35 * (1 - q), -0.5 * (1 - q), 0); aL = -2.4 * (1 - q); aR = 2.4 * (1 - q);
+  }
   else if (st === 10) { f.tilt.rotation.z = 0.5; f.tilt.position.set(0, -0.2, 0); lL = -0.3; lR = 0.2; aL = -0.4; aR = 0.4; }
   else if (st === 11) { // estirada de arquero: despega, vuela de lado con los brazos estirados y cae
     const side = f.diveSide || 1, q = clamp(at / 0.42, 0, 1);
@@ -373,10 +415,19 @@ function animFig(f, p, t, dt) {
     if (v > 0.3) { lL = Math.sin(ph * 1.6) * 0.45; lR = -lL; } else { lL = 0.25; lR = 0.25; }
   }
   else if (st === 12) { aL = -1.3; aR = -1.3; lL = Math.sin(ph * 1.3) * 0.5 * k; lR = -lL; }
-  f.legL.rotation.z = lL; f.legR.rotation.z = lR; f.armL.rotation.z = aL; f.armR.rotation.z = aR;
+  if (f.landT > 0) f.tilt.position.y -= 0.14 * (f.landT / 0.18); // flexiona al caer
+  const pose = [lL, lR, aL, aR, f.tilt.rotation.x, f.tilt.rotation.y, f.tilt.rotation.z, f.tilt.position.x, f.tilt.position.y, f.tilt.position.z, f.armL.rotation.x, f.armR.rotation.x];
+  if (f.blendT > 0 && f.fromPose) { // mezcla con la pose anterior
+    f.blendT -= dt; const w = 1 - Math.max(0, f.blendT) / f.blendDur, e = w * w * (3 - 2 * w);
+    for (let i = 0; i < pose.length; i++) if (i !== 5) pose[i] = f.fromPose[i] + (pose[i] - f.fromPose[i]) * e;
+  }
+  f.lastPose = pose;
+  f.legL.rotation.z = pose[0]; f.legR.rotation.z = pose[1]; f.armL.rotation.z = pose[2]; f.armR.rotation.z = pose[3];
+  f.tilt.rotation.set(pose[4], pose[5], pose[6]); f.tilt.position.set(pose[7], pose[8], pose[9]); f.armL.rotation.x = pose[10]; f.armR.rotation.x = pose[11];
 }
 
 export function shake(v) { shakeAmt = Math.max(shakeAmt, v); }
+let bulletK = 0; const bQ = new THREE.Quaternion(), bV = new THREE.Vector3();
 // presentación antes del partido: la cámara da una vuelta por el estadio
 let introT = 0, introDur = 1;
 // CINEMÁTICA DE CAMPEONES: copa dorada que sube en el centro, cámara girando y confeti
@@ -486,12 +537,13 @@ export function draw(m, dt, t, me, opts = {}) {
   const b = m.ball;
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);
   ballMesh.position.lerp(tmpV.set(bx, Math.max(BR, b.y), bz), opts.smooth ? Math.min(1, dt * 20) : 1);
-  ballMesh.rotation.z -= b.vx * dt * 2.5; ballMesh.rotation.x += b.vz * dt * 2.5;
+  ballMesh.rotation.z -= b.vx * dt * 2.5; ballMesh.rotation.x += b.vz * dt * 2.5; ballMesh.rotation.y += (b.spin || 0) * dt * 14;
+  if (b.top) { ballMesh.rotation.z -= Math.sign(b.vx || 1) * b.top * dt * 9; }
   ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - b.y * 0.08, 0.4, 1));
   trailHist.unshift([ballMesh.position.x, ballMesh.position.y, ballMesh.position.z]); if (trailHist.length > 18) trailHist.pop();
-  const bsp = Math.hypot(b.vx, b.vz), fast = bsp > 13;
+  const bsp = Math.hypot(b.vx, b.vz), fx = Math.abs(b.spin || 0) > 0.3 ? '#ffd23f' : (b.top || 0) > 0.45 ? '#ff6b5d' : (b.top || 0) < -0.45 ? '#7de3ff' : null, fast = bsp > 13 || (fx && bsp > 8 && b.y > 0.5);
   for (let i = 0; i < 18; i++) { const h = trailHist[Math.min(i, trailHist.length - 1)]; trailPos[i * 3] = h[0]; trailPos[i * 3 + 1] = h[1]; trailPos[i * 3 + 2] = h[2]; }
-  trail.geometry.attributes.position.needsUpdate = true; trail.material.opacity = fast ? Math.min(0.9, 0.35 + (bsp - 13) * 0.04) : 0; trail.material.color.set(trailColor(bsp));
+  trail.geometry.attributes.position.needsUpdate = true; trail.material.opacity = fast ? Math.min(0.9, 0.35 + (bsp - 13) * 0.04) : 0; trail.material.color.set(fx || trailColor(bsp));
   try { fxFrame(m, figs, ballMesh.position, dt, venueSurface()); } catch (err) { /* un efecto nunca debe romper el partido */ }
   try { aimFrame(m, me, opts.inp, figs, t); } catch (err) { /* idem */ }
   // cámara
@@ -538,6 +590,12 @@ export function draw(m, dt, t, me, opts = {}) {
   else if (camMode === 3 && me >= 0 && figs[me]) { if (penOn) penOn = false; const f = figs[me], sg = m.P[me].t === 0 ? 1 : -1; const tx = f.rx - sg * 10, tz = f.rz * 0.8; penCam.x += (tx - penCam.x) * Math.min(1, dt * 4); penCam.y += (7 - penCam.y) * Math.min(1, dt * 4); penCam.z += (tz - penCam.z) * Math.min(1, dt * 4); camera.position.set(penCam.x + rnd(), penCam.y + rnd(), penCam.z + rnd()); camera.lookAt(f.rx + sg * 7, 0.5, f.rz * 0.5); }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
+  bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
+  if (bulletK > 0.01) { // TIEMPO BALA: se acerca de costado a la chilena y vuelve suave
+    const bp = ballMesh.position; bQ.copy(camera.quaternion);
+    camera.position.lerp(bV.set(bp.x + 3.2, 2.4, bp.z + 7), bulletK);
+    camera.lookAt(bp.x, Math.max(0.6, bp.y * 0.7), bp.z); camera.quaternion.copy(bQ.slerp(camera.quaternion, bulletK));
+  }
   sun.position.set(cx + sunOff[0], sunOff[1], sunOff[2]); sun.target.position.set(cx, 0, 0);
   renderer.render(scene, camera);
   // nombres

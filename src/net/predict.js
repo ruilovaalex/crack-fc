@@ -3,7 +3,7 @@
 import { hyp, statMul, steer } from '../sim/const.js';
 
 // animaciones en las que manda el anfitrión (barrida, caída, estirada, regate con impulso...)
-const SERVER_ANIMS = new Set([3, 4, 5, 6, 7, 9, 10, 11, 14]);
+const SERVER_ANIMS = new Set([3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 19, 20, 21]);
 
 export function newPred() { return { on: false, x: 0, z: 0, vx: 0, vz: 0, sx: 0, sz: 0, svx: 0, svz: 0, dx: 0, dz: 0 }; }
 
@@ -14,20 +14,21 @@ export function predServer(pr, p, b) { pr.bx = b.x; pr.bz = b.z; pr.sx = p.x; pr
 export function predStep(pr, m, me, inp, rtt, dt) {
   const p = m.P[me];
   if (!p || !pr.on) return;
+  if (m.slowT > 0) dt *= 0.4; // tiempo bala
   const lead = Math.min(0.25, (rtt || 0) / 2000); // medio ping: dónde está ya en el anfitrión
   const sx = pr.sx + pr.svx * lead, sz = pr.sz + pr.svz * lead;
   let ix = inp.x || 0, iz = inp.z || 0; const mm = hyp(ix, iz);
   if (mm > 1) { ix /= mm; iz /= mm; }
   const b = m.ball, rivalBall = b.owner >= 0 && m.P[b.owner] && m.P[b.owner].t !== p.t;
   // cuando el juego te mueve solo (ayudas, presión con Shift) o estás en una acción especial, manda el anfitrión
-  const auto = mm < 0.15 || (inp.sp && rivalBall) || m.ph !== 'play' || SERVER_ANIMS.has(p.anim);
+  const auto = mm < 0.15 || (inp.sp && rivalBall) || m.ph !== 'play' || SERVER_ANIMS.has(p.anim) || (p.y || 0) > 0.02;
   if (auto) {
     const k = Math.min(1, dt * 12);
     pr.x += (sx - pr.x) * k; pr.z += (sz - pr.z) * k; pr.vx = pr.svx; pr.vz = pr.svz;
   } else {
-    let speed = (inp.sp && p.stam > 0.03 ? 8.4 : 6.0) * statMul(p.at.pace);
+    let speed = (inp.sp && p.stam > 0.03 ? 8.4 : 6.0) * statMul(p.at.pace) * (0.9 + 0.1 * p.stam);
     if (b.owner === me) speed *= 0.95;
-    steer(pr, ix * speed, iz * speed, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === me, human: true });
+    steer(pr, ix * speed, iz * speed, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === me, human: true, stam: p.stam });
     pr.x += pr.vx * dt; pr.z += pr.vz * dt;
     // corrección suave hacia el anfitrión; si se fue muy lejos, salto directo
     const ex = sx - pr.x, ez = sz - pr.z, e = hyp(ex, ez);
