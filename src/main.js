@@ -1,6 +1,6 @@
 // CRACK FC Carrera — juego principal (navegador). Anfitrión = autoridad; invitados = teclas + dibujo.
 import { VERSION, makeRng, clamp, ROLES } from './sim/const.js';
-import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, SLIDE_CD } from './sim/match.js';
+import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, SLIDE_CD, penaltyTaker } from './sim/match.js';
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { STAGES, teamById, squadOf, clubSquad, STYLE_LBL } from './data/teams.js';
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
@@ -889,6 +889,17 @@ function chant() { const beats = [0, 0.3, 0.6, 1.2, 1.5, 1.8, 2.4, 2.7, 3.0, 3.6
 function startVuvu() { stopVuvu(); toast('📯 Un hincha trajo vuvuzela…', -1); const play = () => { if (G.screen !== 'match' || !G.m) { stopVuvu(); return; } tone(233, 228, 1.3, 'sawtooth', 0.035); }; play(); G.vuvuT = setInterval(play, 6500); }
 function stopVuvu() { if (G.vuvuT) { clearInterval(G.vuvuT); G.vuvuT = null; } }
 G.dbg = { playGala: (...a) => playGala(...a), takePhoto: (...a) => takePhoto(...a), runDecision: (...a) => runDecision(...a), startIntro: (c) => startIntro(c) };
+// Con la cámara detrás del jugador, "arriba" es hacia el arco rival y los lados son los de la pantalla.
+function camInput() {
+  const inp = readInput();
+  try {
+    if (G.camMode === 3 && G.m && G.me >= 0 && G.m.P[G.me] && penaltyTaker(G.m) < 0) {
+      const sg = G.m.P[G.me].t === 0 ? 1 : -1, x = inp.x, z = inp.z;
+      inp.x = -sg * z; inp.z = sg * x;
+    }
+  } catch { /* si algo falla, controles normales */ }
+  return inp;
+}
 function closeNews() { $('news').classList.add('hide'); $('news').innerHTML = ''; G.news = null; }
 
 /* ================= teclas globales ================= */
@@ -896,7 +907,7 @@ setKeyHandler((code, e, act) => {
   audioInit();
   if ((act === 'shoot' || code === 'Enter') && G.role === 'solo' && G.introT > 0) { endIntro(); return; }
   if (act === 'food' && G.screen === 'match' && G.m && G.m.ph === PH.HALF && G.cfg && G.cfg.career) { if (G.role === 'host') buyFood(G.profile.key); else if (G.net) G.net.send({ t: 'food' }); }
-  if (act === 'cam' && G.screen === 'match') { const cm = toggleCam(); toast(CAM_NAMES[cm] || '🎥', -1); }
+  if (act === 'cam' && G.screen === 'match') { const cm = toggleCam(); G.camMode = cm; toast(CAM_NAMES[cm] || '🎥', -1); }
   if (code === 'Escape' && G.role === 'solo' && G.screen === 'match') G.paused = !G.paused;
   else if (code === 'KeyM' && G.paused && G.role === 'solo' && G.screen === 'match') { G.paused = false; $('hud').classList.add('hide'); showMenu(); }
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
@@ -920,7 +931,7 @@ function simTick() {
         else if (!G.paused) {
           acc += dt; let n = 0;
           while (acc >= DT && n++ < 70) {
-            if (G.me >= 0) Object.assign(m.P[G.me].in, readInput());
+            if (G.me >= 0) Object.assign(m.P[G.me].in, camInput());
             step(m, DT);
             if (m.ev.length) { const evs = m.ev.splice(0); for (const e of evs) handleEvent(e); if (G.role === 'host') G.netBuf.push(...evs); }
             acc -= DT;
@@ -933,7 +944,7 @@ function simTick() {
         }
         if (m.ph === PH.END) { G.endT += dt; if (G.endT > 3.5 && G.endT - dt <= 3.5) matchOver(); }
       } else if (G.role === 'guest') {
-        const inp = readInput(); const s = JSON.stringify(inp);
+        const inp = camInput(); const s = JSON.stringify(inp);
         if (s !== G.lastInp || now - G.lastSent > 100) { G.net && G.net.send({ t: 'in', ...inp }); G.lastInp = s; G.lastSent = now; }
         G.ping = G.net ? G.net.rtt : 0;
         if (G.introT > 0) { G.introT -= dt; if (G.introT <= 0 || (G.m && G.m.elapsed > 0.3)) endIntro(); }
@@ -958,7 +969,7 @@ function frame(now) {
   const m = G.m;
   try {
     if (m && G.screen === 'match') updateHud();
-    draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? readInput() : null });
+    draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null });
     drawErrs = 0;
   } catch (e) {
     drawErrs++; window.__log('frame: ' + e.message);

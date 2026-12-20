@@ -1,6 +1,6 @@
 // Predicción local para invitados: tu jugador responde al instante en tu pantalla
 // y se va corrigiendo suave hacia lo que dice el anfitrión (que sigue mandando).
-import { hyp, statMul } from '../sim/const.js';
+import { hyp, statMul, steer } from '../sim/const.js';
 
 // animaciones en las que manda el anfitrión (barrida, caída, estirada, regate con impulso...)
 const SERVER_ANIMS = new Set([3, 4, 5, 6, 7, 9, 10, 11, 14]);
@@ -27,8 +27,7 @@ export function predStep(pr, m, me, inp, rtt, dt) {
   } else {
     let speed = (inp.sp && p.stam > 0.03 ? 8.4 : 6.0) * statMul(p.at.pace);
     if (b.owner === me) speed *= 0.95;
-    const tvx = ix * speed, tvz = iz * speed, a = Math.min(1, 60 * dt / Math.max(1, speed));
-    pr.vx += (tvx - pr.vx) * a; pr.vz += (tvz - pr.vz) * a;
+    steer(pr, ix * speed, iz * speed, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === me, human: true });
     pr.x += pr.vx * dt; pr.z += pr.vz * dt;
     // corrección suave hacia el anfitrión; si se fue muy lejos, salto directo
     const ex = sx - pr.x, ez = sz - pr.z, e = hyp(ex, ez);

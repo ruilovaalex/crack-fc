@@ -323,6 +323,18 @@ function animFig(f, p, t, dt) {
   const st = p.anim, at = f.animT;
   if (st === 0 && v < 0.3) { lL = lR = 0; aL = aR = 0; f.tilt.position.y = Math.sin(t * 3 + p.i) * 0.012; }
   if (st === 0) f.tilt.rotation.z = -0.12 * k;
+  { // peso del cuerpo: se inclina hacia adelante al arrancar, hacia atrás al frenar y hacia adentro en las curvas
+    const id = Math.max(dt, 1e-3), pv = f.pv ?? v; f.pv = v;
+    f.accS = (f.accS || 0) + (clamp((v - pv) / id, -40, 40) - (f.accS || 0)) * Math.min(1, dt * 9);
+    let dfa = f.rf - (f.pf ?? f.rf); dfa = Math.atan2(Math.sin(dfa), Math.cos(dfa)); f.pf = f.rf;
+    f.turnS = (f.turnS || 0) + (clamp(dfa / id, -9, 9) - (f.turnS || 0)) * Math.min(1, dt * 9);
+    if (st === 0 || st === 12 || st === 1) {
+      f.tilt.rotation.z += -clamp(f.accS * 0.009, -0.22, 0.2);
+      f.tilt.rotation.x = clamp(f.turnS * Math.min(1, v / 4) * 0.055, -0.32, 0.32);
+      if (st === 0 && v > 0.3) f.tilt.position.y += Math.abs(Math.sin(ph * 1.3)) * 0.06 * k;
+      if (f.accS < -14 && v > 2) { lL = -0.55; lR = -0.25; } // frenazo: planta los pies adelante
+    }
+  }
   if (st === 1) { lL = 0.2; lR = -1.1 * Math.min(1, (p.chgT || 0) * 3) - 0.2; f.tilt.rotation.z = -0.2; aL = -0.6; aR = 0.6; }
   else if (st === 2) { const q = clamp(at / 0.3, 0, 1); lR = -1.0 + 2.6 * Math.min(1, q * 2.2); f.tilt.rotation.z = 0.18; aL = -1; aR = 1; }
   else if (st === 3) { f.tilt.rotation.z = 1.25; f.tilt.position.set(-0.1, -0.34, 0); lL = -0.2; lR = 0.1; aL = -2.2; aR = -2.0; }

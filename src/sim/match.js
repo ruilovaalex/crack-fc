@@ -1,8 +1,7 @@
 // Simulación de un partido 5 vs 5. Pura: no usa DOM, three.js ni Math.random (usa m.rng con semilla).
 import {
   L, WD, GW, GHT, GD, BR, PRD, AREA_X, AREA_Z, GRAV, ROLES, HOME,
-  clamp, hyp, adiff, fin, makeRng, statMul,
-} from './const.js';
+  clamp, hyp, adiff, fin, makeRng, statMul, steer } from './const.js';
 import { botThink } from './ai.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
@@ -650,7 +649,8 @@ function updPlayer(m, p, dt) {
   else if (p.tackleT > 0) { const tx = b.x - p.x, tz = b.z - p.z, tl = hyp(tx, tz) || 1; tvx = tx / tl * 9.5; tvz = tz / tl * 9.5; acc = 150; }
   else if (p.dashT > 0) { tvx = p.dx * 12.5; tvz = p.dz * 12.5; acc = 200; }
   else if (p.spinT > 0) { const dx = mm > 0.1 ? ix : Math.cos(p.f), dz = mm > 0.1 ? iz : Math.sin(p.f); const n = hyp(dx, dz) || 1; tvx = (dx / n) * 8.8; tvz = (dz / n) * 8.8; acc = 120; }
-  if (acc > 0) { const ex = tvx - p.vx, ez = tvz - p.vz, el = hyp(ex, ez); if (el > 0) { const s = Math.min(el, acc * dt) / el; p.vx += ex * s; p.vz += ez * s; } }
+  if (acc === 60) steer(p, tvx, tvz, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === p.i, human: p.human }); // carrera normal: con inercia
+  else if (acc > 0) { const ex = tvx - p.vx, ez = tvz - p.vz, el = hyp(ex, ez); if (el > 0) { const s = Math.min(el, acc * dt) / el; p.vx += ex * s; p.vz += ez * s; } }
   p.x = clamp(p.x + p.vx * dt, -(L + 0.3), L + 0.3);
   p.z = clamp(p.z + p.vz * dt, -(WD - 0.2), WD - 0.2);
   if (Math.abs(p.x) > L - 0.3 && Math.abs(p.z) < GW + 0.5) p.x = clamp(p.x, -(L - 0.3), L - 0.3);

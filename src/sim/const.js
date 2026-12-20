@@ -52,3 +52,20 @@ export function makeRng(seed) {
 
 // Multiplicador de un atributo 0..99 (60 ≈ 1.0).
 export const statMul = (s) => 0.88 + clamp(s, 0, 99) / 500;
+// Correr con peso: arrancar, frenar y girar no cuestan lo mismo. A más velocidad, más cuesta girar.
+// v = {vx, vz}; o = { pace, drib, carrier, human }
+export function runAcc(sp, o) {
+  const up = (27 + (o.pace || 50) * 0.09) * (o.human ? 1.12 : 1);
+  const brake = 50 * (o.human ? 1.08 : 1);
+  const turn = Math.max(24, 52 - sp * 2.6) * (o.carrier ? 0.82 + (o.drib || 50) / 500 : 1) * (o.human ? 1.1 : 1);
+  return { up, brake, turn };
+}
+export function steer(v, tvx, tvz, dt, o) {
+  const sp = Math.hypot(v.vx, v.vz), a = runAcc(sp, o);
+  const ex = tvx - v.vx, ez = tvz - v.vz;
+  if (sp < 0.4) { const el = Math.hypot(ex, ez); if (el > 0) { const s = Math.min(el, a.up * dt) / el; v.vx += ex * s; v.vz += ez * s; } return; }
+  const ux = v.vx / sp, uz = v.vz / sp, par = ex * ux + ez * uz, px = ex - par * ux, pz = ez - par * uz, perp = Math.hypot(px, pz);
+  const ap = par > 0 ? Math.min(par, a.up * dt) : Math.max(par, -a.brake * dt);
+  const sk = perp > 0 ? Math.min(perp, a.turn * dt) / perp : 0;
+  v.vx += ux * ap + px * sk; v.vz += uz * ap + pz * sk;
+}
