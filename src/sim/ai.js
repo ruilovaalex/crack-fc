@@ -89,7 +89,9 @@ function keeperThink(m, p, s) {
   let tz = clamp(b.z * 0.45, -(GW - 0.4), GW - 0.4);
   let tx = ox + sg * 1.2;
   if (toward) {
-    let px = b.x, pz = b.z, py = b.y, vy = b.vy, vx = b.vx, vz = b.vz, sp = b.spin, tt = 0;
+    // la curva se lee tarde: al principio el portero ve casi solo la línea recta
+    const readK = b.shot ? clamp((m.elapsed - b.shot.t - 0.12) / 0.45, 0, 1) : 1;
+    let px = b.x, pz = b.z, py = b.y, vy = b.vy, vx = b.vx, vz = b.vz, sp = b.spin * readK, tt = 0;
     for (let i = 0; i < 60 && sg * (px - p.x) > 0; i++) {
       const h = 0.03;
       vy -= 22 * h; py += vy * h; if (py < 0.3) { py = 0.3; vy = vy < -1.6 ? -vy * 0.6 : 0; }

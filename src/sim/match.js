@@ -180,7 +180,28 @@ export function doShot(m, p, c, opts = {}) {
     else if (kOff > 3.8 && dg > 11 && c > 0.35 && kk.human && kOff > 6) { kind = 2; }
     else if (Math.abs(p.z) > GW + 4.5 && dg < 24) { kind = 3; }
     const sm = 0.9 + p.at.shot / 600;
-    if (kind === 1) { sp = (11 + 23 * c) * sm; vy = 0.8 + 3.2 * c; }
+    if (kind === 1) {
+      sp = (11 + 23 * c) * sm; vy = 0.8 + 3.2 * c;
+      // AYUDA AL TIRO: si apuntas hacia el arco, el tiro busca el palo lejos del arquero
+      const dxg = gx - p.x, ang = Math.atan2(-p.z, dxg);
+      if (Math.abs(adiff(ang, a0)) < 1.05 && Math.abs(dxg) > 2 && Math.sign(Math.cos(a0)) === Math.sign(dxg)) {
+        let tz = p.z + Math.tan(a0) * dxg;
+        tz = clamp(tz, -(GW - 0.6), GW - 0.6);
+        const help = p.human ? 0.85 : 0.45 + 0.4 * Math.min(1, p.lv / 10);
+        if (Math.abs(tz - kk.z) < 1.6 && r() < help) tz = (kk.z > 0 ? -1 : 1) * (GW - 0.6) * (0.75 + r() * 0.25);
+        a0 = Math.atan2(tz - p.z, dxg);
+        // CURVA (rosca): de media distancia, a veces el balón sale por fuera y se cierra al palo
+        const curveP = p.human ? 0.6 : 0.3 + p.at.shot / 400;
+        if (dg > 8 && Math.abs(tz) > 1.2 && r() < curveP) {
+          const side = Math.sign(tz), D = 1.1 + Math.min(1, dg / 20) * 0.9;
+          const T = dg / sp, k = 0.5 * sp * 0.65 * T * T; // desplazamiento lateral por unidad de efecto
+          const sAbs = clamp(D / Math.max(0.2, k), 0, 1.8);
+          a0 = Math.atan2(tz + side * D - p.z, dxg);
+          spin = -side * Math.sign(dxg) * sAbs;
+          kind = 7;
+        }
+      }
+    }
     else if (kind === 2) { sp = (8 + 13 * c) * sm; vy = 6 + 5.5 * c; }
     else if (kind === 3) {
       sp = (13 + 17 * c) * sm; vy = 1 + 2.2 * c;
@@ -191,7 +212,7 @@ export function doShot(m, p, c, opts = {}) {
     let err = ((99 - p.at.shot) / 99) * 0.11 + (p.sprinting ? 0.03 : 0);
     if (opts.err) err += opts.err;
     a0 += (r() - 0.5) * 2 * err;
-    if (c > 0.95 && kind === 1) vy += 2.6; // pasarse de fuerza la manda arriba
+    if (c > 0.95 && (kind === 1 || kind === 7)) vy += 2.6; // pasarse de fuerza la manda arriba
   }
   b.vx = Math.cos(a0) * sp; b.vz = Math.sin(a0) * sp; b.vy = vy; b.spin = spin;
   b.owner = -1; b.hold = false; b.noPick = 0.28; b.lastTouch = p.i; b.passTo = -1;
@@ -204,6 +225,7 @@ export function doShot(m, p, c, opts = {}) {
   else if (kind === 2) emit(m, { k: 'msg', s: '¡VASELINA!', t: p.t });
   else if (kind === 5) emit(m, { k: 'msg', s: '¡CHILENA! 🚲', t: p.t });
   else if (kind === 6) emit(m, { k: 'msg', s: '¡DE PRIMERA!', t: p.t });
+  else if (kind === 7) emit(m, { k: 'msg', s: '¡CON CURVA!', t: p.t });
   else if (kind === 1 && c > 0.85) emit(m, { k: 'msg', s: '¡CAÑONAZO!', t: p.t });
   return true;
 }
@@ -731,6 +753,13 @@ function updBall(m, dt) {
     const ownTeamTouch = b.lastTouch >= 0 && P[b.lastTouch].t === t;
     if (ownTeamTouch && spd < 14) continue; // un pase de un compañero no se agarra con la mano
     const wasShot = b.shot && P[b.shot.by].t !== t;
+    // tiros colocados a las esquinas o con curva: el arquero a veces no llega (la roza y entra)
+    if (wasShot) {
+      if (b.shot.gkMiss && m.elapsed - b.shot.gkMiss < 0.3) continue;
+      const corner = clamp((Math.abs(b.z) - 1.2) / (GW - 1.2), 0, 1), stretch = clamp(d / reach, 0, 1);
+      const pMiss = clamp(0.08 + corner * 0.22 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.12 : 0) + Math.max(0, spd - 22) * 0.012 - (k2.at.gk - 60) / 300, 0.03, 0.7);
+      if (r() < pMiss) { b.shot.gkMiss = m.elapsed; b.vz += (b.z - k2.z) * 0.6; if (stretch > 0.6) emit(m, { k: 'msg', s: '¡LA ROZÓ!', t: -1 }); continue; }
+    }
     const catchMax = 13 + k2.at.gk / 8;
     if (spd < catchMax - (k2.diveT > 0 ? 4 : 0)) {
       takeBall(m, k2); b.hold = true; b.holdT = 0; b.vx = b.vz = b.vy = 0;
