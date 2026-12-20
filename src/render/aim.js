@@ -1,7 +1,7 @@
 // Ayudas visuales: dónde cae el balón, línea de pase (a quién va y con qué fuerza).
 // Solo lee el estado del partido, así funciona igual para el anfitrión y los invitados.
 import * as THREE from '../../vendor/three.module.js';
-import { selectPassTarget, penaltyTaker } from '../sim/match.js';
+import { selectPassTarget, penaltyTaker, passPlan } from '../sim/match.js';
 import { BR, GRAV, L } from '../sim/const.js';
 
 let land, landIn, line, lineMat, tgtRing, dashTex;
@@ -57,21 +57,22 @@ export function aimFrame(m, me, inp, figs, t) {
   const ix = inp ? inp.x : 0, iz = inp ? inp.z : 0;
   const dir = Math.hypot(ix, iz) > 0.15 ? Math.atan2(iz, ix) : p.f;
   const charging = p.chg === 2;
-  const long = charging && p.chgT > 0.22;
+  let long = charging && p.chgT > 0.22, q;
   const thru = false; // ya no hay pase al hueco con tecla
-  const q = selectPassTarget(m, p, dir, long);
+  if (long) q = selectPassTarget(m, p, dir, true);
+  else { const pl = passPlan(m, p, dir); q = pl.q; long = pl.long; } // lo que hará la ayuda al pase
   const f = figs[p.i], fq = q ? figs[q.i] : null;
   const x0 = f ? f.rx : p.x, z0 = f ? f.rz : p.z;
   let x1, z1;
   if (q) { x1 = fq ? fq.rx : q.x; z1 = fq ? fq.rz : q.z; }
   else { // sin compañero en esa dirección: el balón va al espacio
-    const cc = long ? Math.min(1, (p.chgT - 0.22) / 0.6) : 0, dist = long ? 12 + 18 * cc : 9;
+    const cc = long && charging ? Math.min(1, (p.chgT - 0.22) / 0.6) : 0, dist = long ? 12 + 18 * cc : 9;
     x1 = Math.max(-L, Math.min(L, x0 + Math.cos(dir) * dist)); z1 = z0 + Math.sin(dir) * dist;
   }
   const dx = x1 - x0, dz = z1 - z0, d = Math.hypot(dx, dz);
   if (d < 1) return;
-  const c = long ? Math.min(1, (p.chgT - 0.22) / 0.6) : 0;
-  const col = thru ? COLS.hueco : charging ? (long ? strengthColor(0.34 + c * 0.66) : COLS.suave) : '#ffffff';
+  const c = long ? (charging ? Math.min(1, (p.chgT - 0.22) / 0.6) : 0.7) : 0;
+  const col = thru ? COLS.hueco : long ? strengthColor(0.34 + c * 0.66) : charging ? COLS.suave : '#ffffff';
   line.position.set(x0, 0.06, z0); line.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx));
   line.scale.set(d, charging ? 1.6 : 1, 1);
   lineMat.color.set(col); lineMat.opacity = charging ? 0.85 : 0.35;

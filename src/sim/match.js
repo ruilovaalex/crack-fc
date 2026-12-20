@@ -304,6 +304,38 @@ export function doPass(m, p, long, c, target, thru = false, lead = false) {
   return true;
 }
 
+// ¿un rival corta la línea de pase raso?
+function laneBlocked(m, p, q) {
+  const dx = q.x - p.x, dz = q.z - p.z, dd = hyp(dx, dz) || 1;
+  return opp(m, p).some((o) => {
+    const pr = ((o.x - p.x) * dx + (o.z - p.z) * dz) / (dd * dd);
+    if (pr < 0.08 || pr > 0.95) return false;
+    return hyp(p.x + dx * pr - o.x, p.z + dz * pr - o.z) < 1.1;
+  });
+}
+// AYUDA AL PASE (humanos): eliges hacia dónde con las flechas; el juego pone la fuerza y el tipo
+export function passPlan(m, p, ang) {
+  // el compañero que mejor encaja con hacia dónde apuntas (la distancia casi no importa: si está lejos se bombea)
+  let q = null, best = 1e9;
+  for (const o of m.P) {
+    if (o.t !== p.t || o === p || o.stun > 0) continue;
+    const dx = o.x + o.vx * 0.3 - p.x, dz = o.z + o.vz * 0.3 - p.z, dd = hyp(dx, dz);
+    if (dd < 2) continue;
+    const ad = Math.abs(adiff(ang, Math.atan2(dz, dx)));
+    const lim = o.role === 'POR' ? 0.5 : 1.2;
+    if (ad > lim) continue;
+    const sc = ad * 3 + dd * 0.025 - (o.human ? 0.3 : 0) - (o.call > 0 ? 1.5 : 0) + (o.role === 'POR' ? 1 : 0);
+    if (sc < best) { best = sc; q = o; }
+  }
+  if (!q) return { q: null, long: false };
+  const dd = hyp(q.x - p.x, q.z - p.z);
+  return { q, long: dd > 30 || (dd > 9 && laneBlocked(m, p, q)) }; // lejos o tapado = bombeado
+}
+export function passAssist(m, p) {
+  const { q, long } = passPlan(m, p, inputDir(p));
+  return doPass(m, p, long, 0.5, q);
+}
+
 export function doDribble(m, p, type) {
   if (!type) {
     const ix = p.in.x, iz = p.in.z, mm = hyp(ix, iz);
@@ -467,9 +499,9 @@ function processHuman(m, p, dt) {
   // pase (S): toque = corto, mantener = largo
   if (p.chg === 2) {
     p.chgT = Math.min(1.2, p.chgT + dt);
-    if (!I.pa) { const long = p.chgT > 0.22; p.intent = { k: 'pass', long, c: clamp((p.chgT - 0.22) / 0.6, 0, 1) }; p.chg = 0; }
+    if (!I.pa) { const long = p.chgT > 0.22; p.intent = { k: 'pass', long, c: clamp((p.chgT - 0.22) / 0.6, 0, 1), auto: !long }; p.chg = 0; }
   } else if (press('pa')) {
-    if (owns) { if (I.pa) { p.chg = 2; p.chgT = 0; } else p.intent = { k: 'pass', long: false, c: 0 }; }
+    if (owns) { if (I.pa) { p.chg = 2; p.chgT = 0; } else p.intent = { k: 'pass', long: false, c: 0, auto: true }; }
     else if (carrier && carrier.t !== p.t && hyp(carrier.x - p.x, carrier.z - p.z) < 4) p.intent = { k: 'slide' }; // barrida
     else if (carrier && carrier.t === p.t) { p.call = 1.5; if (!carrier.human) carrier.ai.t = Math.min(carrier.ai.t, 0.04); emit(m, { k: 'call', i: p.i, by: carrier.i }); }
   }
@@ -499,7 +531,7 @@ function applyIntent(m, p) {
   }
   else if (it.k === 'shot') { if (b.owner === p.i || b.owner < 0) doShot(m, p, it.c, it); }
   else if (it.k === 'volley') { if (b.owner < 0) doShot(m, p, 1, { ...it, volley: true }); }
-  else if (it.k === 'pass') { if (b.owner === p.i) doPass(m, p, it.long, it.c, it.target != null ? m.P[it.target] : null, !!it.thru, !!it.lead); }
+  else if (it.k === 'pass') { if (b.owner === p.i) { if (it.auto && p.human) passAssist(m, p); else doPass(m, p, it.long, it.c, it.target != null ? m.P[it.target] : null, !!it.thru, !!it.lead); } }
   else if (it.k === 'drib') { if (b.owner === p.i && !b.hold && !m.fk) doDribble(m, p, it.type); }
   else if ((it.k === 'tackle' || it.k === 'slide') && m.fk) { /* tiro libre: no se puede */ }
   else if (it.k === 'tackle') { const c = b.owner >= 0 ? m.P[b.owner] : null; if (c && c.t !== p.t && !b.hold) doTackle(m, p); }
@@ -691,6 +723,10 @@ function updBall(m, dt) {
         const db = hyp(d.x - b.x, d.z - b.z);
         const fx = (d.x - p.x) * Math.cos(p.f) + (d.z - p.z) * Math.sin(p.f); // >0: el defensor está delante
         let take = db < 0.85 && dist > 0.95 && fx > -0.2; // toque largo: el balón quedó lejos del pie
+        if (!take && d.human && d.press > 0 && hyp(d.x - p.x, d.z - p.z) < 1.3) { // PRESIÓN con Shift: encima del rival
+          const rate = 0.45 * clamp(d.at.def / Math.max(20, p.at.drib), 0.6, 1.6) * (fx > 0 ? 1 : 0.45);
+          take = r() < rate * dt;
+        }
         if (!take && db < (d.press > 0 ? 0.8 : 0.65) && fx > 0) {
           const rate = 0.28 * (d.at.def / Math.max(20, p.at.drib)) * (d.press > 0 ? 1.6 : 1) * (p.sprinting ? 1.4 : 1);
           take = r() < rate * dt;
