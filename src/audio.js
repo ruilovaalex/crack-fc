@@ -3,7 +3,7 @@
 let AC = null, master = null, crowdG = null, ambSrc = null, noiseSrc = null, vol = 1;
 const BUF = {}; let loading = false;
 const FILES = ['amb', 'gol', 'copa', 'uy', 'tiro1', 'tiro2', 'pase1', 'pase2', 'palo', 'barrida', 'bote', 'caida', 'quite', 'click', 'ok'];
-const AMB_BASE = 0.3;
+const AMB_BASE = 0.3; let mood = 1;
 
 function loadAll() {
   if (loading || !AC) return; loading = true;
@@ -68,6 +68,8 @@ export function rainSound(on) {
     const t = AC.currentTime; rainG.gain.cancelScheduledValues(t); rainG.gain.setValueAtTime(Math.max(0.0001, rainG.gain.value), t); rainG.gain.exponentialRampToValueAtTime(on ? 0.05 * vol : 0.0001, t + 1);
   } catch { /* */ }
 }
+// la hinchada canta más fuerte si vamos ganando (1 normal, >1 ganando, <1 perdiendo)
+export function crowdMood(x) { if (!crowdG || !ambSrc || Math.abs(x - mood) < 0.01) return; mood = x; crowd(0, 2); }
 export function audioCtx() { return AC ? { AC, master } : null; }
 export function tone(f1, f2, dur, type, v) {
   if (!AC || vol <= 0) return;
@@ -81,7 +83,7 @@ export function tone(f1, f2, dur, type, v) {
 // el público sube un rato y vuelve a su nivel
 export function crowd(v, dur) {
   if (!crowdG) return;
-  const base = (ambSrc ? AMB_BASE : 0.04) * vol, peak = ambSrc ? Math.max(base, AMB_BASE + v * 1.6) * vol : v * vol;
+  const base = (ambSrc ? AMB_BASE * mood : 0.04) * vol, peak = ambSrc ? Math.max(base, (AMB_BASE * mood + v * 1.6) * vol) : v * vol;
   const t = AC.currentTime; crowdG.gain.cancelScheduledValues(t); crowdG.gain.setValueAtTime(crowdG.gain.value, t);
   crowdG.gain.linearRampToValueAtTime(peak, t + 0.25); crowdG.gain.linearRampToValueAtTime(base, t + Math.max(0.5, dur));
 }

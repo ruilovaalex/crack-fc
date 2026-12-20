@@ -54,6 +54,7 @@ export function clubStats(c, prof, role) {
 /* ---------- perfiles de jugador ---------- */
 // Cualquier nombre: letras, números, emojis y símbolos. Solo se quitan caracteres invisibles/de control
 // y < > & " ' ` (para que nunca rompan la pantalla).
+export const KIT_PATTERNS = ['liso', 'rayas', 'franja', 'aros', 'mitades', 'hombros'];
 export function sanitizeName(s, max = 20) {
   const t = [...String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Cf}<>&"'`\u2028\u2029]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
   return t || 'JUGADOR';
@@ -97,7 +98,7 @@ export function newCareer(club = {}, seed = Date.now()) {
     club: {
       name: sanitizeName(club.name || 'Barrio FC', 22), short: sanitizeName(club.short || 'BFC', 3),
       colors: [/^#[0-9a-f]{6}$/i.test(club.c1 || '') ? club.c1 : '#e11d48', /^#[0-9a-f]{6}$/i.test(club.c2 || '') ? club.c2 : '#ffffff'],
-      code: club.code || genClubCode(r),
+      code: club.code || genClubCode(r), pattern: KIT_PATTERNS.includes(club.pattern) ? club.pattern : 'liso',
     },
     stage: 0, money: 0, trophies: [], history: [], players: {}, used: {}, legend: { streak: 0, best: 0, played: 0 },
     tour: null, matchNo: 0, up: { por: 0, def: 0, med: 0, del: 0, fis: 0 },
@@ -346,6 +347,7 @@ export function validateCareer(o) {
   try {
     if (!o || typeof o !== 'object' || o.v !== SAVE_VERSION) return null;
     if (!o.club || typeof o.club.name !== 'string' || !Array.isArray(o.club.colors)) return null;
+    if (!KIT_PATTERNS.includes(o.club.pattern)) o.club.pattern = 'liso';
     if (!Number.isInteger(o.stage) || o.stage < 0 || o.stage >= STAGES.length) return null;
     if (!o.tour || !Array.isArray(o.tour.rivals) || !Number.isInteger(o.tour.idx)) return null;
     if (o.tour.rivals.some((id) => !teamById(id))) return null;

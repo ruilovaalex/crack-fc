@@ -179,3 +179,13 @@ table.mini td { padding: 3px 6px; border-bottom: 1px solid #1d2c44; }
 .cc-club { font-size: 26px; font-weight: 900; text-shadow: 0 3px 10px rgba(0,0,0,.8); }
 .cc-rw { background: rgba(0,0,0,.55); padding: 4px 14px; border-radius: 20px; font-size: 15px; }
 #hud.cupmode > *:not(#hToast) { opacity: 0; transition: opacity .4s; }
+
+/* ===== MVP, copas en menú ===== */
+.mvp { margin-top: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: tcup .8s cubic-bezier(.2,1.5,.4,1) .3s both; }
+.mvp-l { font-size: 15px; letter-spacing: 3px; color: #facc15; font-weight: 900; }
+.mvp-n { font-size: 40px; font-weight: 900; font-style: italic; text-shadow: 0 3px 0 var(--c), 0 0 24px rgba(0,0,0,.6); }
+.mvp-s { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; font-size: 16px; }
+.mvp-s span { background: rgba(0,0,0,.55); padding: 3px 10px; border-radius: 14px; }
+.mtro { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
+.mtro span { display: flex; flex-direction: column; align-items: center; font-size: 26px; filter: drop-shadow(0 0 8px rgba(250,204,21,.6)); animation: tglow 1.6s ease-in-out infinite alternate; }
+.mtro small { font-size: 9px; opacity: .8; max-width: 70px; text-align: center; }

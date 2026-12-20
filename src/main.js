@@ -4,14 +4,15 @@ import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, S
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { STAGES, teamById } from './data/teams.js';
 import {
-  newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar,
+  newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS,
   playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
 import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
-import { audioInit, tone, crowd, whistle, sfx, rainSound } from './audio.js';
+import { audioInit, tone, crowd, whistle, sfx, rainSound, crowdMood } from './audio.js';
+const pickNight = (seed, venueType) => ['grande', 'calle', 'mundial'].includes(venueType) ? false : ((seed >>> 9) % 100) < 25;
 // clima de cada partido (lo decide el anfitrión con la semilla; viaja en la configuración)
 const WEATHER_LBL = { rain: '🌧️ Lluvia', fog: '🌫️ Neblina' };
 function pickWeather(seed, venueType) { const r = ((seed >>> 5) % 100) / 100, fogP = venueType === 'altura' ? 0.35 : 0.12; return r < 0.2 ? 'rain' : r < 0.2 + fogP ? 'fog' : 'clear'; }
@@ -153,13 +154,14 @@ function showMenu() {
   screen('menu', `<div class="panel" style="text-align:center">
     <div class="logo">CRACK FC<small>CARRERA CON AMIGOS</small></div>
     <div class="muted">Hola <b>${esc(G.profile.name)}</b> · ${esc(G.profile.pos)} · #${G.profile.num}</div>
+    ${(() => { const c = loadCareer(store).career; return c && c.trophies.length ? `<div class="mtro">${c.trophies.slice(-8).map((t) => `<span title="${esc(t.stage)}">🏆<small>${esc(t.stage)}</small></span>`).join('')}</div>` : ''; })()}
     <div class="menu-btns">
       <button id="mHost">🏟️ ${has ? 'CONTINUAR CARRERA (abrir sala)' : 'CREAR CLUB (abrir sala)'}</button>
       <button class="green" id="mJoin">🔗 UNIRME A LA SALA DE UN AMIGO</button>
       <button class="alt" id="mQuick">⚡ Partido rápido vs bots</button>
       <button class="alt" id="mEdit">🎨 Editar mi jugador</button>
     </div>
-    <div class="keys menukeys"><button class="ctlbtn" id="mCtlBtn">🎮 Controles</button> <button class="ctlbtn" id="mMusic">${musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'}</button></div>
+    <div class="keys menukeys"><button class="ctlbtn" id="mFull">⛶ Pantalla completa</button> <button class="ctlbtn" id="mCtlBtn">🎮 Controles</button> <button class="ctlbtn" id="mMusic">${musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'}</button></div>
     <p class="muted">v${VERSION}</p><p class="muted" style="font-size:10px;opacity:.6">Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</p></div>
     <div class="keys menuov"><div class="ctlbox hide" id="mCtl">${CONTROLS_HTML()}</div></div>`);
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
@@ -167,6 +169,7 @@ function showMenu() {
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
   $('mEdit').onclick = () => showEditor(false);
   controlsToggle('mCtlBtn', 'mCtl');
+  $('mFull').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch { /* */ } };
   $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'; updateMusic(); };
 }
 
@@ -174,13 +177,15 @@ function showCreateClub() {
   screen('club', `<div class="panel"><h2>Crea tu club</h2>
     <div class="row"><input id="cName" maxlength="22" placeholder="Nombre del club" value="Barrio FC" style="flex:1"><input id="cShort" maxlength="3" placeholder="ABC" value="BFC" style="width:70px"></div>
     <div class="row">Camiseta <input type="color" id="c1" value="#e11d48"> Short <input type="color" id="c2" value="#ffffff"></div>
+    <h3>Diseño de camiseta</h3>${chips('pat', KIT_PATTERNS.map((p) => [p, { liso: '⬛ Lisa', rayas: '▮▯ Rayas', franja: '◩ Franja', aros: '☰ Aros', mitades: '◧ Mitades', hombros: '⬒ Hombros' }[p]]), 'liso')}
     <p class="muted">Empiezan en <b>Segunda Categoría</b>. Ganen para subir: Serie B → Serie A → Sudamericana → Libertadores → Mundial de Clubes → Modo Leyenda.</p>
     <div class="row"><button id="cGo">¡Fundar club!</button><button class="alt" id="cImp">Importar copia</button><button class="alt" id="cBack">Volver</button></div>
     <input type="file" id="cFile" accept=".json" class="hide"><div class="err-txt" id="cErr"></div></div>`);
   $('cGo').onclick = () => {
-    const c = newCareer({ name: $('cName').value, short: $('cShort').value, c1: $('c1').value, c2: $('c2').value }, (Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    const c = newCareer({ name: $('cName').value, short: $('cShort').value, c1: $('c1').value, c2: $('c2').value, pattern: G.newPat || 'liso' }, (Date.now() ^ (Math.random() * 1e9)) >>> 0);
     saveCareer(store, c); hostCareer();
   };
+  G.newPat = 'liso'; bindChips(ui, (k, v) => { if (k === 'pat') G.newPat = v; });
   $('cBack').onclick = showMenu;
   $('cImp').onclick = () => $('cFile').click();
   $('cFile').onchange = (e) => importSave(e.target.files[0], $('cErr'));
@@ -335,10 +340,10 @@ function buildCfg(fx, slots, seed, half) {
   });
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: s === 4 ? fx.rival.star.split(' ').slice(-1)[0] : SUR[Math.floor(r() * SUR.length)], human: false, stats: botStats(fx.lv), num: [1, 2, 5, 8, 10][s], lv: fx.lv }));
   return {
-    teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
+    teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
     half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
     venue: { type: venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
-    weather: pickWeather(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)),
+    weather: pickWeather(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)), night: pickNight(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)),
   };
 }
 function hostStartMatch() {
@@ -423,7 +428,7 @@ function startQuick(q) {
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: SUR[Math.floor(r() * SUR.length)], stats: botStats(q.lv), lv: q.lv, num: [1, 2, 5, 8, 10][s] }));
   G.cfg = { teams: [{ name: 'CRACK FC', short: 'CRK', colors: ['#e11d48', '#ffffff'], lv: 5, players: ours }, { name: 'BOTS FC', short: 'BOT', colors: ['#2563eb', '#ffffff'], lv: q.lv, players: theirs }], half: q.half, knockout: false, seed: (Date.now() >>> 0), round: 'Amistoso', stage: 'Partido rápido' };
   G.cfg.venue = { type: VENUES[q.venue] ? q.venue : VENUE_KEYS[(G.cfg.seed >>> 2) % VENUE_KEYS.length], home: 0 };
-  G.cfg.weather = pickWeather(G.cfg.seed, G.cfg.venue.type);
+  G.cfg.weather = pickWeather(G.cfg.seed, G.cfg.venue.type); G.cfg.night = pickNight(G.cfg.seed, G.cfg.venue.type);
   beginMatch(G.cfg);
 }
 
@@ -435,7 +440,7 @@ function beginMatch(cfg) {
   G.me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
   if (G.me >= 0) { const inp = readInput(); const p = G.m.P[G.me]; p.prev.shN = p.in.shN = inp.shN; p.prev.paN = p.in.paN = inp.paN; p.prev.drN = p.in.drN = inp.drN; }
   setupTeams(G.m, cfg.teams);
-  { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; const wx = ['rain', 'fog'].includes(cfg.weather) ? cfg.weather : 'clear'; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed, weather: wx }); if (WEATHER_LBL[wx]) G.venueTitle += ' · ' + WEATHER_LBL[wx]; rainSound(wx === 'rain'); }
+  { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; const wx = ['rain', 'fog'].includes(cfg.weather) ? cfg.weather : 'clear'; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed, weather: wx, night: !!cfg.night }); if (cfg.night) G.venueTitle += ' · 🌙 De noche'; if (WEATHER_LBL[wx]) G.venueTitle += ' · ' + WEATHER_LBL[wx]; rainSound(wx === 'rain'); }
   G.screen = 'match'; ui.innerHTML = ''; updateMusic();
   $('hud').classList.remove('hide');
   buildHud(cfg);
@@ -524,8 +529,11 @@ function updateHud() {
   else $('hPing').textContent = G.paused ? '⏸ PAUSA · Esc seguir · M menú' : '';
   if (m.ph === PH.END && m.result) {
     const w = m.result.winner;
-    $('hEnd').innerHTML = w < 0 ? 'EMPATE' : `🏆 GANA ${esc(G.cfg.teams[w].name)}` + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '');
-  } else $('hEnd').innerHTML = '';
+    const R = m.result, mv = R.recs && R.mvp != null ? R.recs[R.mvp] : null;
+    const mvpHTML = mv ? `<div class="mvp"><div class="mvp-l">⭐ MEJOR JUGADOR</div><div class="mvp-n" style="--c:${esc((G.cfg.teams[mv.t] || {}).colors?.[0] || '#facc15')}">${esc(mv.name)}</div><div class="mvp-s"><span>⚽ ${mv.g | 0} goles</span><span>🅰️ ${mv.a | 0} asist.</span><span>🧤 ${mv.sv | 0} atajadas</span><span>🛡️ ${mv.tk | 0} quites</span></div></div>` : '';
+    if (G.endKey !== m.tick) { G.endKey = m.tick; $('hEnd').innerHTML = (w < 0 ? 'EMPATE' : `🏆 GANA ${esc(G.cfg.teams[w].name)}`) + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '') + mvpHTML; }
+  } else { if (G.endKey) { G.endKey = 0; } $('hEnd').innerHTML = ''; }
+  if (m.ph !== PH.END) { const d = (m.sc[0] | 0) - (m.sc[1] | 0); crowdMood(d > 0 ? 1.7 : d < 0 ? 0.65 : 1); }
 }
 
 function handleEvent(e) {

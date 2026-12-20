@@ -86,6 +86,22 @@ function rainFrame(dt) {
   }
   rain.geometry.attributes.position.needsUpdate = true;
 }
+let nightG = null;
+function applyNight(on, e) {
+  if (nightG) { scene.remove(nightG); nightG.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); nightG = null; }
+  if (!on) return;
+  nightG = new THREE.Group();
+  const poleM = new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.6 }), lampM = new THREE.MeshBasicMaterial({ color: '#fffbe6' });
+  const glowT = mkTex(64, 64, (c, w, h) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.3, 'rgba(255,240,190,.55)'); g.addColorStop(1, 'rgba(255,240,190,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
+  for (const [x, z] of [[-L - 6, -WD - 6], [L + 6, -WD - 6], [-L - 6, WD + 6], [L + 6, WD + 6]]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 26, 8), poleM); pole.position.set(x, 13, z); nightG.add(pole);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 0.4), lampM); panel.position.set(x, 26.5, z); panel.lookAt(0, 0, 0); nightG.add(panel);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(16, 16, 1); sp.position.set(x * 0.98, 26.5, z * 0.98); nightG.add(sp);
+  }
+  scene.add(nightG);
+  const sky = new THREE.Color('#050913'); scene.background = sky; scene.fog = new THREE.Fog(sky, e.fog[0], e.fog[1]);
+  hemi.color.set('#8ea6dc'); hemi.groundColor.set('#0d1a12'); hemi.intensity = e.hemi[2] * 0.42; sun.color.set('#eef4ff'); sun.intensity = e.sun[1] * 0.85; sun.position.set(0, 50, 8);
+}
 function applyWeather(w, e) {
   if (!rain) buildRain();
   rainOn = w === 'rain'; rain.visible = rainOn;
@@ -109,6 +125,7 @@ export function setVenue(spec) {
     scene.background = new THREE.Color(e.sky); scene.fog = new THREE.Fog(e.sky, e.fog[0], e.fog[1]);
     hemi.color.set(e.hemi[0]); hemi.groundColor.set(e.hemi[1]); hemi.intensity = e.hemi[2];
     sun.color.set(e.sun[0]); sun.intensity = e.sun[1]; sunOff = e.sunPos; sun.position.set(...e.sunPos);
+    try { applyNight(!!(spec && spec.night), e); } catch (er) { console.warn('noche', er); }
     try { applyWeather((spec && spec.weather) || 'clear', e); } catch (er) { console.warn('clima', er); }
     return v.title;
   } catch (err) { console.warn('estadio', err); return ''; }
