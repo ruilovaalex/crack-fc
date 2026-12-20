@@ -1,0 +1,287 @@
+// Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
+import { L, WD, GW, AREA_X, clamp, hyp, adiff } from './const.js';
+import { keeperOf, homePos, inOwnArea } from './match.js';
+
+const goalX = (t) => (t === 0 ? L : -L);
+const ownX = (t) => (t === 0 ? -L : L);
+
+function setMove(p, tx, tz, sprint, stopDist = 0.6) {
+  const dx = tx - p.x, dz = tz - p.z, d = hyp(dx, dz);
+  if (d < stopDist || !Number.isFinite(d)) { p.in.x = 0; p.in.z = 0; p.in.sp = 0; return d; }
+  p.in.x = dx / d; p.in.z = dz / d; p.in.sp = sprint && p.stam > 0.15 ? 1 : 0;
+  return d;
+}
+
+// Orden de cercanía al balón por equipo (se calcula una vez por tick).
+function ranking(m, t) {
+  m._rk = m._rk || [{ tick: -1, list: [] }, { tick: -1, list: [] }];
+  const R = m._rk[t];
+  if (R.tick === m.tick) return R.list;
+  const b = m.ball;
+  const tx = b.x + b.vx * 0.3, tz = b.z + b.vz * 0.3;
+  R.list = m.P.filter((q) => q.t === t && q.role !== 'POR' && q.stun <= 0)
+    .map((q) => ({ q, d: hyp(q.x - tx, q.z - tz) }))
+    .sort((a, b2) => a.d - b2.d);
+  R.tick = m.tick;
+  return R.list;
+}
+
+function isChaser(m, p) {
+  const list = ranking(m, p.t);
+  if (!list.length) return false;
+  if (list[0].q === p) return true;
+  // segundo en llegar ayuda si el primero es humano (y está cerca del balón) o si defendemos en nuestro campo
+  if (list[1] && list[1].q === p) {
+    const b = m.ball, sg = p.t === 0 ? 1 : -1;
+    if (list[0].q.human && list[1].d < 6) return true;
+    if (sg * b.x < -L * 0.45 && list[1].d < 5) return true;
+  }
+  return false;
+}
+
+export function botThink(m, p, dt) {
+  const b = m.ball, ai = p.ai, r = m.rng;
+  const s = clamp(p.lv / 10, 0.1, 1.1);
+  // tiro en carga (se ve la carga en pantalla)
+  if (ai.ch) {
+    ai.ch.t -= dt;
+    p.chg = 1; p.chgT = Math.min(1, p.chgT + dt / 0.9);
+    if (b.owner !== p.i) { ai.ch = null; p.chg = 0; p.chgT = 0; return; }
+    if (ai.ch.t <= 0) { p.intent = { k: 'shot', c: ai.ch.c, dir: ai.ch.dir, err: ai.ch.err }; p.chg = 0; p.chgT = 0; ai.ch = null; }
+    return;
+  }
+  ai.t -= dt;
+  if (ai.t > 0) return;
+  ai.t = 0.08 + (1 - Math.min(1, s)) * 0.22 + r() * 0.05;
+  p.press = 0;
+  if (p.role === 'POR') { keeperThink(m, p, s); return; }
+  const carrier = b.owner >= 0 ? m.P[b.owner] : null;
+  if (carrier === p) { withBall(m, p, s); return; }
+  if (carrier && carrier.t === p.t) { shape(m, p, s, true); return; }
+  if (isChaser(m, p)) { chase(m, p, s, carrier); return; }
+  shape(m, p, s, false);
+}
+
+/* ---------- portero ---------- */
+function keeperThink(m, p, s) {
+  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  const ox = ownX(p.t);
+  if (b.owner === p.i) {
+    if (b.hold && b.holdT < 0.7 + (1.1 - s) * 0.6) { p.in.x = p.in.z = 0; return; }
+    const q = bestPass(m, p, s, true);
+    if (q && q.score > -1) p.intent = { k: 'pass', target: q.q.i, long: q.d > 18, c: 0.5 };
+    else p.intent = { k: 'shot', c: 0.7, dir: Math.atan2(-p.z * 0.3, sg) };
+    return;
+  }
+  const carrier = b.owner >= 0 ? m.P[b.owner] : null;
+  const dBall = hyp(b.x - p.x, b.z - p.z);
+  const ballInArea = Math.abs(b.x - ox) < AREA_X && Math.abs(b.z) < 8;
+  // balón suelto en el área y nadie del rival más cerca: salir a por él
+  if (!carrier && ballInArea && hyp(b.vx, b.vz) < 12) {
+    const nearestOpp = Math.min(...m.P.filter((q) => q.t !== p.t).map((q) => hyp(q.x - b.x, q.z - b.z)));
+    if (nearestOpp > dBall * 0.8) { setMove(p, b.x, b.z, true, 0.2); return; }
+  }
+  // tiro hacia la portería: predecir dónde cruza
+  // reacción: tarda un poco en leer el tiro (menos cuanto mejor es)
+  const react = 0.1 + (1.1 - Math.min(1.1, s)) * 0.16;
+  const fresh = b.shot && m.elapsed - b.shot.t < react;
+  const toward = b.vx * -sg > 4 && hyp(b.vx, b.vz) > 9 && !carrier && !fresh;
+  let tz = clamp(b.z * 0.45, -(GW - 0.4), GW - 0.4);
+  let tx = ox + sg * 1.2;
+  if (toward) {
+    let px = b.x, pz = b.z, py = b.y, vy = b.vy, vx = b.vx, vz = b.vz, sp = b.spin, tt = 0;
+    for (let i = 0; i < 60 && sg * (px - p.x) > 0; i++) {
+      const h = 0.03;
+      vy -= 22 * h; py += vy * h; if (py < 0.3) { py = 0.3; vy = vy < -1.6 ? -vy * 0.6 : 0; }
+      const fr = Math.exp(-(py <= 0.31 ? 1.05 : 0.06) * h); vx *= fr; vz *= fr;
+      px += vx * h; pz += vz * h; tt += h;
+      const nvx = vx + -vz * sp * 0.65 * h, nvz = vz + vx * sp * 0.65 * h; vx = nvx; vz = nvz; sp *= Math.exp(-0.45 * h);
+    }
+    pz += (r() - 0.5) * 2 * (1.3 - Math.min(1, s)) * 1.4;
+    tz = clamp(pz, -(GW + 0.4), GW + 0.4);
+    // a veces hasta el mejor portero se queda clavado
+    if (!p.ai.shotSeen || p.ai.shotSeen !== b.shot) { p.ai.shotSeen = b.shot; p.ai.frozen = r() < 0.03 + 0.07 * (1.1 - Math.min(1.1, s)); }
+    if (p.ai.frozen) { p.in.x = p.in.z = 0; return; }
+    const need = Math.abs(tz - p.z) - 0.6; // lo que falta además del alcance estirado
+    const dv = 8 + p.at.gk / 40;
+    if (need > 0.3 && Math.abs(pz) < GW + 0.7 && tt < need / dv + 0.14) {
+      p.intent = { k: 'dive', dz: tz - p.z, dur: clamp(need / dv + 0.1, 0.2, 0.45) };
+    }
+    setMove(p, p.x, tz, false, 0.1);
+    p.in.x *= 0.7; p.in.z *= 0.7; // paso lateral de portero (~4 m/s), no sprint
+    return;
+  }
+  // mano a mano: salir a achicar
+  if (carrier && carrier.t !== p.t) {
+    const dc = hyp(carrier.x - ox, carrier.z);
+    if (dc < 15) {
+      const k = clamp((15 - dc) / 15, 0, 1) * (0.5 + 0.4 * Math.min(1, s));
+      tx = ox + sg * (1.2 + k * 4.5); tz = clamp(carrier.z * (1.2 + k * 4.5) / Math.max(2, dc), -(GW + 1), GW + 1);
+      const dCar = hyp(carrier.x - p.x, carrier.z - p.z);
+      if (dCar < 1.8 && r() < 0.35 * s) p.intent = { k: 'dive', dz: carrier.z - p.z };
+    }
+  }
+  setMove(p, tx, tz, hyp(tx - p.x, tz - p.z) > 2.5, 0.2);
+}
+
+/* ---------- sin balón ---------- */
+function chase(m, p, s, carrier) {
+  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  if (carrier && carrier.t !== p.t) {
+    const tx = carrier.x + carrier.vx * 0.25 - sg * 0.5, tz = carrier.z + carrier.vz * 0.25;
+    const d = setMove(p, tx, tz, true, 0.3);
+    if (d < 4) p.press = 0.15 + 0.1 * s;
+    // quite de pie: los buenos esperan el momento (de frente, o cuando el rival se pasa de velocidad)
+    const db = hyp(b.x - p.x, b.z - p.z);
+    if (db < 1.9 && p.cd.tackle <= 0 && !b.hold) {
+      const ax = p.x - carrier.x, az = p.z - carrier.z, ad = hyp(ax, az) || 1;
+      const front = (ax * Math.cos(carrier.f) + az * Math.sin(carrier.f)) / ad;
+      const good = front > -0.2 || carrier.sprinting;
+      const tricked = carrier.fakeT > 0 || carrier.dodge > 0 || carrier.shield > 0;
+      const want = good && !(tricked && r() < Math.min(1, s)) ? 0.18 + 0.32 * Math.min(1, s) : 0.06 * (1.1 - Math.min(1, s));
+      if (r() < want) { p.intent = { k: 'tackle' }; return; }
+    }
+    if (d < 2.3 && p.cd.slide <= 0 && !b.hold && r() < 0.03 + 0.06 * Math.min(1, s)) {
+      p.intent = { k: 'slide', ang: Math.atan2(b.z - p.z, b.x - p.x) };
+    }
+    return;
+  }
+  // balón suelto
+  const d0 = hyp(b.x - p.x, b.z - p.z);
+  const lead = clamp(d0 / 8, 0, 0.9);
+  const tx = b.x + b.vx * lead, tz = b.z + b.vz * lead;
+  setMove(p, tx, tz, d0 > 2.5, 0.1);
+  const dg = hyp(goalX(p.t) - p.x, p.z);
+  if (d0 < 2.2 && b.y > 0.9 && b.y < 2.4 && dg < 18 && r() < 0.35 * s) p.intent = { k: 'volley' };
+}
+
+function shape(m, p, s, ours) {
+  const b = m.ball, sg = p.t === 0 ? 1 : -1;
+  const [hx, hz] = homePos(p.t, p.s);
+  let tx = hx + b.x * 0.5 + (ours ? sg * 6 : -sg * 2);
+  let tz = hz * (ours ? 1.1 : 0.8) + b.z * 0.35;
+  const lim = { DEF: [-(L - 4), L * 0.15], MED: [-(L - 8), L * 0.55], DEL: [-(L * 0.3), L - 4] }[p.role] || [-(L - 4), L - 4];
+  tx = sg * clamp(sg * tx, lim[0], lim[1]);
+  if (ours && p.role === 'DEL' && sg * b.x > -5) { tx = sg * (L - 7); tz = clamp(b.z * 0.4 + (p.z > 0 ? 2 : -2), -8, 8); }
+  if (!ours && p.role === 'DEF') {
+    // marcar al atacante más adelantado del rival que no lleva el balón
+    let tgt = null, best = 1e9;
+    for (const o of m.P) {
+      if (o.t === p.t || o.role === 'POR' || o.i === b.owner) continue;
+      const adv = -sg * o.x; // cuanto más cerca de nuestra portería, más peligro
+      if (sg * o.x < 2 && -adv < best) { best = -adv; tgt = o; }
+    }
+    if (tgt) { tx = tgt.x - sg * 1.8; tz = tgt.z * 0.85; }
+  }
+  if (ours) {
+    // desmarque: alejarse del rival más cercano
+    let near = null, nd = 1e9;
+    for (const o of m.P) { if (o.t === p.t) continue; const d = hyp(o.x - tx, o.z - tz); if (d < nd) { nd = d; near = o; } }
+    if (near && nd < 3) tz += (tz >= near.z ? 1 : -1) * (3 - nd);
+  }
+  tz = clamp(tz, -(WD - 1.5), WD - 1.5);
+  const d = hyp(tx - p.x, tz - p.z);
+  setMove(p, tx, tz, d > 8, 0.8);
+}
+
+/* ---------- con balón ---------- */
+function bestPass(m, p, s, keeper) {
+  const sg = p.t === 0 ? 1 : -1;
+  let best = null;
+  for (const q of m.P) {
+    if (q.t !== p.t || q === p || q.stun > 0) continue;
+    if (keeper && q.role === 'POR') continue;
+    const dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz);
+    if (d < 4 || d > 34) continue;
+    let open = 9, blocked = 0;
+    for (const o of m.P) {
+      if (o.t === p.t) continue;
+      open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
+      const ox = o.x - p.x, oz = o.z - p.z, pr = (ox * dx + oz * dz) / (d * d);
+      if (pr > 0.05 && pr < 1) { const px = p.x + dx * pr - o.x, pz = p.z + dz * pr - o.z; if (hyp(px, pz) < 1.4) blocked++; }
+    }
+    const progress = sg * (q.x - p.x);
+    const score = progress * 0.15 + Math.min(open, 6) * 0.4 - blocked * (d > 18 ? 0.6 : 2) - d * 0.03 + (q.human ? 1.2 : 0) + (q.call > 0 ? 3 : 0) + (m.rng() - 0.5) * (1.2 - Math.min(1, s));
+    if (!best || score > best.score) best = { q, score, d };
+  }
+  return best;
+}
+
+function withBall(m, p, s) {
+  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  const gx = goalX(p.t), dg = hyp(gx - p.x, p.z);
+  let od = 1e9, front = 0;
+  for (const o of m.P) {
+    if (o.t === p.t) continue;
+    const d = hyp(o.x - p.x, o.z - p.z);
+    od = Math.min(od, d);
+    if (d < 4 && sg * (o.x - p.x) > 0) front++;
+  }
+  // 0) un humano pide el balón (S sin balón): se lo damos ya, salvo que estemos solos frente al arco
+  // pared: el humano me la pasó y salió corriendo hacia adelante → devolvérsela al primer toque
+  const w = m.wall;
+  if (w && w.to === p.i) {
+    const q = m.P[w.by], sp = hyp(q.vx, q.vz), fwd = sg * q.vx > 1.5;
+    if (q.stun <= 0 && (q.call > 0 || (sp > 4.5 && fwd))) {
+      m.wall = null; q.call = 0;
+      p.intent = { k: 'pass', target: q.i, long: hyp(q.x - p.x, q.z - p.z) > 18, c: 0.5, lead: true };
+      return;
+    }
+  }
+  const caller = m.P.find((q) => q.t === p.t && q !== p && q.human && q.call > 0 && q.stun <= 0);
+  if (caller && !(dg < 9 && front === 0)) {
+    const d = hyp(caller.x - p.x, caller.z - p.z);
+    caller.call = 0;
+    p.intent = { k: 'pass', target: caller.i, long: d > 16, c: 0.5, lead: hyp(caller.vx, caller.vz) > 4 };
+    return;
+  }
+  // 1) tirar
+  const shootRange = 12 + 9 * Math.min(1, s);
+  const lane = front === 0 || dg < 12 || (od < 2.2 && dg < shootRange);
+  if (dg < shootRange && Math.abs(p.z) < 14 && lane && r() < 0.75) {
+    const kk = keeperOf(m, 1 - p.t);
+    const aimZ = (kk.z > 0 ? -1 : 1) * GW * (0.5 + 0.3 * Math.min(1, s));
+    const dir = Math.atan2(aimZ - p.z, gx - p.x);
+    const c = 0.86 + r() * 0.07; // los tiros siempre fuertes (como los del humano)
+    p.ai.ch = { t: 0.18 + r() * 0.12, c, dir, err: (1 - Math.min(1, s)) * 0.08 };
+    p.in.x = Math.cos(dir) * 0.4; p.in.z = Math.sin(dir) * 0.4; p.in.sp = 0;
+    return;
+  }
+  // 2) pasar
+  const bp = bestPass(m, p, s, false);
+  if (bp) {
+    const pressured = od < 2.4;
+    const callWant = bp.q.call > 0 && r() < 0.8;
+    const thr = pressured ? 0.2 : 2.4 + (dg < 16 ? 1.5 : 0);
+    if (callWant || (bp.score > thr && r() < 0.35 + 0.4 * Math.min(1, s))) {
+      const fwd = sg * (bp.q.x - p.x) > 4 && sg * bp.q.x < L - 8 && bp.q.role !== 'DEF';
+      p.intent = { k: 'pass', target: bp.q.i, long: bp.d > 18, c: 0.5, thru: fwd && r() < 0.1 + 0.15 * Math.min(1, s) };
+      return;
+    }
+  }
+  // 3) regatear hacia la portería
+  let dx = gx - p.x, dz = clamp(p.z * 0.5, -6, 6) - p.z;
+  const dn = hyp(dx, dz) || 1; dx /= dn; dz /= dn;
+  for (const o of m.P) {
+    if (o.t === p.t) continue;
+    const ox = o.x - p.x, oz = o.z - p.z, d = hyp(ox, oz);
+    if (d > 5 || d < 0.01) continue;
+    const ahead = (ox * dx + oz * dz) / d;
+    if (ahead < 0) continue;
+    const side = -ox * dz + oz * dx >= 0 ? -1 : 1; // esquivar hacia el lado contrario
+    const w = (5 - d) / 5 * 1.2;
+    dx += -dz * side * w; dz += dx * side * w;
+  }
+  if (Math.abs(p.z) > WD - 2) dz -= Math.sign(p.z) * 0.8;
+  const n = hyp(dx, dz) || 1;
+  p.in.x = dx / n; p.in.z = dz / n;
+  p.in.sp = front === 0 && p.stam > 0.3 ? 1 : 0;
+  if (od < 2.6 && r() < 0.12 + 0.3 * Math.min(1, s)) {
+    const k = r();
+    p.intent = { k: 'drib', type: k < 0.4 ? 'fake' : k < 0.75 ? 'elas' : 'spin' };
+  }
+  // despejar si está presionado cerca de su portería
+  if (sg * p.x < -(L - 9) && od < 2 && !p.intent) {
+    p.intent = { k: 'shot', c: 0.8, dir: Math.atan2(-p.z * 0.2, sg) };
+  }
+}

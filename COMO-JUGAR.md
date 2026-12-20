@@ -1,0 +1,45 @@
+# CRACK FC Carrera — cómo jugar esta noche
+
+## 1. Instalar (Axel y cada compa)
+- Ejecuta `CRACK-FC-Instalador-1.0.0.exe`, que está en `C:\Users\USER\CrackFCApp\listo\`. Pásaselo a tus compas por WhatsApp o Drive.
+- Es de un clic: se instala solo, crea un acceso directo en el escritorio y se abre.
+- Windows puede mostrar **"Windows protegió su PC"** porque el instalador no tiene firma. Dale a **Más información → Ejecutar de todas formas**.
+- Sin instalar también se puede: `node tools/serve.mjs` y abrir http://127.0.0.1:8123 en el navegador.
+
+## 2. La primera vez
+1. **Crea tu jugador**: nombre, dorsal, posición, estilo y look. Es la primera pantalla.
+2. **Axel**: elige **CREAR CLUB (abrir sala)**, ponle nombre y colores, y pasa el **código de la sala** (por ejemplo `CLUB-3G74`) a tus compas. Siempre será el mismo código.
+3. **Compas**: eligen **UNIRME A LA SALA DE UN AMIGO**, pegan el código y entran. El código queda guardado para la próxima vez.
+4. Axel aprieta **¡A JUGAR!** Cada humano va a su posición y los huecos los llenan bots.
+
+## 3. Controles
+| Tecla | Con balón | Sin balón (defendiendo) |
+|---|---|---|
+| Flechas | Moverse | Moverse |
+| **Shift** | Correr (gasta stamina) | Correr |
+| **Espacio** | Tiro, siempre fuerte y al instante. Flecha en diagonal = a la esquina | **Barrida**: cuesta stamina y tiene recarga. Si no tocas balón, es falta |
+| **S** | Pase. Toque = corto, mantener = largo. **Shift + S = pase al hueco** (al espacio delante del compañero). La línea en el suelo muestra a quién va y su color la fuerza (blanco suave · amarillo medio · naranja fuerte · celeste punteado al hueco) | **Toque = quite de pie** (mejor de frente o de lado; por detrás es arriesgado y puede ser falta). **Mantener = contener**: te pegas al rival tapando tu arco. Si un compañero tiene el balón: **pedir pase 🙋** |
+| **D** | Regate (amague, elástico o ruleta según la dirección) | — |
+| C | Cambiar cámara | |
+
+**Barrida:** la 2ª falta es amarilla. La 4ª es roja, y ese jugador **ya no puede barrer** en todo el partido.
+
+## 4. La carrera
+Segunda Categoría → Serie B → Serie A → Copa Sudamericana → Copa Libertadores → Mundial de Clubes → **Modo Leyenda** (infinito).
+Cada torneo tiene 3 o 4 partidos de grupo (hay que sumar los puntos) y luego la final. Si pierden, se repite el torneo con otro sorteo.
+Al terminar cada partido cae **el periódico** con el resultado y el próximo rival.
+
+## 5. Si algo falla
+- Si se va el internet de un compa, su jugador pasa a ser bot. Cuando vuelve a entrar con el mismo código, recupera su lugar.
+- Si sale la pantalla **"Algo falló"**: aprieta **Reintentar**. Si se repite, **Copiar reporte** y mándalo por WhatsApp.
+- La carrera se guarda sola después de cada partido y se conservan las últimas 5 copias. En la sala tienes **Exportar copia** para guardarla aparte.
+- F11 = pantalla completa · F5 = recargar.
+
+## 6. Comprobar que todo funciona (5 minutos)
+Corre `npm test` en esta carpeta (o `node tests/run-all.mjs`). Debe terminar en **TODO OK**.
+
+## Ayudas
+- **Balón suelto o por el aire:** si eres el más cercano y no tocas las flechas, tu jugador va solo a buscarlo. Una marca amarilla muestra dónde va a caer.
+- **Pared (pase y corre):** pásala a un compañero bot y sal corriendo hacia adelante (o pídela con S): te la devuelve al primer toque al espacio por donde vas.
+- **Recibir:** el pase busca tus pies y tu jugador sale a su encuentro.
+- **Faltas:** se cobran como tiro libre (rivales a 5 m; apunta con flechas y patea con Espacio o pasa con S). **Falta dentro del área = penal**: apunta con las flechas y patea.

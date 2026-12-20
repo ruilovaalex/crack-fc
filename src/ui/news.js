@@ -1,0 +1,33 @@
+// Periódico parodia que cae girando al terminar cada partido.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function newsHTML(n, opts = {}) {
+  const d = new Date();
+  const fecha = d.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const ed = n.edition === 'especial' ? '<span class="ed">EDICIÓN ESPECIAL</span>' : n.edition === 'ultima' ? '<span class="ed">ÚLTIMA HORA</span>' : '';
+  const goles = (n.scorers || []).length ? (n.scorers || []).map(esc).join(', ') : 'nadie… 🥲';
+  const tabla = n.table && n.table.results && n.table.results.length
+    ? `<div class="box"><b>${esc(n.table.stage)} · intento ${n.table.attempt}</b><table class="mini">${n.table.results.map((r) => `<tr><td>${esc(r.round)}</td><td>${esc(r.rivalName)}</td><td><b>${r.gf}-${r.ga}${r.pens ? ` (p ${r.pens[0]}-${r.pens[1]})` : ''}</b></td></tr>`).join('')}</table>${n.table.group ? `<div style="margin-top:4px">Puntos: <b>${n.table.pts}</b> · necesitan ${n.table.need}</div>` : ''}</div>`
+    : '';
+  const next = n.next ? `<div class="next"><b>PRÓXIMO RIVAL · ${esc(n.next.stage)} · ${esc(n.next.round)}</b><div class="rv"><span style="display:inline-block;width:14px;height:14px;background:${esc(n.next.colors?.[0] || '#fff')};border:2px solid #fff;margin-right:6px"></span>${esc(n.next.name)}</div><div>"${esc(n.next.nick)}" · ojo con <b>${esc(n.next.star)}</b> · <span class="stars">${'★'.repeat(n.next.stars)}${'☆'.repeat(5 - n.next.stars)}</span></div></div>` : '';
+  return `<div class="paper" id="paper">
+    <div class="mast"><div class="nm">${esc(n.paper)}</div><div class="meta"><span>${esc(fecha)}</span><span>Nº ${n.no}</span><span>Precio: 1 chulpi</span></div></div>
+    ${ed}
+    <div class="hl">${esc(n.headline)}</div>
+    <div class="sub">${esc(n.sub)}</div>
+    <div class="cols">
+      <div>
+        <div class="big">${esc(n.home)} ${esc(n.score)} ${esc(n.away)}</div>
+        <div class="box"><b>Goles</b><br>${goles}</div>
+        ${n.mvp ? `<div class="box"><b>Figura del partido</b><br>⭐ ${esc(n.mvp)}</div>` : ''}
+        <div class="box"><b>Curiosidades</b><br>${esc(n.curio)}</div>
+      </div>
+      <div>
+        ${next}
+        ${tabla}
+        ${n.money ? `<div class="box"><b>Taquilla</b><br>+${n.money} 🪙</div>` : ''}
+      </div>
+    </div>
+    <div class="foot">${opts.button || ''}</div>
+  </div>`;
+}

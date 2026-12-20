@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRACK FC Carrera</title>
+<link rel="stylesheet" href="src/ui/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+<div id="ui"></div>
+<div id="hud" class="hide"></div>
+<div id="toast"></div>
+<div id="news" class="hide"></div>
+<div id="err" class="hide"></div>
+<div id="boot">Cargando CRACK FC…</div>
+<script>
+  // Si algo revienta antes de que cargue el juego, que no quede pantalla en blanco.
+  window.__bootErr = function (m) {
+    var b = document.getElementById('boot');
+    b.innerHTML = '⚠️ No se pudo cargar el juego.<br><small>' + String(m).replace(/</g, '&lt;') + '</small><br><button onclick="location.reload()">Reintentar</button>';
+  };
+  window.addEventListener('error', function (e) { if (!window.__booted) window.__bootErr(e.message || e); });
+</script>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

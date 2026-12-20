@@ -1,0 +1,282 @@
+// Modo carrera: escalera de ligas, sorteo de rivales, resultados, XP, periódico y guardado.
+// Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
+import { makeRng, clamp } from '../sim/const.js';
+import { POOLS, ALL_TEAMS, STAGES, PAPERS, teamById } from '../data/teams.js';
+
+export const SAVE_VERSION = 1;
+export const STYLES = {
+  equilibrado: { label: 'Equilibrado', mod: {} },
+  velocista: { label: 'Velocista', mod: { pace: 12, phys: -5 } },
+  tanque: { label: 'Tanque', mod: { phys: 12, def: 6, pace: -6 } },
+  regatero: { label: 'Regatero', mod: { drib: 12, def: -5 } },
+  francotirador: { label: 'Francotirador', mod: { shot: 12, def: -5 } },
+  muro: { label: 'Muro', mod: { def: 12, shot: -5 } },
+  cerebro: { label: 'Cerebro', mod: { pass: 12, phys: -4 } },
+  felino: { label: 'Felino (portero)', mod: { gk: 14, shot: -6 } },
+};
+const STAT_KEYS = ['pace', 'shot', 'pass', 'drib', 'def', 'phys', 'gk'];
+const XP_LEVEL = 220;
+
+/* ---------- perfiles de jugador ---------- */
+export function sanitizeName(s, max = 12) {
+  const t = String(s ?? '').replace(/[^\p{L}\p{N} ._\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).toUpperCase();
+  return t || 'JUGADOR';
+}
+export function playerStats(prof) {
+  const lvl = prof.lvl || 1;
+  const st = {};
+  const mod = (STYLES[prof.style] || STYLES.equilibrado).mod;
+  for (const k of STAT_KEYS) st[k] = clamp(Math.round(58 + (lvl - 1) * 1.6 + (mod[k] || 0)), 35, 97);
+  if (prof.pos === 'POR') st.gk = clamp(st.gk + 8, 35, 97);
+  return st;
+}
+export function newProfile(key, data = {}) {
+  return {
+    key, name: sanitizeName(data.name), pos: ['POR', 'DEF', 'MED', 'DEL'].includes(data.pos) ? data.pos : 'MED',
+    style: STYLES[data.style] ? data.style : 'equilibrado', num: clamp(Math.round(+data.num || 10), 1, 99),
+    look: sanitizeLook(data.look), xp: 0, lvl: 1, tot: { pj: 0, g: 0, a: 0, sv: 0, mvp: 0 },
+  };
+}
+export function sanitizeLook(l = {}) {
+  const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+  const int = (v, a, b, d) => (Number.isFinite(+v) ? clamp(Math.round(+v), a, b) : d);
+  return {
+    skin: hex(l.skin, '#c68642'), hair: int(l.hair, 0, 11, 1), hairC: hex(l.hairC, '#1a1a1a'),
+    body: int(l.body, 0, 2, 1), height: int(l.height, 0, 2, 1), beard: int(l.beard, 0, 3, 0),
+    boots: hex(l.boots, '#111111'), acc: int(l.acc, 0, 4, 0), sleeve: int(l.sleeve, 0, 1, 0),
+  };
+}
+
+/* ---------- carrera ---------- */
+export function genClubCode(r) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(r() * A.length)];
+  return 'CLUB-' + s;
+}
+
+export function newCareer(club = {}, seed = Date.now()) {
+  const r = makeRng(seed >>> 0);
+  const c = {
+    v: SAVE_VERSION, seed: seed >>> 0, created: Date.now(),
+    club: {
+      name: sanitizeName(club.name || 'Barrio FC', 22), short: sanitizeName(club.short || 'BFC', 3),
+      colors: [/^#[0-9a-f]{6}$/i.test(club.c1 || '') ? club.c1 : '#e11d48', /^#[0-9a-f]{6}$/i.test(club.c2 || '') ? club.c2 : '#ffffff'],
+      code: club.code || genClubCode(r),
+    },
+    stage: 0, money: 0, trophies: [], history: [], players: {}, used: {}, legend: { streak: 0, best: 0, played: 0 },
+    tour: null, matchNo: 0,
+  };
+  startTour(c);
+  return c;
+}
+
+function drawRivals(c, stage, n) {
+  const st = STAGES[stage];
+  const pool = st.pool === 'all' ? ALL_TEAMS : POOLS[st.pool];
+  const r = makeRng((c.seed + c.matchNo * 131 + stage * 977 + (c.tour?.attempt || 0) * 31) >>> 0);
+  const key = st.pool;
+  c.used[key] = (c.used[key] || []).filter((id) => pool.some((t) => t.id === id));
+  const out = [];
+  let guard = 0;
+  while (out.length < n && guard++ < 500) {
+    let avail = pool.filter((t) => !c.used[key].includes(t.id) && !out.includes(t.id));
+    if (!avail.length) { c.used[key] = []; avail = pool.filter((t) => !out.includes(t.id)); }
+    if (!avail.length) break;
+    const t = avail[Math.floor(r() * avail.length)];
+    out.push(t.id); c.used[key].push(t.id);
+  }
+  return out;
+}
+
+export function startTour(c) {
+  const st = STAGES[c.stage];
+  const attempt = c.tour && c.tour.stage === c.stage ? c.tour.attempt + 1 : 1;
+  const nGroup = st.legend ? 1 : st.group;
+  const rivals = drawRivals(c, c.stage, nGroup + st.ko.length);
+  // en la eliminatoria, los rivales más fuertes del sorteo al final
+  const g = rivals.slice(0, nGroup);
+  const k = rivals.slice(nGroup).sort((a, b) => (teamById(a)?.lv || 0) - (teamById(b)?.lv || 0));
+  c.tour = { stage: c.stage, attempt, rivals: [...g, ...k], idx: 0, results: [], pts: 0, phase: nGroup > 0 ? 'group' : 'ko' };
+  return c.tour;
+}
+
+export function stageDef(c) { return STAGES[c.stage]; }
+
+export function nextFixture(c) {
+  const st = STAGES[c.stage], T = c.tour;
+  if (!T) return null;
+  if (st.legend && T.idx >= T.rivals.length) { T.rivals.push(...drawRivals(c, c.stage, 1)); }
+  const rival = teamById(T.rivals[T.idx]);
+  if (!rival) return null;
+  const nGroup = st.legend ? Infinity : st.group;
+  const ko = !st.legend && T.idx >= nGroup;
+  const round = st.legend ? `Leyenda · partido ${c.legend.played + 1}` : ko ? st.ko[T.idx - st.group] : `Fecha ${T.idx + 1} de ${st.group}`;
+  const lv = st.legend ? Math.min(11, 9.5 + c.legend.streak * 0.1) : rival.lv;
+  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx };
+}
+
+// Puntos e info rápida del torneo actual para la pantalla
+export function tourSummary(c) {
+  const st = STAGES[c.stage], T = c.tour;
+  return {
+    stage: st.name, attempt: T.attempt, pts: T.pts, need: st.need, group: st.group, played: T.results.length,
+    results: T.results.map((r) => ({ ...r, rivalName: teamById(r.rival)?.name || '?' })),
+    upcoming: T.rivals.slice(T.idx).map((id) => teamById(id)?.name || '?'),
+  };
+}
+
+/* ---------- resultado de un partido ---------- */
+// res: { gf, ga, pens:[a,b]|null, recs:[{ctl, g, a, sv, tk, pc, ...}], mvpCtl, mvpName, scorers:[names] }
+export function recordResult(c, res) {
+  const st = STAGES[c.stage], T = c.tour;
+  const fx = nextFixture(c);
+  if (!fx) return { kind: 'error' };
+  const rival = fx.rival;
+  const win = res.gf > res.ga || (res.gf === res.ga && res.pens && res.pens[0] > res.pens[1]);
+  const draw = res.gf === res.ga && !res.pens;
+  c.matchNo++;
+  T.results.push({ rival: rival.id, gf: res.gf, ga: res.ga, pens: res.pens || null, ko: fx.knockout, round: fx.round });
+  T.idx++;
+  // XP para cada humano
+  const xpGain = {};
+  for (const r of res.recs || []) {
+    if (!r.ctl || !c.players[r.ctl]) continue;
+    const prof = c.players[r.ctl];
+    const xp = 25 + r.g * 30 + r.a * 20 + r.sv * 10 + (r.tk || 0) * 3 + (r.pc || 0) + (win ? 40 : draw ? 15 : 0) + (res.mvpCtl === r.ctl ? 30 : 0);
+    const before = prof.lvl;
+    prof.xp += xp; prof.lvl = 1 + Math.floor(prof.xp / XP_LEVEL);
+    prof.tot.pj++; prof.tot.g += r.g; prof.tot.a += r.a; prof.tot.sv += r.sv; if (res.mvpCtl === r.ctl) prof.tot.mvp++;
+    xpGain[r.ctl] = { xp, up: prof.lvl > before, lvl: prof.lvl };
+  }
+  const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1);
+  c.money += money;
+  let outcome = 'continue';
+  if (st.legend) {
+    c.legend.played++;
+    if (win) { c.legend.streak++; c.legend.best = Math.max(c.legend.best, c.legend.streak); } else c.legend.streak = 0;
+  } else if (!fx.knockout) {
+    T.pts += win ? 3 : draw ? 1 : 0;
+    if (T.idx >= st.group) {
+      if (T.pts >= st.need) T.phase = 'ko';
+      else outcome = 'failed';
+    } else {
+      // ya no se puede llegar a los puntos: se acaba antes
+      const left = st.group - T.idx;
+      if (T.pts + left * 3 < st.need) outcome = 'failed';
+    }
+    if (outcome === 'continue' && T.idx >= st.group && st.ko.length === 0) outcome = 'promoted';
+  } else {
+    if (!win) outcome = 'failed';
+    else if (T.idx >= st.group + st.ko.length) outcome = 'promoted';
+  }
+  const entry = { no: c.matchNo, stage: st.name, round: fx.round, rival: rival.name, gf: res.gf, ga: res.ga, pens: res.pens || null, win, draw, date: Date.now() };
+  c.history.push(entry); if (c.history.length > 200) c.history.shift();
+  let trophy = null;
+  if (outcome === 'promoted') {
+    trophy = { stage: st.name, reward: st.reward, at: Date.now() };
+    c.trophies.push(trophy);
+    c.money += st.prize;
+    c.stage = Math.min(STAGES.length - 1, c.stage + 1);
+    startTour(c);
+  } else if (outcome === 'failed') {
+    startTour(c); // se repite el torneo con otro sorteo
+  }
+  const next = nextFixture(c);
+  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, rival, money });
+  return { kind: outcome, win, draw, xpGain, money, trophy, news, next };
+}
+
+/* ---------- periódico ---------- */
+const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+export function makeNews(c, o) {
+  const r = makeRng((c.seed ^ (c.matchNo * 2654435761)) >>> 0);
+  const club = c.club.name, rv = o.rival.name;
+  const sc = `${o.res.gf}-${o.res.ga}` + (o.res.pens ? ` (pen. ${o.res.pens[0]}-${o.res.pens[1]})` : '');
+  const star = o.res.mvpName || (o.res.scorers && o.res.scorers[0]) || 'el equipo';
+  let headline, sub, edition = 'normal';
+  if (o.outcome === 'promoted') {
+    edition = 'especial';
+    headline = pick(r, [`¡HISTÓRICO! ${club} ${o.fx.stage.legend ? 'SIGUE' : 'LO LOGRA'}`, `¡CAMPEONES! LOCURA TOTAL CON ${club}`, `¡${o.trophy.reward.toUpperCase()}!`]);
+    sub = `${o.trophy.reward}. Ganaron ${sc} a ${rv} y la hinchada no duerme.`;
+  } else if (o.outcome === 'failed') {
+    edition = 'ultima';
+    headline = pick(r, ['ÚLTIMA HORA: SE LES CAYÓ LA CASA', `TROPIEZO: ${club} QUEDA FUERA`, '¿CRISIS? EL PRESIDENTE NIEGA TODO']);
+    sub = `Cayeron ${sc} ante ${rv}. Toca repetir el torneo y volver más fuertes.`;
+  } else if (o.win) {
+    headline = pick(r, [`¡${club} ARRASÓ A ${rv} ${sc}!`, `${star} ENCIENDE LA ILUSIÓN`, `¡QUÉ BAILE! ${sc} Y A OTRA COSA`, `${club} NO PERDONA: ${sc}`]);
+    sub = pick(r, [`${star} fue la figura y la hinchada se comió ${200 + Math.floor(r() * 600)} empanadas.`, `Partidazo ante ${rv}. El vestuario es una fiesta.`, `Nadie para a ${club}. ${rv} no supo qué hacer.`]);
+  } else if (o.draw) {
+    headline = pick(r, ['EMPATE CON SABOR A POCO', `REPARTO DE PUNTOS ANTE ${rv}`, 'NI PA\' TI NI PA\' MÍ']);
+    sub = `Igualaron ${sc}. Hay que mejorar la puntería.`;
+  } else {
+    headline = pick(r, [`DOLOROSA CAÍDA ANTE ${rv}`, 'NOCHE PARA OLVIDAR', `${rv} LES AGUÓ LA FIESTA`]);
+    sub = `Perdieron ${sc}. El DT pidió calma y doble turno de entrenamiento.`;
+  }
+  const curio = pick(r, [
+    'Un perro invadió la cancha y nadie lo pudo marcar.', 'El árbitro llegó en bus y casi no alcanza.',
+    'La barra estrenó un bombo nuevo que suena a olla de encebollado.', 'Se vendieron más canguiles que entradas.',
+    'El utilero jura que las medias de la suerte no se lavan.', 'Un vecino vio el partido desde el árbol de siempre.',
+  ]);
+  return {
+    paper: pick(r, PAPERS), no: c.matchNo, edition, headline, sub, score: sc,
+    home: club, away: rv, scorers: o.res.scorers || [], mvp: o.res.mvpName || null, curio, money: o.money,
+    next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
+    table: tourSummary(c),
+  };
+}
+
+/* ---------- guardado con copias ---------- */
+export function validateCareer(o) {
+  try {
+    if (!o || typeof o !== 'object' || o.v !== SAVE_VERSION) return null;
+    if (!o.club || typeof o.club.name !== 'string' || !Array.isArray(o.club.colors)) return null;
+    if (!Number.isInteger(o.stage) || o.stage < 0 || o.stage >= STAGES.length) return null;
+    if (!o.tour || !Array.isArray(o.tour.rivals) || !Number.isInteger(o.tour.idx)) return null;
+    if (o.tour.rivals.some((id) => !teamById(id))) return null;
+    if (!o.players || typeof o.players !== 'object') return null;
+    for (const k in o.players) {
+      const p = o.players[k];
+      if (!p || typeof p.name !== 'string' || !Number.isFinite(p.xp)) return null;
+      p.look = sanitizeLook(p.look); p.name = sanitizeName(p.name);
+      p.lvl = 1 + Math.floor(Math.max(0, p.xp) / XP_LEVEL);
+    }
+    if (!Number.isFinite(o.money)) o.money = 0;
+    o.money = Math.max(0, Math.min(1e9, o.money));
+    o.trophies = Array.isArray(o.trophies) ? o.trophies : [];
+    o.history = Array.isArray(o.history) ? o.history : [];
+    o.used = o.used && typeof o.used === 'object' ? o.used : {};
+    o.legend = o.legend || { streak: 0, best: 0, played: 0 };
+    if (o.tour.idx > o.tour.rivals.length) o.tour.idx = 0;
+    return o;
+  } catch { return null; }
+}
+
+const KEY = 'crackfc.career', BAK = 'crackfc.career.bak';
+export function saveCareer(store, c) {
+  const json = JSON.stringify(c);
+  // 1) copia de seguridad rotativa (las últimas 5)
+  try {
+    const prev = store.getItem(KEY);
+    if (prev) {
+      for (let i = 4; i > 0; i--) { const v = store.getItem(BAK + (i - 1)); if (v) store.setItem(BAK + i, v); }
+      store.setItem(BAK + '0', prev);
+    }
+  } catch { /* sin espacio: seguimos */ }
+  // 2) escritura "atómica": primero temporal, luego la definitiva
+  store.setItem(KEY + '.tmp', json);
+  store.setItem(KEY, json);
+  store.removeItem(KEY + '.tmp');
+  return true;
+}
+export function loadCareer(store) {
+  const tries = [KEY, KEY + '.tmp', ...[0, 1, 2, 3, 4].map((i) => BAK + i)];
+  for (const k of tries) {
+    try {
+      const v = store.getItem(k); if (!v) continue;
+      const c = validateCareer(JSON.parse(v));
+      if (c) return { career: c, from: k };
+    } catch { /* archivo dañado: probar la siguiente copia */ }
+  }
+  return { career: null, from: null };
+}
+export function hasCareer(store) { return !!loadCareer(store).career; }
