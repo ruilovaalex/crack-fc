@@ -152,13 +152,13 @@ export const teamById = (id) => ALL_TEAMS.find((t) => t.id === id) || null;
 
 // group: partidos de fase de grupos; need: puntos para pasar a la eliminatoria; ko: rondas eliminatorias.
 export const STAGES = [
-  { id: 0, name: 'Segunda Categoría', pool: 'barrio', group: 3, need: 6, ko: ['Final de ascenso'], mate: 2.5, venue: 'tierra', prize: 300, reward: 'Ascenso a la Serie B' },
-  { id: 1, name: 'Serie B', pool: 'serieB', group: 4, need: 7, ko: ['Final por el ascenso'], mate: 3.8, venue: 'barrio', prize: 600, reward: 'Ascenso a la Serie A' },
-  { id: 2, name: 'Serie A', pool: 'serieA', group: 4, need: 7, ko: ['Final del campeonato'], mate: 5.2, venue: 'provincia', prize: 1200, reward: 'Campeón nacional: cupo a la Sudamericana' },
-  { id: 3, name: 'Copa Sudamericana', pool: 'sud', group: 3, need: 6, ko: ['Final'], mate: 6.5, venue: 'grande', prize: 2500, reward: 'Clasificación a la Libertadores' },
-  { id: 4, name: 'Copa Libertadores', pool: 'sud', group: 2, need: 4, ko: ['Semifinal', 'Final'], mate: 7.6, venue: 'altura', prize: 5000, reward: 'Pase al Mundial de Clubes' },
-  { id: 5, name: 'Mundial de Clubes', pool: 'mundo', group: 0, need: 0, ko: ['Semifinal', 'Final'], mate: 8.6, venue: 'mundial', prize: 10000, reward: '¡Campeones del mundo!' },
-  { id: 6, name: 'Modo Leyenda', pool: 'all', group: Infinity, need: 0, ko: [], mate: 9.5, venue: 'mundial', prize: 800, reward: 'Récords eternos', legend: true },
+  { id: 0, name: 'Segunda Categoría', pool: 'barrio', group: 3, need: 6, ko: ['Final de ascenso'], mate: 1.9, venue: 'tierra', prize: 300, reward: 'Ascenso a la Serie B' },
+  { id: 1, name: 'Serie B', pool: 'serieB', group: 4, need: 7, ko: ['Final por el ascenso'], mate: 3.1, venue: 'barrio', prize: 600, reward: 'Ascenso a la Serie A' },
+  { id: 2, name: 'Serie A', pool: 'serieA', group: 4, need: 7, ko: ['Final del campeonato'], mate: 4.4, venue: 'provincia', prize: 1200, reward: 'Campeón nacional: cupo a la Sudamericana' },
+  { id: 3, name: 'Copa Sudamericana', pool: 'sud', group: 3, need: 6, ko: ['Final'], mate: 5.6, venue: 'grande', prize: 2500, reward: 'Clasificación a la Libertadores' },
+  { id: 4, name: 'Copa Libertadores', pool: 'sud', group: 2, need: 4, ko: ['Semifinal', 'Final'], mate: 6.6, venue: 'altura', prize: 5000, reward: 'Pase al Mundial de Clubes' },
+  { id: 5, name: 'Mundial de Clubes', pool: 'mundo', group: 0, need: 0, ko: ['Semifinal', 'Final'], mate: 7.6, venue: 'mundial', prize: 10000, reward: '¡Campeones del mundo!' },
+  { id: 6, name: 'Modo Leyenda', pool: 'all', group: Infinity, need: 0, ko: [], mate: 8.6, venue: 'mundial', prize: 800, reward: 'Récords eternos', legend: true },
 ];
 
 export const PAPERS = ['El Chulpi Deportivo', 'La Tarde Futbolera', 'Diario El Gol Barrial', 'El Hincha Madrugador', 'Extra Extra Fútbol', 'El Pelotazo'];

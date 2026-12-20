@@ -43,3 +43,6 @@ Corre `npm test` en esta carpeta (o `node tests/run-all.mjs`). Debe terminar en 
 - **Pared (pase y corre):** pásala a un compañero bot y sal corriendo hacia adelante: te la devuelve al primer toque al espacio por donde vas.
 - **Recibir:** el pase busca tus pies y tu jugador sale a su encuentro.
 - **Faltas:** se cobran como tiro libre (rivales a 5 m; apunta con flechas y patea con Espacio o pasa con S). **Falta dentro del área = penal**: apunta con las flechas y patea.
+
+## Mejoras del club
+Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en la sala: Arquero, Defensa, Medio campo, Delantera y Preparación física (5 niveles cada una). Mejoran a los bots de ese puesto y a los humanos que juegan ahí.

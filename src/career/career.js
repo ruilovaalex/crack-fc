@@ -17,6 +17,40 @@ export const STYLES = {
 const STAT_KEYS = ['pace', 'shot', 'pass', 'drib', 'def', 'phys', 'gk'];
 const XP_LEVEL = 220;
 
+/* ---------- mejoras del club (se compran con monedas) ---------- */
+export const UPGRADES = [
+  { k: 'por', name: '🧤 Arquero', desc: 'Arquero más ágil' },
+  { k: 'def', name: '🛡️ Defensa', desc: 'Defensas más firmes' },
+  { k: 'med', name: '🎯 Medio campo', desc: 'Mejores pases y control' },
+  { k: 'del', name: '⚽ Delantera', desc: 'Más gol' },
+  { k: 'fis', name: '💪 Preparación física', desc: 'Todo el equipo corre más' },
+];
+export const UP_COST = [150, 350, 650, 1000, 1500];
+export const UP_MAX = UP_COST.length;
+const ROLE_UP = { POR: 'por', DEF: 'def', MED: 'med', DEL: 'del' };
+export function upCost(c, k) { const l = (c.up && c.up[k]) || 0; return l >= UP_MAX ? null : UP_COST[l]; }
+export function buyUpgrade(c, k) {
+  if (!UPGRADES.some((u) => u.k === k)) return { ok: false, why: 'Mejora desconocida' };
+  if (!c.up) c.up = {};
+  const cost = upCost(c, k);
+  if (cost == null) return { ok: false, why: 'Ya está al máximo' };
+  if (c.money < cost) return { ok: false, why: 'Faltan monedas' };
+  c.money -= cost; c.up[k] = (c.up[k] || 0) + 1;
+  return { ok: true, lvl: c.up[k] };
+}
+// nivel de los compañeros bot según la etapa y las mejoras de su puesto
+export function mateLvFor(c, baseLv, role) {
+  const u = c.up || {};
+  return Math.round((baseLv + 0.45 * (u[ROLE_UP[role]] || 0) + 0.15 * (u.fis || 0)) * 100) / 100;
+}
+// estadísticas de un humano con las mejoras de su puesto
+export function clubStats(c, prof, role) {
+  const st = playerStats(prof), u = c.up || {}, b = 2 * (u[ROLE_UP[role]] || 0);
+  for (const k in st) st[k] = clamp(st[k] + b, 35, 99);
+  const f = 2 * (u.fis || 0); st.pace = clamp(st.pace + f, 35, 99); st.phys = clamp(st.phys + f, 35, 99);
+  return st;
+}
+
 /* ---------- perfiles de jugador ---------- */
 // Cualquier nombre: letras, números, emojis y símbolos. Solo se quitan caracteres invisibles/de control
 // y < > & " ' ` (para que nunca rompan la pantalla).
@@ -66,7 +100,7 @@ export function newCareer(club = {}, seed = Date.now()) {
       code: club.code || genClubCode(r),
     },
     stage: 0, money: 0, trophies: [], history: [], players: {}, used: {}, legend: { streak: 0, best: 0, played: 0 },
-    tour: null, matchNo: 0,
+    tour: null, matchNo: 0, up: { por: 0, def: 0, med: 0, del: 0, fis: 0 },
   };
   startTour(c);
   return c;
@@ -248,6 +282,8 @@ export function validateCareer(o) {
     o.history = Array.isArray(o.history) ? o.history : [];
     o.used = o.used && typeof o.used === 'object' ? o.used : {};
     o.legend = o.legend || { streak: 0, best: 0, played: 0 };
+    const up = o.up && typeof o.up === 'object' ? o.up : {}; o.up = {};
+    for (const u of UPGRADES) o.up[u.k] = clamp(Math.round(+up[u.k] || 0), 0, UP_MAX);
     if (o.tour.idx > o.tour.rivals.length) o.tour.idx = 0;
     return o;
   } catch { return null; }

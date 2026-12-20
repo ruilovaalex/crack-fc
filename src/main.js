@@ -4,7 +4,7 @@ import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, S
 import { STAGES, teamById } from './data/teams.js';
 import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer,
-  playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary,
+  playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
 import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
@@ -261,6 +261,7 @@ function lobbyState() {
     t: 'lobby', club: c.club, stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
     fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout },
     tour: tourSummary(c), status: G.lobby.status,
+    up: UPGRADES.map((u) => ({ k: u.k, name: u.name, desc: u.desc, lvl: (c.up && c.up[u.k]) || 0, cost: upCost(c, u.k) })),
     slots: slots.map((k, s) => { const pl = k && G.lobby.players.get(k); return { s, role: ROLES[s], key: k, name: pl ? pl.prof.name : null, ping: pl ? pl.ping : 0, lvl: k && c.players[k] ? c.players[k].lvl : 0 }; }),
     players: [...G.lobby.players.values()].map((p) => ({ name: p.prof.name, online: p.online, ping: p.ping, host: !!p.host })),
   };
@@ -281,6 +282,7 @@ function lobbyHTML(st, isHost) {
     ${fx ? `<div class="fixture"><div class="muted">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · ELIMINATORIA' : ''}</div><div class="vs">${esc(st.club.name)} <span class="muted">vs</span> <span style="color:${esc(fx.colors[0])}">${esc(fx.name)}</span></div><div class="muted">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b> · <span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span></div></div>` : ''}
     <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
     ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
+    ${st.up ? `<h3>🏗️ Mejoras del club <span class="muted" style="font-size:13px;text-transform:none">(ganen partidos para juntar 🪙)</span></h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : isHost ? `<button class="upb" data-k="${u.k}" ${st.money < u.cost ? 'disabled' : ''}>Mejorar 🪙 ${u.cost}</button>` : `<span class="muted">🪙 ${u.cost}</span>`}</div>`).join('')}</div>` : ''}
     <details><summary class="muted">Resultados del torneo</summary>${res}</details>
     <div class="row" style="margin-top:12px">${isHost ? '<button id="lPlay" style="font-size:20px">⚽ ¡A JUGAR!</button><button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : '<div class="muted" style="flex:1">Esperando a que el anfitrión pite el partido…</div>'}<button class="alt" id="lBack">Salir</button></div>
     <input type="file" id="lFile" accept=".json" class="hide"><div class="err-txt" id="lErr"></div></div>`;
@@ -291,6 +293,7 @@ function renderLobby() {
     const st = lobbyState();
     screen('lobby', lobbyHTML(st, true));
     $('lPlay').onclick = () => hostStartMatch();
+    for (const b of document.querySelectorAll('.upb')) b.onclick = () => { const r = buyUpgrade(G.career, b.dataset.k); if (r.ok) { saveCareer(store, G.career); toast('🏗️ ¡Mejora comprada!', 0); sendLobby(); renderLobby(); } else $('lErr').textContent = r.why; };
     $('lExp').onclick = exportSave;
     $('lImp').onclick = () => $('lFile').click();
     $('lFile').onchange = (e) => importSave(e.target.files[0], $('lErr'));
@@ -311,12 +314,13 @@ function buildCfg(fx, slots, seed, half) {
   const r = makeRng(seed ^ 0x9e37);
   const c = G.career;
   const ours = slots.map((key, s) => {
-    if (key && c.players[key]) { const pr = c.players[key]; return { name: pr.name, human: true, ctl: key, stats: playerStats(pr), look: pr.look, num: pr.num, lv: fx.mateLv }; }
-    return { name: BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(fx.mateLv), num: [1, 4, 8, 6, 9][s], lv: fx.mateLv };
+    const lv = mateLvFor(c, fx.mateLv, ROLES[s]);
+    if (key && c.players[key]) { const pr = c.players[key]; return { name: pr.name, human: true, ctl: key, stats: clubStats(c, pr, ROLES[s]), look: pr.look, num: pr.num, lv }; }
+    return { name: BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(lv), num: [1, 4, 8, 6, 9][s], lv };
   });
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: s === 4 ? fx.rival.star.split(' ').slice(-1)[0] : SUR[Math.floor(r() * SUR.length)], human: false, stats: botStats(fx.lv), num: [1, 2, 5, 8, 10][s], lv: fx.lv }));
   return {
-    teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, lv: fx.mateLv, players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
+    teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
     half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name,
     venue: { type: venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
   };

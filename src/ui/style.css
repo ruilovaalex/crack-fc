@@ -113,3 +113,9 @@ table.mini td { padding: 3px 6px; border-bottom: 1px solid #1d2c44; }
 #err { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(8, 18, 31, .94); }
 #err .panel { max-width: 560px; text-align: center; }
 #err pre { text-align: left; font-size: 11px; max-height: 160px; overflow: auto; background: #000; padding: 8px; border-radius: 8px; color: #9fb3cf; user-select: text; }
+
+.ups { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.up { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(255,255,255,.05); border-radius: 10px; padding: 8px 10px; }
+.up .muted { font-size: 12px; }
+.upb { font-size: 13px; padding: 6px 10px; white-space: nowrap; }
+.upb:disabled { opacity: .4; cursor: not-allowed; }
