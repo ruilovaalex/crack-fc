@@ -55,6 +55,19 @@ export function sfx(name, v = 1, rate = 1) {
   } catch { return false; }
 }
 export function hasSfx(name) { return !!BUF[name]; }
+// lluvia: un susurro de ruido agudo de fondo
+let rainG = null;
+export function rainSound(on) {
+  if (!AC) return;
+  try {
+    if (!rainG) {
+      const b = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const s = AC.createBufferSource(), f = AC.createBiquadFilter(); s.buffer = b; s.loop = true; f.type = 'highpass'; f.frequency.value = 1400;
+      rainG = AC.createGain(); rainG.gain.value = 0.0001; s.connect(f).connect(rainG).connect(master); s.start();
+    }
+    const t = AC.currentTime; rainG.gain.cancelScheduledValues(t); rainG.gain.setValueAtTime(Math.max(0.0001, rainG.gain.value), t); rainG.gain.exponentialRampToValueAtTime(on ? 0.05 * vol : 0.0001, t + 1);
+  } catch { /* */ }
+}
 export function audioCtx() { return AC ? { AC, master } : null; }
 export function tone(f1, f2, dur, type, v) {
   if (!AC || vol <= 0) return;

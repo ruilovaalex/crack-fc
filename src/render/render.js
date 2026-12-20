@@ -67,6 +67,38 @@ export function initRender(cv, labels) {
 }
 
 // Cambia el estadio (solo visual). spec = { type, home, away, seed }
+// CLIMA (solo visual): lluvia con gotas que caen y cielo oscuro, o neblina espesa
+let rain = null, rainPos = null, rainOn = false;
+const RAIN_N = 1400;
+function buildRain() {
+  const g = new THREE.BufferGeometry(); rainPos = new Float32Array(RAIN_N * 6);
+  for (let i = 0; i < RAIN_N; i++) { const x = (Math.random() - 0.5) * 90, y = Math.random() * 32, z = (Math.random() - 0.5) * 70; rainPos.set([x, y, z, x + 0.06, y + 0.7, z], i * 6); }
+  g.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#b9cce6', transparent: true, opacity: 0.45 }));
+  rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+}
+function rainFrame(dt) {
+  if (!rain || !rainOn) return;
+  const sp = 26 * Math.min(dt, 0.05);
+  for (let i = 0; i < RAIN_N; i++) {
+    const o = i * 6; rainPos[o + 1] -= sp; rainPos[o + 4] -= sp; rainPos[o] -= sp * 0.08; rainPos[o + 3] -= sp * 0.08;
+    if (rainPos[o + 1] < 0) { const x = (Math.random() - 0.5) * 90, y = 28 + Math.random() * 4, z = (Math.random() - 0.5) * 70; rainPos[o] = x; rainPos[o + 1] = y; rainPos[o + 2] = z; rainPos[o + 3] = x + 0.06; rainPos[o + 4] = y + 0.7; rainPos[o + 5] = z; }
+  }
+  rain.geometry.attributes.position.needsUpdate = true;
+}
+function applyWeather(w, e) {
+  if (!rain) buildRain();
+  rainOn = w === 'rain'; rain.visible = rainOn;
+  if (w === 'rain') {
+    const sky = new THREE.Color(e.sky).lerp(new THREE.Color('#3b4654'), 0.65);
+    scene.background = sky; scene.fog = new THREE.Fog(sky, 35, 120);
+    hemi.intensity = e.hemi[2] * 0.72; sun.intensity = e.sun[1] * 0.45;
+  } else if (w === 'fog') {
+    const sky = new THREE.Color(e.sky).lerp(new THREE.Color('#c9ced4'), 0.75);
+    scene.background = sky; scene.fog = new THREE.Fog(sky, 18, 78);
+    hemi.intensity = e.hemi[2] * 0.95; sun.intensity = e.sun[1] * 0.6;
+  }
+}
 export function setVenue(spec) {
   try {
     const v = buildVenue(spec || {});
@@ -77,6 +109,7 @@ export function setVenue(spec) {
     scene.background = new THREE.Color(e.sky); scene.fog = new THREE.Fog(e.sky, e.fog[0], e.fog[1]);
     hemi.color.set(e.hemi[0]); hemi.groundColor.set(e.hemi[1]); hemi.intensity = e.hemi[2];
     sun.color.set(e.sun[0]); sun.intensity = e.sun[1]; sunOff = e.sunPos; sun.position.set(...e.sunPos);
+    try { applyWeather((spec && spec.weather) || 'clear', e); } catch (er) { console.warn('clima', er); }
     return v.title;
   } catch (err) { console.warn('estadio', err); return ''; }
 }
@@ -230,6 +263,7 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   crowd.instanceMatrix.needsUpdate = true;
   // confeti
+  try { rainFrame(dt); } catch { /* */ }
   if (confLife > 0) {
     confLife -= dt;
     for (let i = 0; i < confPos.length / 3; i++) { confVel[i * 3 + 1] -= 6 * dt; confVel[i * 3] *= 0.99; confVel[i * 3 + 2] *= 0.99; for (let k = 0; k < 3; k++) confPos[i * 3 + k] += confVel[i * 3 + k] * dt; if (confPos[i * 3 + 1] < 0) confPos[i * 3 + 1] = 0; }

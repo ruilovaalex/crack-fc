@@ -61,3 +61,6 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 - Golpes, patadas y palo: **Kenney** — "Impact Sounds" (CC0), https://kenney.nl/assets/impact-sounds
 - Botones: **Kenney** — "Interface Sounds" (CC0), https://kenney.nl/assets/interface-sounds
 - Silbato: hecho por código.
+
+## Clima
+Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.

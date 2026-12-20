@@ -11,7 +11,10 @@ import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, s
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
-import { audioInit, tone, crowd, whistle, sfx } from './audio.js';
+import { audioInit, tone, crowd, whistle, sfx, rainSound } from './audio.js';
+// clima de cada partido (lo decide el anfitrión con la semilla; viaja en la configuración)
+const WEATHER_LBL = { rain: '🌧️ Lluvia', fog: '🌫️ Neblina' };
+function pickWeather(seed, venueType) { const r = ((seed >>> 5) % 100) / 100, fogP = venueType === 'altura' ? 0.35 : 0.12; return r < 0.2 ? 'rain' : r < 0.2 + fogP ? 'fog' : 'clear'; }
 import { musicOn } from './music.js';
 // música: suena fuera del partido si está activada (se guarda en el navegador)
 const musicPref = () => { try { return localStorage.getItem('crackfc.music') !== '0'; } catch { return true; } };
@@ -78,7 +81,7 @@ function fromRecovery(s) { try { const o = JSON.parse(decodeURIComponent(escape(
 /* ================= UI helpers ================= */
 const ui = $('ui');
 function screen(name, html) {
-  G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`; updateMusic();
+  G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`; updateMusic(); if (name !== 'match') rainSound(false);
   $('hud').classList.add('hide');
 }
 function toast(s, team) {
@@ -276,7 +279,7 @@ function lobbyState() {
   };
 }
 function sendLobby() { if (G.role === 'host' && G.net) G.net.broadcast(lobbyState()); }
-function showLobby() { G.screen = 'lobby'; G.m = null; renderLobby(); }
+function showLobby() { G.screen = 'lobby'; G.m = null; rainSound(false); renderLobby(); }
 function lobbyHTML(st, isHost) {
   const lad = st.ladder.map((n, i) => `<div class="${i < st.stage ? 'done' : i === st.stage ? 'now' : ''}">${esc(n)}</div>`).join('');
   const sl = st.slots.map((s) => `<div class="slot ${s.key ? 'h' : ''}"><b>${s.role}</b><div class="nm">${s.name ? esc(s.name) : '🤖 Bot'}</div>${s.key ? `<div class="pg">Nv ${s.lvl}${s.ping ? ' · ' + s.ping + ' ms' : ''}</div>` : ''}</div>`).join('');
@@ -335,6 +338,7 @@ function buildCfg(fx, slots, seed, half) {
     teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
     half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
     venue: { type: venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
+    weather: pickWeather(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)),
   };
 }
 function hostStartMatch() {
@@ -419,6 +423,7 @@ function startQuick(q) {
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: SUR[Math.floor(r() * SUR.length)], stats: botStats(q.lv), lv: q.lv, num: [1, 2, 5, 8, 10][s] }));
   G.cfg = { teams: [{ name: 'CRACK FC', short: 'CRK', colors: ['#e11d48', '#ffffff'], lv: 5, players: ours }, { name: 'BOTS FC', short: 'BOT', colors: ['#2563eb', '#ffffff'], lv: q.lv, players: theirs }], half: q.half, knockout: false, seed: (Date.now() >>> 0), round: 'Amistoso', stage: 'Partido rápido' };
   G.cfg.venue = { type: VENUES[q.venue] ? q.venue : VENUE_KEYS[(G.cfg.seed >>> 2) % VENUE_KEYS.length], home: 0 };
+  G.cfg.weather = pickWeather(G.cfg.seed, G.cfg.venue.type);
   beginMatch(G.cfg);
 }
 
@@ -430,7 +435,7 @@ function beginMatch(cfg) {
   G.me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
   if (G.me >= 0) { const inp = readInput(); const p = G.m.P[G.me]; p.prev.shN = p.in.shN = inp.shN; p.prev.paN = p.in.paN = inp.paN; p.prev.drN = p.in.drN = inp.drN; }
   setupTeams(G.m, cfg.teams);
-  { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed }); }
+  { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; const wx = ['rain', 'fog'].includes(cfg.weather) ? cfg.weather : 'clear'; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed, weather: wx }); if (WEATHER_LBL[wx]) G.venueTitle += ' · ' + WEATHER_LBL[wx]; rainSound(wx === 'rain'); }
   G.screen = 'match'; ui.innerHTML = ''; updateMusic();
   $('hud').classList.remove('hide');
   buildHud(cfg);
