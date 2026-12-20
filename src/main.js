@@ -12,6 +12,10 @@ import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
 import { audioInit, tone, crowd, whistle, sfx } from './audio.js';
+import { musicOn } from './music.js';
+// música: suena fuera del partido si está activada (se guarda en el navegador)
+const musicPref = () => { try { return localStorage.getItem('crackfc.music') !== '0'; } catch { return true; } };
+function updateMusic() { try { musicOn(musicPref() && G.screen !== 'match'); } catch { /* */ } }
 const vr = () => 0.92 + Math.random() * 0.16; // variación para que no suene repetido
 import { Host, Guest } from './net/net.js';
 import { newsHTML } from './ui/news.js';
@@ -74,7 +78,7 @@ function fromRecovery(s) { try { const o = JSON.parse(decodeURIComponent(escape(
 /* ================= UI helpers ================= */
 const ui = $('ui');
 function screen(name, html) {
-  G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`;
+  G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`; updateMusic();
   $('hud').classList.add('hide');
 }
 function toast(s, team) {
@@ -152,7 +156,7 @@ function showMenu() {
       <button class="alt" id="mQuick">⚡ Partido rápido vs bots</button>
       <button class="alt" id="mEdit">🎨 Editar mi jugador</button>
     </div>
-    <div class="keys menukeys"><button class="ctlbtn" id="mCtlBtn">🎮 Controles</button></div>
+    <div class="keys menukeys"><button class="ctlbtn" id="mCtlBtn">🎮 Controles</button> <button class="ctlbtn" id="mMusic">${musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'}</button></div>
     <p class="muted">v${VERSION}</p><p class="muted" style="font-size:10px;opacity:.6">Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</p></div>
     <div class="keys menuov"><div class="ctlbox hide" id="mCtl">${CONTROLS_HTML()}</div></div>`);
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
@@ -160,6 +164,7 @@ function showMenu() {
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
   $('mEdit').onclick = () => showEditor(false);
   controlsToggle('mCtlBtn', 'mCtl');
+  $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'; updateMusic(); };
 }
 
 function showCreateClub() {
@@ -426,7 +431,7 @@ function beginMatch(cfg) {
   if (G.me >= 0) { const inp = readInput(); const p = G.m.P[G.me]; p.prev.shN = p.in.shN = inp.shN; p.prev.paN = p.in.paN = inp.paN; p.prev.drN = p.in.drN = inp.drN; }
   setupTeams(G.m, cfg.teams);
   { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed }); }
-  G.screen = 'match'; ui.innerHTML = '';
+  G.screen = 'match'; ui.innerHTML = ''; updateMusic();
   $('hud').classList.remove('hide');
   buildHud(cfg);
   startIntro(cfg);
@@ -686,6 +691,8 @@ function simTick() {
   }
 }
 setInterval(simTick, 1000 / 60);
+const firstGesture = () => { audioInit(); updateMusic(); window.removeEventListener('pointerdown', firstGesture, true); window.removeEventListener('keydown', firstGesture, true); };
+window.addEventListener('pointerdown', firstGesture, true); window.addEventListener('keydown', firstGesture, true);
 // clic de botones del menú
 document.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('button'); if (b && !b.disabled) sfx(b.classList.contains('upb') ? 'ok' : 'click', b.classList.contains('upb') ? 0.6 : 0.35); }, true);
 function frame(now) {

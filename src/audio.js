@@ -55,6 +55,7 @@ export function sfx(name, v = 1, rate = 1) {
   } catch { return false; }
 }
 export function hasSfx(name) { return !!BUF[name]; }
+export function audioCtx() { return AC ? { AC, master } : null; }
 export function tone(f1, f2, dur, type, v) {
   if (!AC || vol <= 0) return;
   try {
