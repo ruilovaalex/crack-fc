@@ -18,8 +18,10 @@ const STAT_KEYS = ['pace', 'shot', 'pass', 'drib', 'def', 'phys', 'gk'];
 const XP_LEVEL = 220;
 
 /* ---------- perfiles de jugador ---------- */
-export function sanitizeName(s, max = 12) {
-  const t = String(s ?? '').replace(/[^\p{L}\p{N} ._\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).toUpperCase();
+// Cualquier nombre: letras, números, emojis y símbolos. Solo se quitan caracteres invisibles/de control
+// y < > & " ' ` (para que nunca rompan la pantalla).
+export function sanitizeName(s, max = 20) {
+  const t = [...String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Cf}<>&"'`\u2028\u2029]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
   return t || 'JUGADOR';
 }
 export function playerStats(prof) {

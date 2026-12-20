@@ -19,7 +19,7 @@ function mkPlayer(i, t, s, info, teamLv) {
   const lv = info.lv ?? teamLv;
   return {
     i, t, s, role: ROLES[s], human: !!info.human, ctl: info.ctl ?? null,
-    name: String(info.name || 'BOT').slice(0, 12), num: info.num ?? [1, 4, 8, 10, 9][s], look: info.look || null,
+    name: [...String(info.name || 'BOT')].slice(0, 20).join(''), num: info.num ?? [1, 4, 8, 10, 9][s], look: info.look || null,
     at: info.stats ? { ...botStats(lv), ...info.stats } : botStats(lv), lv,
     x: 0, z: 0, vx: 0, vz: 0, f: t === 0 ? 0 : Math.PI,
     stam: 1, cd: { fake: 0, elas: 0, spin: 0, slide: 0, tackle: 0 },

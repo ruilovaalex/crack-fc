@@ -97,7 +97,7 @@ function showEditor(first) {
   const st = { name: first ? '' : p.name, pos: p.pos, style: p.style, num: p.num };
   screen('editor', `<div class="editor"><div class="panel">
     <div class="logo" style="font-size:30px">CRACK FC<small>${first ? 'CREA TU JUGADOR' : 'EDITAR JUGADOR'}</small></div>
-    <div class="row"><input id="eName" maxlength="12" placeholder="Tu nombre" value="${esc(st.name)}" style="flex:1"><input id="eNum" type="number" min="1" max="99" value="${st.num}" style="width:76px" title="Dorsal"></div>
+    <div class="row"><input id="eName" maxlength="20" placeholder="Tu nombre" value="${esc(st.name)}" style="flex:1"><input id="eNum" type="number" min="1" max="99" value="${st.num}" style="width:76px" title="Dorsal"></div>
     <h3>Posición</h3>${chips('pos', POS, st.pos)}
     <h3>Estilo</h3>${chips('style', Object.entries(STYLES).map(([k, v]) => [k, v.label]), st.style)}
     <h3>Piel</h3>${chips('skin', SKINS.map((c) => [c, `<span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${c}"></span>`]), L.skin)}
@@ -232,7 +232,7 @@ function hostCareer() {
 }
 function upsertCareerPlayer(key, prof) {
   const c = G.career; const old = c.players[key];
-  c.players[key] = { ...(old || { xp: 0, lvl: 1, tot: { pj: 0, g: 0, a: 0, sv: 0, mvp: 0 } }), key, name: prof.name, pos: prof.pos, style: prof.style, num: prof.num, look: sanitizeLook(prof.look) };
+  c.players[key] = { ...(old || { xp: 0, lvl: 1, tot: { pj: 0, g: 0, a: 0, sv: 0, mvp: 0 } }), key, name: sanitizeName(prof.name), pos: prof.pos, style: prof.style, num: prof.num, look: sanitizeLook(prof.look) };
 }
 function hostMsg(key, d) {
   if (d.t === 'in' && G.m) {
