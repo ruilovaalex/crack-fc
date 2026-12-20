@@ -11,7 +11,8 @@ import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, s
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
-import { audioInit, tone, crowd, whistle } from './audio.js';
+import { audioInit, tone, crowd, whistle, sfx } from './audio.js';
+const vr = () => 0.92 + Math.random() * 0.16; // variación para que no suene repetido
 import { Host, Guest } from './net/net.js';
 import { newsHTML } from './ui/news.js';
 
@@ -152,7 +153,7 @@ function showMenu() {
       <button class="alt" id="mEdit">🎨 Editar mi jugador</button>
     </div>
     <div class="keys menukeys"><button class="ctlbtn" id="mCtlBtn">🎮 Controles</button></div>
-    <p class="muted">v${VERSION}</p></div>
+    <p class="muted">v${VERSION}</p><p class="muted" style="font-size:10px;opacity:.6">Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</p></div>
     <div class="keys menuov"><div class="ctlbox hide" id="mCtl">${CONTROLS_HTML()}</div></div>`);
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
   $('mJoin').onclick = () => { audioInit(); showJoin(); };
@@ -519,26 +520,26 @@ function updateHud() {
 
 function handleEvent(e) {
   switch (e.k) {
-    case 'kick': tone(130 + e.pw * 40, 40, 0.12, 'square', 0.12 + e.pw * 0.2); shake(e.pw * 0.25); break;
+    case 'kick': { const pw = +e.pw || 0; if (!(pw > 0.55 ? sfx(Math.random() < 0.5 ? 'tiro1' : 'tiro2', 0.55 + pw * 0.6, vr()) : sfx(Math.random() < 0.5 ? 'pase1' : 'pase2', 0.45 + pw * 0.6, vr() * 1.08))) tone(130 + pw * 40, 40, 0.12, 'square', 0.12 + pw * 0.2); shake(pw * 0.25); break; }
     case 'whiff': tone(300, 200, 0.1, 'sine', 0.05); break;
-    case 'bounce': tone(180, 90, 0.08, 'sine', 0.04 + (e.v || 0) * 0.1); break;
-    case 'post': tone(900, 500, 0.25, 'triangle', 0.3); shake(0.4); toast('¡AL PALO!', -1); break;
-    case 'save': tone(250, 60, 0.2, 'sawtooth', 0.14); crowd(0.13, 1); break;
+    case 'bounce': if (!sfx('bote', 0.15 + Math.min(1, +e.v || 0) * 0.35, vr())) tone(180, 90, 0.08, 'sine', 0.04 + (e.v || 0) * 0.1); break;
+    case 'post': if (!sfx('palo', 0.9, vr())) tone(900, 500, 0.25, 'triangle', 0.3); setTimeout(() => sfx('uy', 0.8, vr()), 150); crowd(0.2, 2); shake(0.4); toast('¡AL PALO!', -1); break;
+    case 'save': if (!sfx('quite', 0.7, 0.85)) tone(250, 60, 0.2, 'sawtooth', 0.14); sfx('uy', 0.6, vr()); crowd(0.13, 1.5); break;
     case 'msg': toast(e.s, e.t); if (!/PARADÓN|ATAJADA/.test(e.s)) tone(500, 900, 0.12, 'triangle', 0.08); break;
-    case 'fall': tone(200, 50, 0.35, 'sawtooth', 0.1); break;
-    case 'slide': tone(500, 150, 0.3, 'sawtooth', 0.07); break;
-    case 'steal': tone(700, 350, 0.1, 'square', 0.07); break;
+    case 'fall': if (!sfx('caida', 0.7, vr())) tone(200, 50, 0.35, 'sawtooth', 0.1); break;
+    case 'slide': if (!sfx('barrida', 0.9, vr() * 0.8)) tone(500, 150, 0.3, 'sawtooth', 0.07); break;
+    case 'steal': if (!sfx('quite', 0.55, vr())) tone(700, 350, 0.1, 'square', 0.07); break;
     case 'foul': whistle(); break;
     case 'penalty': whistle(); if (e.i === G.me) setTimeout(() => toast('🎯 PENAL: ← → elige esquina · Espacio patear', 0), 900); break;
     case 'freekick': if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con flechas · Espacio patear · S pasar', 0), 900); break;
     case 'call': tone(900, 1200, 0.08, 'sine', 0.06); if (e.i === G.me) toast('🙋 ¡DÁMELA!', 0); else if (G.m && e.by === G.me) toast('🙋 ' + G.m.P[e.i].name + ' PIDE EL PASE (S)', 0); break;
     case 'whistle': whistle(); break;
     case 'goal':
-      toast(e.own ? '¡AUTOGOL!' : '¡GOOOOL! ' + e.name, e.team); crowd(0.3, 3.5); shake(1.2); confetti(e.team);
-      [0, 0.15, 0.3, 0.5].forEach((d, i) => setTimeout(() => tone(400 + i * 120, 420 + i * 120, 0.3, 'triangle', 0.16), d * 1000));
+      toast(e.own ? '¡AUTOGOL!' : '¡GOOOOL! ' + e.name, e.team); crowd(0.3, 4); shake(1.2); confetti(e.team);
+      if (!sfx('gol', 1.1)) [0, 0.15, 0.3, 0.5].forEach((d, i) => setTimeout(() => tone(400 + i * 120, 420 + i * 120, 0.3, 'triangle', 0.16), d * 1000));
       if (e.team === 0 && !e.own) G.scorers.push(e.name); else if (e.team === 0 && e.own) G.scorers.push('autogol rival');
       break;
-    case 'end': [0, 0.15, 0.3, 0.5, 0.7].forEach((d, i) => setTimeout(() => tone(500 + i * 110, 520 + i * 110, 0.3, 'triangle', 0.16), d * 1000)); break;
+    case 'end': whistle(true, 3); crowd(0.25, 3); break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
   }
 }
@@ -583,7 +584,7 @@ function playCup(cup, done) {
     el.innerHTML = `<div class="cc-top">${esc(cup.stage)}</div><div class="cc-title">¡CAMPEONES!</div><div class="cc-club">${esc(cup.club || '')}</div><div class="cc-rw">${esc(cup.reward || '')}</div>`;
     const old = $('cupCine'); if (old) old.remove();
     document.body.appendChild(el);
-    crowd(0.6, 4); whistle(true);
+    crowd(0.6, 6); if (!sfx('copa', 1.2)) whistle(true);
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f, i === 3 ? 0.9 : 0.25, 'triangle', 0.09), 700 + i * 260));
     for (let i = 0; i < 6; i++) setTimeout(() => tone(140 + Math.random() * 60, 40, 0.35, 'sawtooth', 0.05), 1800 + i * 900);
   } catch (e) { window.__log('copa falló: ' + e.message); }
@@ -685,6 +686,8 @@ function simTick() {
   }
 }
 setInterval(simTick, 1000 / 60);
+// clic de botones del menú
+document.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('button'); if (b && !b.disabled) sfx(b.classList.contains('upb') ? 'ok' : 'click', b.classList.contains('upb') ? 0.6 : 0.35); }, true);
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now; const t = now / 1000;

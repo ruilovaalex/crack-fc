@@ -1,31 +1,92 @@
-// Sonidos sintetizados (sin archivos): golpes, silbato, público.
-let AC = null, crowdG = null, vol = 1;
+// Sonido del juego: efectos reales (carpeta sounds/, ver CREDITOS en COMO-JUGAR.md) con respaldo sintetizado.
+// Si un archivo no carga, se usa el sonido sintetizado de antes: el juego nunca se queda mudo.
+let AC = null, master = null, crowdG = null, ambSrc = null, noiseSrc = null, vol = 1;
+const BUF = {}; let loading = false;
+const FILES = ['amb', 'gol', 'copa', 'uy', 'tiro1', 'tiro2', 'pase1', 'pase2', 'palo', 'barrida', 'bote', 'caida', 'quite', 'click', 'ok'];
+const AMB_BASE = 0.3;
+
+function loadAll() {
+  if (loading || !AC) return; loading = true;
+  for (const n of FILES) {
+    fetch(new URL('../sounds/' + n + '.mp3', import.meta.url))
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((ab) => AC.decodeAudioData(ab))
+      .then((b) => { BUF[n] = b; if (n === 'amb') startAmb(); })
+      .catch(() => { /* se queda el sintetizado */ });
+  }
+}
+// ambiente del estadio en bucle (reemplaza el ruido sintetizado cuando carga)
+function startAmb() {
+  try {
+    if (ambSrc || !BUF.amb) return;
+    ambSrc = AC.createBufferSource(); ambSrc.buffer = BUF.amb; ambSrc.loop = true; ambSrc.connect(crowdG); ambSrc.start();
+    if (noiseSrc) { try { noiseSrc.stop(); } catch { /* */ } noiseSrc = null; }
+    crowdG.gain.setValueAtTime(AMB_BASE * vol, AC.currentTime);
+  } catch { /* */ }
+}
 export function audioInit() {
   if (!AC) {
     try {
       AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = 0.9;
+      const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+      master.connect(comp).connect(AC.destination);
+      crowdG = AC.createGain(); crowdG.gain.value = 0.04; crowdG.connect(master);
       const buf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+      noiseSrc = AC.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
       const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.4;
-      crowdG = AC.createGain(); crowdG.gain.value = 0.04; src.connect(f).connect(crowdG).connect(AC.destination); src.start();
+      noiseSrc.connect(f).connect(crowdG); noiseSrc.start();
+      loadAll();
     } catch { AC = null; }
   }
   if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
 }
 export function setVolume(v) { vol = v; }
+// efecto real: devuelve true si sonó (si no, el que llama usa el sintetizado)
+export function sfx(name, v = 1, rate = 1) {
+  if (!AC || vol <= 0) return false;
+  const b = BUF[name]; if (!b) return false;
+  try {
+    const s = AC.createBufferSource(), g = AC.createGain();
+    s.buffer = b; s.playbackRate.value = rate; g.gain.value = Math.min(2, v) * vol;
+    s.connect(g).connect(master); s.start();
+    return true;
+  } catch { return false; }
+}
+export function hasSfx(name) { return !!BUF[name]; }
 export function tone(f1, f2, dur, type, v) {
   if (!AC || vol <= 0) return;
   try {
     const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
     o.type = type || 'square'; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
     g.gain.setValueAtTime((v || 0.15) * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur);
   } catch { /* sin audio, sin drama */ }
 }
+// el público sube un rato y vuelve a su nivel
 export function crowd(v, dur) {
   if (!crowdG) return;
+  const base = (ambSrc ? AMB_BASE : 0.04) * vol, peak = ambSrc ? Math.max(base, AMB_BASE + v * 1.6) * vol : v * vol;
   const t = AC.currentTime; crowdG.gain.cancelScheduledValues(t); crowdG.gain.setValueAtTime(crowdG.gain.value, t);
-  crowdG.gain.linearRampToValueAtTime(v * vol, t + 0.2); crowdG.gain.linearRampToValueAtTime(0.04 * vol, t + dur);
+  crowdG.gain.linearRampToValueAtTime(peak, t + 0.25); crowdG.gain.linearRampToValueAtTime(base, t + Math.max(0.5, dur));
 }
-export function whistle(long) { tone(2300, 2300, long ? 0.8 : 0.45, 'sine', 0.13); setTimeout(() => tone(2500, 2500, 0.3, 'sine', 0.1), 120); }
+// silbato de árbitro: tono agudo con el trino de la bolita (modulación rápida) y un poco de soplido
+function blast(t, dur, v) {
+  const o = AC.createOscillator(), g = AC.createGain(), lfo = AC.createOscillator(), lg = AC.createGain();
+  o.type = 'sine'; o.frequency.value = 2850;
+  lfo.frequency.value = 32; lg.gain.value = 140; lfo.connect(lg).connect(o.frequency);
+  const am = AC.createGain(); am.gain.value = 0.55; const lfo2 = AC.createOscillator(), lg2 = AC.createGain(); lfo2.frequency.value = 32; lg2.gain.value = 0.45; lfo2.connect(lg2).connect(am.gain);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * vol, t + 0.02); g.gain.setValueAtTime(v * vol, t + dur - 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(am).connect(g).connect(master);
+  // soplido
+  const nb = AC.createBuffer(1, Math.ceil(AC.sampleRate * dur), AC.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const ns = AC.createBufferSource(), nf = AC.createBiquadFilter(), ng = AC.createGain(); ns.buffer = nb; nf.type = 'bandpass'; nf.frequency.value = 3000; nf.Q.value = 2;
+  ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(v * 0.18 * vol, t + 0.02); ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  ns.connect(nf).connect(ng).connect(master);
+  for (const x of [o, lfo, lfo2, ns]) { x.start(t); x.stop(t + dur + 0.02); }
+}
+export function whistle(long, times = 1) {
+  if (!AC || vol <= 0) return;
+  try { const t = AC.currentTime; for (let i = 0; i < times; i++) blast(t + i * (long ? 0.55 : 0.32), long && i === times - 1 ? 0.9 : long ? 0.4 : 0.22, 0.13); } catch { /* */ }
+}

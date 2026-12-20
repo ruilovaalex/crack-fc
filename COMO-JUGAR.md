@@ -55,3 +55,9 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 ## Rivalidades y vitrina
 - Si un equipo les gana, queda como **cuenta pendiente 🔥**. Cuando vuelvan a enfrentarlo es **REVANCHA**: viene un poco más fuerte, pero ganarle da monedas extra.
 - Al terminar cada torneo se entregan **premios de temporada** (Goleador, Asistencias, MVP, Muro) que quedan en la **🏅 Vitrina del club**.
+
+## Créditos de sonido
+- Público del estadio: **Gregor Quendel** — "Free Crowd Cheering Sounds" (CC-BY 4.0), https://opengameart.org/content/free-crowd-cheering-sounds · www.gregorquendel.com
+- Golpes, patadas y palo: **Kenney** — "Impact Sounds" (CC0), https://kenney.nl/assets/impact-sounds
+- Botones: **Kenney** — "Interface Sounds" (CC0), https://kenney.nl/assets/interface-sounds
+- Silbato: hecho por código.
