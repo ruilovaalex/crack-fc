@@ -7,7 +7,7 @@ import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar,
   playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
-import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro } from './render/render.js';
+import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
@@ -388,7 +388,8 @@ function guestMsg(d) {
     if (me >= 0 && G.predOn !== false) { predServer(G.pred, G.m.P[me], G.m.ball); predApply(G.pred, G.m, me); }
     for (const e of ev) handleEvent(e);
   }
-  else if (d.t === 'news') { showNews(d.news, false); }
+  else if (d.t === 'cup') { if (G.m && d.cup && typeof d.cup === 'object') playCup({ stage: String(d.cup.stage || ''), reward: String(d.cup.reward || ''), club: String(d.cup.club || '') }, null); }
+  else if (d.t === 'news') { if (G.cupDone) G.cupDone(); showNews(d.news, false); }
   else if (d.t === 'tolobby') { closeNews(); showLobby(); }
 }
 
@@ -417,7 +418,7 @@ function startQuick(q) {
 
 /* ================= PARTIDO ================= */
 function beginMatch(cfg) {
-  closeNews();
+  closeNews(); if (G.cupDone) { G.cupT = 0; G.cupDone = null; stopCup(); $('hud').classList.remove('cupmode'); const ce = $('cupCine'); if (ce) ce.remove(); }
   G.m = createMatch(cfg); startMatch(G.m);
   G.scorers = []; G.netBuf = []; G.endT = 0; G.paused = false; G.lastInp = '';
   G.me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
@@ -564,8 +565,43 @@ function matchOver() {
   } catch (e) { showErr('No se pudo registrar el resultado: ' + e.message, e.stack); return; }
   const news = out.news;
   for (const [k, v] of Object.entries(out.xpGain || {})) if (v.up) news.sub += ` ¡${G.career.players[k].name} sube a nivel ${v.lvl}!`;
+  if (out.trophy) {
+    const cup = { stage: out.trophy.stage, reward: out.trophy.reward, club: G.career.club.name };
+    G.net && G.net.broadcast({ t: 'cup', cup });
+    playCup(cup, () => { if (G.screen !== 'match') return; G.net && G.net.broadcast({ t: 'news', news }); showNews(news, true); });
+    return;
+  }
   G.net && G.net.broadcast({ t: 'news', news });
   showNews(news, true);
+}
+const CUP_SEC = 7.5;
+function playCup(cup, done) {
+  try {
+    G.cupT = CUP_SEC; startCup(CUP_SEC);
+    $('hud').classList.add('cupmode');
+    const el = document.createElement('div'); el.id = 'cupCine'; el.className = 'cup-cine';
+    el.innerHTML = `<div class="cc-top">${esc(cup.stage)}</div><div class="cc-title">¡CAMPEONES!</div><div class="cc-club">${esc(cup.club || '')}</div><div class="cc-rw">${esc(cup.reward || '')}</div>`;
+    const old = $('cupCine'); if (old) old.remove();
+    document.body.appendChild(el);
+    crowd(0.6, 4); whistle(true);
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f, i === 3 ? 0.9 : 0.25, 'triangle', 0.09), 700 + i * 260));
+    for (let i = 0; i < 6; i++) setTimeout(() => tone(140 + Math.random() * 60, 40, 0.35, 'sawtooth', 0.05), 1800 + i * 900);
+  } catch (e) { window.__log('copa falló: ' + e.message); }
+  G.cupDone = () => { G.cupT = 0; G.cupDone = null; stopCup(); $('hud').classList.remove('cupmode'); const el = $('cupCine'); if (el) { el.classList.add('out'); setTimeout(() => el.remove(), 500); } done && done(); };
+}
+// los nuestros corren a rodear la copa y celebran (el anfitrión los mueve; los invitados lo ven por la red)
+function cupGather(m, dt) {
+  const ours = m.P.filter((p) => p.t === 0);
+  ours.forEach((p, i) => {
+    const a = (i / ours.length) * Math.PI * 2 + 0.4, tx = Math.cos(a) * 2.6, tz = Math.sin(a) * 2.6;
+    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), sp = Math.min(d, 7 * dt);
+    if (d > 0.05) { p.x += dx / d * sp; p.z += dz / d * sp; p.vx = dx / d * 7 * (d > 0.3 ? 1 : 0); p.vz = dz / d * 7 * (d > 0.3 ? 1 : 0); }
+    else { p.vx = p.vz = 0; }
+    p.f = d > 0.3 ? Math.atan2(dz, dx) : Math.atan2(-p.z, -p.x);
+    p.anim = d > 0.3 ? 0 : 8; p.runPh += Math.hypot(p.vx, p.vz) * dt * 0.95;
+  });
+  for (const p of m.P) if (p.t === 1) { p.vx = p.vz = 0; }
+  m.celeb = 0; m.ball.x = 0; m.ball.z = 6; m.ball.y = 0.11; m.ball.vx = m.ball.vz = m.ball.vy = 0; m.ball.owner = -1;
 }
 function showNews(n, isHost) {
   const el = $('news');
@@ -575,7 +611,6 @@ function showNews(n, isHost) {
     tone(300, 150, 0.6, 'sawtooth', 0.05); setTimeout(() => tone(150, 60, 0.2, 'square', 0.12), 1000);
   } catch (e) { window.__log('periódico falló: ' + e.message); el.classList.add('hide'); } // si el periódico falla, se salta
   G.news = n;
-  try { showTrophy(n); } catch (e) { window.__log('trofeo falló: ' + e.message); }
   if (isHost) {
     const go = () => { closeNews(); G.net && G.net.broadcast({ t: 'tolobby' }); sendLobby(); showLobby(); };
     const b = $('nGo'); if (b) b.onclick = go; else go();
@@ -617,6 +652,7 @@ function simTick() {
   try {
     if (m && G.screen === 'match') {
       if (G.role === 'host' || G.role === 'solo') {
+        if (G.cupT > 0) { cupGather(m, dt); G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
         if (G.introT > 0) { G.introT -= dt; if (G.introT <= 0) endIntro(); acc = 0; }
         else if (!G.paused) {
           acc += dt; let n = 0;
@@ -638,6 +674,7 @@ function simTick() {
         if (s !== G.lastInp || now - G.lastSent > 100) { G.net && G.net.send({ t: 'in', ...inp }); G.lastInp = s; G.lastSent = now; }
         G.ping = G.net ? G.net.rtt : 0;
         if (G.introT > 0) { G.introT -= dt; if (G.introT <= 0 || (G.m && G.m.elapsed > 0.3)) endIntro(); }
+        if (G.cupT > 0) { G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
         if (G.m && G.me >= 0 && G.pred && G.predOn !== false) { predStep(G.pred, G.m, G.me, inp, G.ping, 1 / 60); predApply(G.pred, G.m, G.me); }
       }
     }

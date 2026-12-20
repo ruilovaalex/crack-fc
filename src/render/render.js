@@ -178,6 +178,28 @@ function animFig(f, p, t, dt) {
 export function shake(v) { shakeAmt = Math.max(shakeAmt, v); }
 // presentación antes del partido: la cámara da una vuelta por el estadio
 let introT = 0, introDur = 1;
+// CINEMÁTICA DE CAMPEONES: copa dorada que sube en el centro, cámara girando y confeti
+let cupT = 0, cupDur = 1, cupObj = null, cupBurst = 0;
+function buildCup() {
+  const g = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: '#f5c542', metalness: 0.85, roughness: 0.22, emissive: '#5a3c00', emissiveIntensity: 0.35 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#2b1a0e', roughness: 0.6 });
+  const prof = [[0, 0], [0.55, 0], [0.55, 0.12], [0.4, 0.2], [0.14, 0.32], [0.11, 0.75], [0.2, 0.86], [0.5, 1.05], [0.62, 1.4], [0.64, 1.62], [0.58, 1.64], [0.5, 1.45], [0.38, 1.18], [0, 1.1]].map(([x, y]) => new THREE.Vector2(x, y));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), gold); body.castShadow = true; g.add(body);
+  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.05, 8, 18, Math.PI * 1.25), gold); h.position.set(s * 0.62, 1.32, 0); h.rotation.z = s > 0 ? -Math.PI * 0.62 : Math.PI * 1.62; g.add(h); }
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.32, 24), dark); base.position.y = -0.16; g.add(base);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), gold); star.position.y = 1.85; star.name = 'star'; g.add(star);
+  const lt = new THREE.PointLight('#ffd45a', 30, 14, 1.6); lt.position.set(0, 3, 0); g.add(lt);
+  return g;
+}
+export function startCup(sec) {
+  if (!scene) return;
+  if (!cupObj) cupObj = buildCup();
+  if (!cupObj.parent) scene.add(cupObj);
+  cupT = cupDur = Math.max(0.01, sec); cupBurst = 0; introT = 0;
+}
+export function stopCup() { cupT = 0; if (cupObj && cupObj.parent) cupObj.parent.remove(cupObj); }
+export function cupActive() { return cupT > 0; }
 export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
 export function toggleCam() { camMode = (camMode + 1) % 2; return camMode; }
 export function confetti(team) {
@@ -261,6 +283,18 @@ export function draw(m, dt, t, me, opts = {}) {
   const sh = shakeAmt; shakeAmt *= Math.pow(0.02, dt);
   const rnd = () => (Math.random() - 0.5) * sh;
   const goalZoom = m.ph === 'goal' ? 1 : 0;
+  if (cupT > 0 && cupObj) {
+    cupT = Math.max(0, cupT - dt);
+    const el = cupDur - cupT, k = Math.min(1, el / 1.6), e = 1 - Math.pow(1 - k, 3);
+    cupObj.position.set(0, -1.9 + e * 2.3 + Math.sin(el * 2.2) * 0.06 * e, 0);
+    cupObj.rotation.y = el * 0.9; cupObj.scale.setScalar(1.25);
+    const st = cupObj.getObjectByName('star'); if (st) st.rotation.y = el * 3;
+    const ang = 0.6 + el * 0.42, rad = 13 - Math.min(1, el / 3) * 5.5;
+    camera.position.set(Math.sin(ang) * rad, 3.2 + Math.max(0, 3 - el) * 1.6, Math.cos(ang) * rad);
+    camera.lookAt(0, 1.5, 0);
+    cupBurst -= dt; if (el > 1.2 && cupBurst <= 0) { confetti(2); cupBurst = 1.3; }
+    if (cupT <= 0) stopCup();
+  }
   if (introT > 0) {
     introT = Math.max(0, introT - dt);
     const k = 1 - introT / introDur, e = k * k * (3 - 2 * k), ang = -2.4 + e * 2.9;
@@ -269,7 +303,7 @@ export function draw(m, dt, t, me, opts = {}) {
     camera.lookAt(0, 0.5, 0);
     if (introT <= 0) cx = 0;
   }
-  let pk = introT > 0 ? -1 : penaltyTaker(m);
+  let pk = introT > 0 || cupT > 0 ? -1 : penaltyTaker(m);
   if (pk >= 0) { penLast = pk; penHold = 1.3; } else if (penHold > 0 && m.ph === 'play') { penHold -= dt; pk = penLast; } // ver entrar el balón
   else penHold = 0;
   if (pk >= 0 && figs[pk]) { // penal: cámara detrás del que patea, mirando al arco (como FIFA)
@@ -281,7 +315,7 @@ export function draw(m, dt, t, me, opts = {}) {
     camera.position.copy(penCam); camera.lookAt(gx, 1.1, 0);
     penOn = true;
   }
-  else if (introT > 0) { /* presentación */ }
+  else if (introT > 0 || cupT > 0) { /* presentación / copa */ }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
   sun.position.set(cx + sunOff[0], sunOff[1], sunOff[2]); sun.target.position.set(cx, 0, 0);
