@@ -1,12 +1,13 @@
 // CRACK FC Carrera — juego principal (navegador). Anfitrión = autoridad; invitados = teclas + dibujo.
 import { VERSION, makeRng, clamp, ROLES } from './sim/const.js';
 import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, SLIDE_CD } from './sim/match.js';
+import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { STAGES, teamById } from './data/teams.js';
 import {
-  newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer,
+  newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar,
   playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
-import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue } from './render/render.js';
+import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler } from './input.js';
@@ -260,7 +261,7 @@ function lobbyState() {
   return {
     t: 'lobby', club: c.club, stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
     fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout },
-    tour: tourSummary(c), status: G.lobby.status,
+    tour: tourSummary(c), status: G.lobby.status, cal: calendar(c),
     up: UPGRADES.map((u) => ({ k: u.k, name: u.name, desc: u.desc, lvl: (c.up && c.up[u.k]) || 0, cost: upCost(c, u.k) })),
     slots: slots.map((k, s) => { const pl = k && G.lobby.players.get(k); return { s, role: ROLES[s], key: k, name: pl ? pl.prof.name : null, ping: pl ? pl.ping : 0, lvl: k && c.players[k] ? c.players[k].lvl : 0 }; }),
     players: [...G.lobby.players.values()].map((p) => ({ name: p.prof.name, online: p.online, ping: p.ping, host: !!p.host })),
@@ -280,6 +281,7 @@ function lobbyHTML(st, isHost) {
     <div class="muted">${esc(st.status || '')}</div>
     <div class="ladder">${lad}</div>
     ${fx ? `<div class="fixture"><div class="muted">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · ELIMINATORIA' : ''}</div><div class="vs">${esc(st.club.name)} <span class="muted">vs</span> <span style="color:${esc(fx.colors[0])}">${esc(fx.name)}</span></div><div class="muted">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b> · <span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span></div></div>` : ''}
+    ${st.cal && st.cal.length ? `<h3>📅 Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
     <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
     ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
     ${st.up ? `<h3>🏗️ Mejoras del club <span class="muted" style="font-size:13px;text-transform:none">(ganen partidos para juntar 🪙)</span></h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : isHost ? `<button class="upb" data-k="${u.k}" ${st.money < u.cost ? 'disabled' : ''}>Mejorar 🪙 ${u.cost}</button>` : `<span class="muted">🪙 ${u.cost}</span>`}</div>`).join('')}</div>` : ''}
@@ -376,7 +378,10 @@ function guestMsg(d) {
     if (!G.m) return;
     const now = performance.now(); G.lastSnap = now;
     const ev = applySnapshot(G.m, d);
-    const me = G.m.P.findIndex((p) => p.ctl === G.profile.key); G.me = me;
+    const me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
+    if (me !== G.me || !G.pred) G.pred = newPred();
+    G.me = me;
+    if (me >= 0 && G.predOn !== false) { predServer(G.pred, G.m.P[me], G.m.ball); predApply(G.pred, G.m, me); }
     for (const e of ev) handleEvent(e);
   }
   else if (d.t === 'news') { showNews(d.news, false); }
@@ -414,12 +419,34 @@ function beginMatch(cfg) {
   G.me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
   if (G.me >= 0) { const inp = readInput(); const p = G.m.P[G.me]; p.prev.shN = p.in.shN = inp.shN; p.prev.paN = p.in.paN = inp.paN; p.prev.drN = p.in.drN = inp.drN; }
   setupTeams(G.m, cfg.teams);
-  { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed }); if (G.venueTitle) setTimeout(() => G.screen === 'match' && toast('🏟️ ' + G.venueTitle, -1), 300); }
+  { const v = cfg.venue || {}, h = v.home === 1 ? 1 : 0; G.venueTitle = setVenue({ type: v.type, home: cfg.teams[h], away: cfg.teams[1 - h], seed: cfg.seed }); }
   G.screen = 'match'; ui.innerHTML = '';
   $('hud').classList.remove('hide');
   buildHud(cfg);
-  toast(`${cfg.stage} · ${cfg.round}`, -1);
-  crowd(0.15, 2); whistle(true);
+  startIntro(cfg);
+}
+// PRESENTACIÓN: la cámara recorre el estadio y sale la tarjeta del partido. El anfitrión no arranca el reloj
+// hasta que termina, así que en línea todos la ven a la vez.
+const INTRO_SEC = 4.2;
+function startIntro(cfg) {
+  G.introT = INTRO_SEC; setIntro(INTRO_SEC);
+  const [a, b] = cfg.teams;
+  const el = document.createElement('div'); el.id = 'intro'; el.className = 'intro';
+  el.innerHTML = `<div class="ibar"><span>${esc(cfg.stage || 'Amistoso')}</span><span>${esc(cfg.round || '')}</span></div>
+    <div class="icard"><div class="iteam" style="--c:${esc(a.colors[0])}"><div class="ibadge">${esc((a.short || a.name.slice(0, 3)).toUpperCase())}</div><div class="iname">${esc(a.name)}</div></div>
+    <div class="ivs">VS</div>
+    <div class="iteam" style="--c:${esc(b.colors[0])}"><div class="ibadge">${esc((b.short || b.name.slice(0, 3)).toUpperCase())}</div><div class="iname">${esc(b.name)}</div></div></div>
+    <div class="ivenue">🏟️ ${esc(G.venueTitle || '')}${cfg.knockout ? ' · <b>ELIMINATORIA</b>' : ''}</div>
+    ${G.role === 'solo' ? '<div class="iskip">Espacio para saltar</div>' : ''}`;
+  const old = $('intro'); if (old) old.remove();
+  document.body.appendChild(el);
+  crowd(0.35, 3); tone(220, 330, 0.5, 'triangle', 0.05);
+}
+function endIntro() {
+  if (!(G.introT > 0) && !$('intro')) return;
+  G.introT = 0; setIntro(0.01);
+  const el = $('intro'); if (el) { el.classList.add('out'); setTimeout(() => el.remove(), 450); }
+  if (G.screen === 'match') { crowd(0.15, 2); whistle(true); toast('⚽ ¡A JUGAR!', -1); }
 }
 const CONTROLS = [
   ['⚽ ATACANDO', [
@@ -474,7 +501,7 @@ function updateHud() {
     const ok = me.cd.slide <= 0 && me.stam >= 0.22; const s = $('hSlide'); s.classList.toggle('ok', ok);
     s.textContent = ok ? 'BARRIDA ✓' : me.stam < 0.22 ? 'BARRIDA: sin aire' : 'BARRIDA …';
   }
-  $('hCount').textContent = m.ph === PH.KICK && m.kc > 0 ? Math.ceil(m.kc) : '';
+  $('hCount').textContent = m.ph === PH.KICK && m.kc > 0 && !(G.introT > 0) ? Math.ceil(m.kc) : '';
   if (G.role === 'guest') { const rtt = G.net ? G.net.rtt : 0; $('hPing').textContent = (rtt < 120 ? '🟢 ' : rtt < 250 ? '🟡 ' : '🔴 ') + rtt + ' ms'; }
   else if (G.role === 'host') { const n = G.net ? G.net.count() : 0; $('hPing').textContent = `👥 ${n} amigo${n === 1 ? '' : 's'}`; }
   else $('hPing').textContent = G.paused ? '⏸ PAUSA · Esc seguir · M menú' : '';
@@ -543,16 +570,29 @@ function showNews(n, isHost) {
     tone(300, 150, 0.6, 'sawtooth', 0.05); setTimeout(() => tone(150, 60, 0.2, 'square', 0.12), 1000);
   } catch (e) { window.__log('periódico falló: ' + e.message); el.classList.add('hide'); } // si el periódico falla, se salta
   G.news = n;
+  try { showTrophy(n); } catch (e) { window.__log('trofeo falló: ' + e.message); }
   if (isHost) {
     const go = () => { closeNews(); G.net && G.net.broadcast({ t: 'tolobby' }); sendLobby(); showLobby(); };
     const b = $('nGo'); if (b) b.onclick = go; else go();
   }
+}
+// CELEBRACIÓN: cuando ganan un torneo sale el trofeo con confeti
+function showTrophy(n) {
+  if (!n || n.edition !== 'especial' || !n.trophy) return;
+  const el = document.createElement('div'); el.className = 'trophy-cine'; el.id = 'trophyCine';
+  const conf = Array.from({ length: 60 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 12) * 0.12}s;background:hsl(${(i * 47) % 360} 90% 60%)"></i>`).join('');
+  el.innerHTML = `<div class="tconf">${conf}</div><div class="tbox"><div class="tcup">🏆</div><div class="ttitle">¡CAMPEONES!</div><div class="tsub">${esc(n.trophy.stage)}</div><div class="treward">${esc(n.trophy.reward || '')}</div><div class="muted">toca para seguir</div></div>`;
+  el.onclick = () => el.remove();
+  document.body.appendChild(el);
+  tone(523, 523, 0.25, 'triangle', 0.08); setTimeout(() => tone(659, 659, 0.25, 'triangle', 0.08), 250); setTimeout(() => tone(784, 784, 0.6, 'triangle', 0.09), 500);
+  setTimeout(() => { if (el.isConnected) el.remove(); }, 9000);
 }
 function closeNews() { $('news').classList.add('hide'); $('news').innerHTML = ''; G.news = null; }
 
 /* ================= teclas globales ================= */
 setKeyHandler((code) => {
   audioInit();
+  if ((code === 'Space' || code === 'Enter') && G.role === 'solo' && G.introT > 0) { endIntro(); return; }
   if (code === 'KeyC' && G.screen === 'match') toggleCam();
   if (code === 'Escape' && G.role === 'solo' && G.screen === 'match') G.paused = !G.paused;
   else if (code === 'KeyM' && G.paused && G.role === 'solo' && G.screen === 'match') { G.paused = false; $('hud').classList.add('hide'); showMenu(); }
@@ -572,7 +612,8 @@ function simTick() {
   try {
     if (m && G.screen === 'match') {
       if (G.role === 'host' || G.role === 'solo') {
-        if (!G.paused) {
+        if (G.introT > 0) { G.introT -= dt; if (G.introT <= 0) endIntro(); acc = 0; }
+        else if (!G.paused) {
           acc += dt; let n = 0;
           while (acc >= DT && n++ < 70) {
             if (G.me >= 0) Object.assign(m.P[G.me].in, readInput());
@@ -591,6 +632,8 @@ function simTick() {
         const inp = readInput(); const s = JSON.stringify(inp);
         if (s !== G.lastInp || now - G.lastSent > 100) { G.net && G.net.send({ t: 'in', ...inp }); G.lastInp = s; G.lastSent = now; }
         G.ping = G.net ? G.net.rtt : 0;
+        if (G.introT > 0) { G.introT -= dt; if (G.introT <= 0 || (G.m && G.m.elapsed > 0.3)) endIntro(); }
+        if (G.m && G.me >= 0 && G.pred && G.predOn !== false) { predStep(G.pred, G.m, G.me, inp, G.ping, 1 / 60); predApply(G.pred, G.m, G.me); }
       }
     }
     simErrs = 0;

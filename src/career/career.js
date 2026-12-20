@@ -138,6 +138,33 @@ export function startTour(c) {
 
 export function stageDef(c) { return STAGES[c.stage]; }
 
+// Calendario del torneo actual: cada fecha con su rival y cómo terminó
+export function calendar(c) {
+  const st = STAGES[c.stage], T = c.tour;
+  if (!T) return [];
+  if (st.legend) {
+    const past = T.results.slice(-4).map((r) => calRow(r.round, teamById(r.rival), r));
+    const nx = teamById(T.rivals[T.idx]);
+    return nx ? [...past, { round: 'Próximo', rival: nx.name, colors: nx.colors, status: 'next', score: '' }] : past;
+  }
+  const total = st.group + st.ko.length, out = [];
+  for (let i = 0; i < total; i++) {
+    const round = i < st.group ? 'Fecha ' + (i + 1) : st.ko[i - st.group];
+    const r = T.results[i];
+    if (r) { out.push(calRow(round, teamById(r.rival), r)); continue; }
+    const rv = teamById(T.rivals[i]);
+    // la eliminatoria solo se conoce si ya pasaron la fase de grupos
+    const known = i < st.group || T.idx >= st.group;
+    out.push({ round, rival: known && rv ? rv.name : '¿?', colors: known && rv ? rv.colors : ['#64748b', '#334155'], status: i === T.idx ? 'next' : 'pending', score: '' });
+  }
+  return out;
+}
+function calRow(round, rv, r) {
+  const win = r.gf > r.ga || (r.gf === r.ga && r.pens && r.pens[0] > r.pens[1]);
+  const draw = r.gf === r.ga && !r.pens;
+  return { round, rival: rv ? rv.name : '?', colors: rv ? rv.colors : ['#64748b', '#334155'], status: win ? 'win' : draw ? 'draw' : 'loss', score: r.gf + '-' + r.ga + (r.pens ? ' (p)' : '') };
+}
+
 export function nextFixture(c) {
   const st = STAGES[c.stage], T = c.tour;
   if (!T) return null;
@@ -257,7 +284,7 @@ export function makeNews(c, o) {
     paper: pick(r, PAPERS), no: c.matchNo, edition, headline, sub, score: sc,
     home: club, away: rv, scorers: o.res.scorers || [], mvp: o.res.mvpName || null, curio, money: o.money,
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
-    table: tourSummary(c),
+    table: tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
   };
 }
 

@@ -46,3 +46,8 @@ Corre `npm test` en esta carpeta (o `node tests/run-all.mjs`). Debe terminar en 
 
 ## Mejoras del club
 Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en la sala: Arquero, Defensa, Medio campo, Delantera y Preparación física (5 niveles cada una). Mejoran a los bots de ese puesto y a los humanos que juegan ahí.
+
+## Vida del modo carrera
+- Antes de cada partido: presentación con la cámara recorriendo el estadio y la tarjeta del partido.
+- En la sala: **📅 Calendario** del torneo (resultados en verde/amarillo/rojo y el próximo rival).
+- Al ganar un torneo: celebración con trofeo y confeti.

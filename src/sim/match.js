@@ -295,7 +295,7 @@ export function doPass(m, p, long, c, target, thru = false, lead = false) {
   a += (r() - 0.5) * 2 * ((99 - p.at.pass) / 99) * 0.07 * (long ? 1.6 : 1) * (pressured ? 1.5 : 1);
   let v, vy = 0;
   if (thru && !long) { v = clamp(dd * 0.95 + 4, 8, 22); }
-  else if (!long) { v = clamp(dd * 1.05 + 5, 8, 26); }
+  else if (!long) { v = p.human ? clamp(dd * 1.3 + 8.5, 13, 31) : clamp(dd * 1.05 + 5, 8, 26); } // humanos: raso tenso, llega rápido al pie
   else { T = clamp(0.55 + dd / 28, 0.6, 1.6); v = clamp((dd / T) * 1.04, 6, 30); vy = (GRAV * T) / 2; }
   b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = vy; b.spin = 0;
   b.owner = -1; b.hold = false; b.noPick = 0.22; b.lastTouch = p.i; b.shot = null;

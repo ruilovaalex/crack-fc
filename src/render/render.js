@@ -176,6 +176,9 @@ function animFig(f, p, t, dt) {
 }
 
 export function shake(v) { shakeAmt = Math.max(shakeAmt, v); }
+// presentación antes del partido: la cámara da una vuelta por el estadio
+let introT = 0, introDur = 1;
+export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
 export function toggleCam() { camMode = (camMode + 1) % 2; return camMode; }
 export function confetti(team) {
   confLife = 4; conf.visible = true;
@@ -258,7 +261,15 @@ export function draw(m, dt, t, me, opts = {}) {
   const sh = shakeAmt; shakeAmt *= Math.pow(0.02, dt);
   const rnd = () => (Math.random() - 0.5) * sh;
   const goalZoom = m.ph === 'goal' ? 1 : 0;
-  let pk = penaltyTaker(m);
+  if (introT > 0) {
+    introT = Math.max(0, introT - dt);
+    const k = 1 - introT / introDur, e = k * k * (3 - 2 * k), ang = -2.4 + e * 2.9;
+    const rad = 46 - e * 14, hgt = 16 - e * 4;
+    camera.position.set(Math.sin(ang) * rad, hgt, Math.cos(ang) * rad);
+    camera.lookAt(0, 0.5, 0);
+    if (introT <= 0) cx = 0;
+  }
+  let pk = introT > 0 ? -1 : penaltyTaker(m);
   if (pk >= 0) { penLast = pk; penHold = 1.3; } else if (penHold > 0 && m.ph === 'play') { penHold -= dt; pk = penLast; } // ver entrar el balón
   else penHold = 0;
   if (pk >= 0 && figs[pk]) { // penal: cámara detrás del que patea, mirando al arco (como FIFA)
@@ -270,6 +281,7 @@ export function draw(m, dt, t, me, opts = {}) {
     camera.position.copy(penCam); camera.lookAt(gx, 1.1, 0);
     penOn = true;
   }
+  else if (introT > 0) { /* presentación */ }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
   sun.position.set(cx + sunOff[0], sunOff[1], sunOff[2]); sun.target.position.set(cx, 0, 0);

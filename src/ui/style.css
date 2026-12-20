@@ -119,3 +119,44 @@ table.mini td { padding: 3px 6px; border-bottom: 1px solid #1d2c44; }
 .up .muted { font-size: 12px; }
 .upb { font-size: 13px; padding: 6px 10px; white-space: nowrap; }
 .upb:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ===== presentación del partido ===== */
+.intro { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 9vh; gap: 10px; animation: iin .6s ease-out; }
+.intro.out { animation: iout .45s ease-in forwards; }
+@keyframes iin { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
+@keyframes iout { to { opacity: 0; transform: translateY(-20px) scale(1.05); } }
+.ibar { display: flex; gap: 14px; background: #facc15; color: #111; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; padding: 6px 18px; border-radius: 6px; font-size: 14px; }
+.icard { display: flex; align-items: center; gap: 22px; background: rgba(8,18,31,.88); border: 2px solid rgba(255,255,255,.15); border-radius: 16px; padding: 16px 26px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.iteam { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 170px; animation: islide .7s cubic-bezier(.2,1.4,.4,1) both; }
+.iteam:last-child { animation-name: islide2; }
+@keyframes islide { from { transform: translateX(-120px); opacity: 0; } }
+@keyframes islide2 { from { transform: translateX(120px); opacity: 0; } }
+.ibadge { width: 70px; height: 70px; border-radius: 50%; background: var(--c); display: grid; place-items: center; font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.6); border: 4px solid rgba(255,255,255,.85); }
+.iname { font-weight: 900; font-size: 20px; text-align: center; max-width: 220px; }
+.ivs { font-size: 40px; font-weight: 900; font-style: italic; color: #facc15; text-shadow: 0 0 20px rgba(250,204,21,.6); animation: ipulse .8s ease-in-out infinite alternate; }
+@keyframes ipulse { to { transform: scale(1.18); } }
+.ivenue { background: rgba(0,0,0,.6); padding: 5px 14px; border-radius: 20px; font-size: 14px; }
+.iskip { font-size: 12px; opacity: .7; }
+/* ===== calendario ===== */
+.cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 4px 0 8px; }
+.cf { display: grid; grid-template-columns: 18px 1fr auto; grid-template-rows: auto auto; gap: 2px 8px; align-items: center; background: rgba(255,255,255,.05); border-radius: 9px; padding: 7px 9px; border-left: 4px solid #475569; }
+.cf .cr { grid-column: 1 / 4; font-size: 11px; opacity: .7; text-transform: uppercase; letter-spacing: 1px; }
+.cf .cb { width: 14px; height: 14px; border-radius: 50%; border: 2px solid; }
+.cf .cn { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf .cs { font-weight: 900; font-size: 13px; }
+.cf.win { border-left-color: #22c55e; } .cf.win .cs { color: #22c55e; }
+.cf.draw { border-left-color: #eab308; } .cf.draw .cs { color: #eab308; }
+.cf.loss { border-left-color: #ef4444; } .cf.loss .cs { color: #ef4444; }
+.cf.next { border-left-color: #facc15; background: rgba(250,204,21,.12); box-shadow: 0 0 0 1px rgba(250,204,21,.4) inset; } .cf.next .cs { color: #facc15; font-size: 11px; }
+.cf.pending { opacity: .55; }
+/* ===== trofeo ===== */
+.trophy-cine { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle, rgba(60,45,5,.94), rgba(0,0,0,.96) 70%); display: grid; place-items: center; cursor: pointer; animation: iin .5s ease-out; overflow: hidden; }
+.tbox { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.tcup { font-size: 130px; animation: tcup 1.2s cubic-bezier(.2,1.5,.4,1) both, tglow 1.5s ease-in-out 1.2s infinite alternate; }
+@keyframes tcup { from { transform: scale(0) rotate(-30deg); } }
+@keyframes tglow { to { filter: drop-shadow(0 0 30px #facc15); transform: translateY(-8px); } }
+.ttitle { font-size: 52px; font-weight: 900; color: #facc15; letter-spacing: 3px; text-shadow: 0 4px 0 #a16207; }
+.tsub { font-size: 24px; font-weight: 800; }
+.treward { font-size: 16px; opacity: .85; }
+.tconf i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: tfall 3.2s linear infinite; }
+@keyframes tfall { to { transform: translateY(110vh) rotate(720deg); } }
