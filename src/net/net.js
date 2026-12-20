@@ -38,6 +38,7 @@ export class Host {
     c.on('data', (d) => {
       if (!d || typeof d !== 'object') return;
       if (d.t === 'hello') {
+        if (key) return; // una conexión solo se presenta una vez (no puede cambiarse de jugador)
         if (d.v !== VERSION) { c.send({ t: 'deny', why: `Versión distinta: tú ${d.v}, anfitrión ${VERSION}. Actualiza el juego.` }); setTimeout(() => c.close(), 500); return; }
         key = String(d.key || '').slice(0, 40);
         if (!key) { c.close(); return; }

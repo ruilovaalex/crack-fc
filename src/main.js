@@ -227,7 +227,7 @@ function hostCareer() {
       sendLobby(); if (G.screen === 'lobby') renderLobby();
     },
     onPing: (key, rtt) => { const pl = G.lobby.players.get(key); if (pl) pl.ping = rtt; },
-    onMsg: (key, d) => hostMsg(key, d),
+    onMsg: (key, d) => { try { hostMsg(key, d); } catch (e) { window.__log('msg de ' + key + ' falló: ' + e.message); } },
   });
   showLobby();
 }
@@ -367,7 +367,7 @@ function joinRoom(code) {
     onOpen: () => { G.lobby.status = '🟢 Conectado'; if (G.screen === 'lobby') renderLobby(); },
     onStatus: (s) => { G.lobby.status = '🟡 ' + s; if (G.screen === 'lobby') renderLobby(); else if (G.screen === 'match') toast('📶 Reconectando…', -1); },
     onError: (s) => { G.lobby.status = '🔴 ' + s; alert(s); showMenu(); },
-    onMsg: (d) => guestMsg(d),
+    onMsg: (d) => { try { guestMsg(d); } catch (e) { window.__log('msg del anfitrión falló: ' + e.message); } },
   });
   showLobby();
 }
