@@ -160,3 +160,13 @@ table.mini td { padding: 3px 6px; border-bottom: 1px solid #1d2c44; }
 .treward { font-size: 16px; opacity: .85; }
 .tconf i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: tfall 3.2s linear infinite; }
 @keyframes tfall { to { transform: translateY(110vh) rotate(720deg); } }
+
+/* ===== rivalidades y vitrina ===== */
+.irev { background: #b91c1c; color: #fff; font-weight: 900; letter-spacing: 2px; padding: 6px 18px; border-radius: 6px; animation: ipulse .6s ease-in-out infinite alternate; }
+.nem { background: rgba(185,28,28,.18); border: 1px solid rgba(239,68,68,.45); border-radius: 9px; padding: 7px 10px; margin: 4px 0 8px; font-size: 13px; }
+.vit { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.vt { display: flex; flex-wrap: wrap; gap: 6px; }
+.vtr { background: rgba(250,204,21,.15); border: 1px solid rgba(250,204,21,.5); border-radius: 20px; padding: 3px 10px; font-size: 13px; font-weight: 700; }
+.vs { background: rgba(255,255,255,.05); border-radius: 9px; padding: 7px 10px; font-size: 13px; }
+.vh { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+.paper .box.rev { border-color: #b91c1c; color: #7f1d1d; }

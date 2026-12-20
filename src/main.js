@@ -260,8 +260,10 @@ function lobbyState() {
   const c = G.career, fx = nextFixture(c), slots = assignSlots(humansOrdered());
   return {
     t: 'lobby', club: c.club, stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
-    fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout },
+    fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0 },
     tour: tourSummary(c), status: G.lobby.status, cal: calendar(c),
+    showcase: (c.showcase || []).slice(-4).reverse(), trophyList: c.trophies.map((t) => t.stage).slice(-10),
+    nemesis: Object.entries(c.rivalry || {}).filter(([, v]) => v.lost > v.won).sort((a, b) => (b[1].lost - b[1].won) - (a[1].lost - a[1].won)).slice(0, 3).map(([id, v]) => ({ name: (teamById(id) || {}).name || '?', lost: v.lost, won: v.won })),
     up: UPGRADES.map((u) => ({ k: u.k, name: u.name, desc: u.desc, lvl: (c.up && c.up[u.k]) || 0, cost: upCost(c, u.k) })),
     slots: slots.map((k, s) => { const pl = k && G.lobby.players.get(k); return { s, role: ROLES[s], key: k, name: pl ? pl.prof.name : null, ping: pl ? pl.ping : 0, lvl: k && c.players[k] ? c.players[k].lvl : 0 }; }),
     players: [...G.lobby.players.values()].map((p) => ({ name: p.prof.name, online: p.online, ping: p.ping, host: !!p.host })),
@@ -281,9 +283,11 @@ function lobbyHTML(st, isHost) {
     <div class="muted">${esc(st.status || '')}</div>
     <div class="ladder">${lad}</div>
     ${fx ? `<div class="fixture"><div class="muted">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · ELIMINATORIA' : ''}</div><div class="vs">${esc(st.club.name)} <span class="muted">vs</span> <span style="color:${esc(fx.colors[0])}">${esc(fx.name)}</span></div><div class="muted">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b> · <span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span></div></div>` : ''}
-    ${st.cal && st.cal.length ? `<h3>📅 Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
+    ${st.cal && st.cal.length ? `<h3>📅 Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
+    ${st.nemesis && st.nemesis.length ? `<div class="nem">🔥 <b>Cuentas pendientes:</b> ${st.nemesis.map((n) => `${esc(n.name)} <span class="muted">(nos ganó ${n.lost}, les ganamos ${n.won})</span>`).join(' · ')}</div>` : ''}
     <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
     ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
+    ${(st.showcase && st.showcase.length) || (st.trophyList && st.trophyList.length) ? `<h3>🏅 Vitrina del club</h3><div class="vit">${(st.trophyList || []).length ? `<div class="vt">${st.trophyList.map((t) => `<span class="vtr">🏆 ${esc(t)}</span>`).join('')}</div>` : ''}${(st.showcase || []).map((e) => `<div class="vs"><div class="vh"><b>${esc(e.title)}</b> <span>${esc(e.result)}</span></div>${e.awards.length ? e.awards.map((a) => `<div class="va">${esc(a.label)}: <b>${esc(a.name)}</b> <span class="muted">${a.val} ${esc(a.unit || '')}</span></div>`).join('') : '<div class="muted">sin premios esta vez</div>'}</div>`).join('')}</div>` : ''}
     ${st.up ? `<h3>🏗️ Mejoras del club <span class="muted" style="font-size:13px;text-transform:none">(ganen partidos para juntar 🪙)</span></h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : isHost ? `<button class="upb" data-k="${u.k}" ${st.money < u.cost ? 'disabled' : ''}>Mejorar 🪙 ${u.cost}</button>` : `<span class="muted">🪙 ${u.cost}</span>`}</div>`).join('')}</div>` : ''}
     <details><summary class="muted">Resultados del torneo</summary>${res}</details>
     <div class="row" style="margin-top:12px">${isHost ? '<button id="lPlay" style="font-size:20px">⚽ ¡A JUGAR!</button><button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : '<div class="muted" style="flex:1">Esperando a que el anfitrión pite el partido…</div>'}<button class="alt" id="lBack">Salir</button></div>
@@ -323,7 +327,7 @@ function buildCfg(fx, slots, seed, half) {
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: s === 4 ? fx.rival.star.split(' ').slice(-1)[0] : SUR[Math.floor(r() * SUR.length)], human: false, stats: botStats(fx.lv), num: [1, 2, 5, 8, 10][s], lv: fx.lv }));
   return {
     teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs }],
-    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name,
+    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
     venue: { type: venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
   };
 }
@@ -437,6 +441,7 @@ function startIntro(cfg) {
     <div class="ivs">VS</div>
     <div class="iteam" style="--c:${esc(b.colors[0])}"><div class="ibadge">${esc((b.short || b.name.slice(0, 3)).toUpperCase())}</div><div class="iname">${esc(b.name)}</div></div></div>
     <div class="ivenue">🏟️ ${esc(G.venueTitle || '')}${cfg.knockout ? ' · <b>ELIMINATORIA</b>' : ''}</div>
+    ${cfg.revenge ? `<div class="irev">🔥 REVANCHA · nos deben ${cfg.revenge} 🔥</div>` : ''}
     ${G.role === 'solo' ? '<div class="iskip">Espacio para saltar</div>' : ''}`;
   const old = $('intro'); if (old) old.remove();
   document.body.appendChild(el);

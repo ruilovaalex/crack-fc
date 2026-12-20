@@ -25,7 +25,9 @@ export function newsHTML(n, opts = {}) {
       <div>
         ${next}
         ${tabla}
-        ${n.money ? `<div class="box"><b>Taquilla</b><br>+${n.money} 🪙</div>` : ''}
+        ${n.money ? `<div class="box"><b>Taquilla</b><br>+${n.money} 🪙${n.revenge ? ' <i>(premio por la revancha)</i>' : ''}</div>` : ''}
+        ${n.nextRivalry ? `<div class="box rev"><b>🔥 SE VIENE LA REVANCHA</b><br>Este rival les ganó y les debe ${n.nextRivalry}. ¡A cobrarse!</div>` : ''}
+        ${n.season && n.season.awards && n.season.awards.length ? `<div class="box"><b>🏅 Premios · ${esc(n.season.title)}</b>${n.season.awards.map((a) => `<div>${esc(a.label)}: <b>${esc(a.name)}</b> (${a.val})</div>`).join('')}</div>` : ''}
       </div>
     </div>
     <div class="foot">${opts.button || ''}</div>

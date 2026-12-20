@@ -51,3 +51,7 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 - Antes de cada partido: presentación con la cámara recorriendo el estadio y la tarjeta del partido.
 - En la sala: **📅 Calendario** del torneo (resultados en verde/amarillo/rojo y el próximo rival).
 - Al ganar un torneo: celebración con trofeo y confeti.
+
+## Rivalidades y vitrina
+- Si un equipo les gana, queda como **cuenta pendiente 🔥**. Cuando vuelvan a enfrentarlo es **REVANCHA**: viene un poco más fuerte, pero ganarle da monedas extra.
+- Al terminar cada torneo se entregan **premios de temporada** (Goleador, Asistencias, MVP, Muro) que quedan en la **🏅 Vitrina del club**.

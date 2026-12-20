@@ -101,6 +101,7 @@ export function newCareer(club = {}, seed = Date.now()) {
     },
     stage: 0, money: 0, trophies: [], history: [], players: {}, used: {}, legend: { streak: 0, best: 0, played: 0 },
     tour: null, matchNo: 0, up: { por: 0, def: 0, med: 0, del: 0, fis: 0 },
+    rivalry: {}, season: null, showcase: [],
   };
   startTour(c);
   return c;
@@ -129,6 +130,11 @@ export function startTour(c) {
   const attempt = c.tour && c.tour.stage === c.stage ? c.tour.attempt + 1 : 1;
   const nGroup = st.legend ? 1 : st.group;
   const rivals = drawRivals(c, c.stage, nGroup + st.ko.length);
+  const pool = st.pool === 'all' ? ALL_TEAMS : POOLS[st.pool];
+  const owed = Object.keys(c.rivalry || {}).filter((id) => { const v = c.rivalry[id]; return v.lost > v.won && pool.some((t) => t.id === id) && !rivals.includes(id); })
+    .sort((a, b) => (c.rivalry[b].lost - c.rivalry[b].won) - (c.rivalry[a].lost - c.rivalry[a].won));
+  if (owed.length && rivals.length) rivals[Math.min(rivals.length - 1, nGroup > 0 ? nGroup - 1 : rivals.length - 1)] = owed[0];
+  c.season = c.season && c.season.stage === c.stage && c.season.attempt === attempt ? c.season : { stage: c.stage, attempt, st: {} };
   // en la eliminatoria, los rivales más fuertes del sorteo al final
   const g = rivals.slice(0, nGroup);
   const k = rivals.slice(nGroup).sort((a, b) => (teamById(a)?.lv || 0) - (teamById(b)?.lv || 0));
@@ -155,7 +161,7 @@ export function calendar(c) {
     const rv = teamById(T.rivals[i]);
     // la eliminatoria solo se conoce si ya pasaron la fase de grupos
     const known = i < st.group || T.idx >= st.group;
-    out.push({ round, rival: known && rv ? rv.name : '¿?', colors: known && rv ? rv.colors : ['#64748b', '#334155'], status: i === T.idx ? 'next' : 'pending', score: '' });
+    out.push({ round, rival: known && rv ? rv.name : '¿?', colors: known && rv ? rv.colors : ['#64748b', '#334155'], status: i === T.idx ? 'next' : 'pending', score: '', revenge: !!(known && rv && rivalryOf(c, rv.id).revenge) });
   }
   return out;
 }
@@ -174,11 +180,36 @@ export function nextFixture(c) {
   const nGroup = st.legend ? Infinity : st.group;
   const ko = !st.legend && T.idx >= nGroup;
   const round = st.legend ? `Leyenda · partido ${c.legend.played + 1}` : ko ? st.ko[T.idx - st.group] : `Fecha ${T.idx + 1} de ${st.group}`;
-  const lv = st.legend ? Math.min(11, 9.5 + c.legend.streak * 0.1) : rival.lv;
-  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx };
+  const rv = rivalryOf(c, rival.id);
+  const lv = (st.legend ? Math.min(11, 9.5 + c.legend.streak * 0.1) : rival.lv) + (rv.revenge ? 0.4 : 0);
+  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx, rivalry: rv };
 }
 
 // Puntos e info rápida del torneo actual para la pantalla
+// rivalidad con un equipo: cuántas veces nos ganó y cuántas le ganamos
+export function rivalryOf(c, id) {
+  const v = (c.rivalry && c.rivalry[id]) || { lost: 0, won: 0 };
+  return { lost: v.lost, won: v.won, revenge: v.lost > v.won, hot: v.lost + v.won >= 2 };
+}
+export const AWARDS = [
+  { k: 'g', label: '👟 Goleador', unit: 'goles' }, { k: 'a', label: '🎯 Rey de las asistencias', unit: 'asist.' },
+  { k: 'mvp', label: '⭐ MVP de la temporada', unit: 'veces figura' }, { k: 'sv', label: '🧤 Muro', unit: 'atajadas' },
+];
+// premios de la temporada que termina (un torneo, o cada 5 partidos en Leyenda)
+function seasonAwards(c, title, result) {
+  const S = c.season && c.season.st; if (!S) return null;
+  const rows = Object.entries(S).filter(([k]) => c.players[k]);
+  if (!rows.length) return null;
+  const awards = [];
+  for (const a of AWARDS) {
+    let best = null;
+    for (const [k, v] of rows) { const val = v[a.k] || 0; if (val > 0 && (!best || val > best.val || (val === best.val && (v.g + v.a) > best.tb))) best = { ctl: k, name: c.players[k].name, val, tb: v.g + v.a }; }
+    if (best) awards.push({ k: a.k, label: a.label, name: best.name, val: best.val, unit: a.unit });
+  }
+  const entry = { title, result, at: Date.now(), awards };
+  c.showcase = (c.showcase || []).concat(entry).slice(-30);
+  return entry;
+}
 export function tourSummary(c) {
   const st = STAGES[c.stage], T = c.tour;
   return {
@@ -211,7 +242,18 @@ export function recordResult(c, res) {
     prof.tot.pj++; prof.tot.g += r.g; prof.tot.a += r.a; prof.tot.sv += r.sv; if (res.mvpCtl === r.ctl) prof.tot.mvp++;
     xpGain[r.ctl] = { xp, up: prof.lvl > before, lvl: prof.lvl };
   }
-  const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1);
+  if (!c.season) c.season = { stage: c.stage, attempt: T.attempt, st: {} };
+  for (const r of res.recs || []) {
+    if (!r.ctl || !c.players[r.ctl]) continue;
+    const s = c.season.st[r.ctl] || (c.season.st[r.ctl] = { g: 0, a: 0, sv: 0, mvp: 0, pj: 0 });
+    s.g += r.g || 0; s.a += r.a || 0; s.sv += r.sv || 0; s.pj++; if (res.mvpCtl === r.ctl) s.mvp++;
+  }
+  c.rivalry = c.rivalry || {};
+  const rvBefore = rivalryOf(c, rival.id);
+  if (!win && !draw) { const v = c.rivalry[rival.id] || (c.rivalry[rival.id] = { lost: 0, won: 0 }); v.lost++; }
+  else if (win && c.rivalry[rival.id]) c.rivalry[rival.id].won++;
+  const revengeDone = win && rvBefore.revenge;
+  const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1) + (revengeDone ? 60 * (c.stage + 1) : 0);
   c.money += money;
   let outcome = 'continue';
   if (st.legend) {
@@ -234,6 +276,9 @@ export function recordResult(c, res) {
   }
   const entry = { no: c.matchNo, stage: st.name, round: fx.round, rival: rival.name, gf: res.gf, ga: res.ga, pens: res.pens || null, win, draw, date: Date.now() };
   c.history.push(entry); if (c.history.length > 200) c.history.shift();
+  let season = null;
+  if (outcome === 'promoted' || outcome === 'failed') { season = seasonAwards(c, st.name + (T.attempt > 1 ? ' · intento ' + T.attempt : ''), outcome === 'promoted' ? '🏆 Campeones' : '❌ Eliminados'); c.season = null; }
+  else if (st.legend && c.legend.played % 5 === 0) { season = seasonAwards(c, 'Leyenda · partidos ' + (c.legend.played - 4) + '-' + c.legend.played, 'Racha ' + c.legend.streak); c.season = { stage: c.stage, attempt: T.attempt, st: {} }; }
   let trophy = null;
   if (outcome === 'promoted') {
     trophy = { stage: st.name, reward: st.reward, at: Date.now() };
@@ -245,8 +290,8 @@ export function recordResult(c, res) {
     startTour(c); // se repite el torneo con otro sorteo
   }
   const next = nextFixture(c);
-  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, rival, money });
-  return { kind: outcome, win, draw, xpGain, money, trophy, news, next };
+  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, rival, money, revengeDone, rvBefore, season });
+  return { kind: outcome, win, draw, xpGain, money, trophy, news, next, season, revengeDone };
 }
 
 /* ---------- periódico ---------- */
@@ -265,6 +310,12 @@ export function makeNews(c, o) {
     edition = 'ultima';
     headline = pick(r, ['ÚLTIMA HORA: SE LES CAYÓ LA CASA', `TROPIEZO: ${club} QUEDA FUERA`, '¿CRISIS? EL PRESIDENTE NIEGA TODO']);
     sub = `Cayeron ${sc} ante ${rv}. Toca repetir el torneo y volver más fuertes.`;
+  } else if (o.revengeDone) {
+    headline = pick(r, [`¡REVANCHA CUMPLIDA ANTE ${rv}!`, `¡CUENTAS SALDADAS! ${club} SE VENGÓ`, `${rv} PAGÓ LA DEUDA: ${sc}`]);
+    sub = `Los habían sacado antes, pero esta vez ${star} se encargó. La hinchada cantó "¡ya no nos ganan!".`;
+  } else if (!o.win && !o.draw && o.rvBefore && o.rvBefore.lost >= 1) {
+    headline = pick(r, [`¡OTRA VEZ ${rv}! SE VUELVE PESADILLA`, `${rv} YA ES LA BESTIA NEGRA`]);
+    sub = `Perdieron ${sc}. Van ${o.rvBefore.lost + 1} derrotas contra ellos: esto ya es personal.`;
   } else if (o.win) {
     headline = pick(r, [`¡${club} ARRASÓ A ${rv} ${sc}!`, `${star} ENCIENDE LA ILUSIÓN`, `¡QUÉ BAILE! ${sc} Y A OTRA COSA`, `${club} NO PERDONA: ${sc}`]);
     sub = pick(r, [`${star} fue la figura y la hinchada se comió ${200 + Math.floor(r() * 600)} empanadas.`, `Partidazo ante ${rv}. El vestuario es una fiesta.`, `Nadie para a ${club}. ${rv} no supo qué hacer.`]);
@@ -285,6 +336,8 @@ export function makeNews(c, o) {
     home: club, away: rv, scorers: o.res.scorers || [], mvp: o.res.mvpName || null, curio, money: o.money,
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
     table: tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
+    season: o.season || null, revenge: !!o.revengeDone,
+    nextRivalry: o.next && o.next.rivalry && o.next.rivalry.revenge ? o.next.rivalry.lost - o.next.rivalry.won : 0,
   };
 }
 
@@ -312,6 +365,11 @@ export function validateCareer(o) {
     const up = o.up && typeof o.up === 'object' ? o.up : {}; o.up = {};
     for (const u of UPGRADES) o.up[u.k] = clamp(Math.round(+up[u.k] || 0), 0, UP_MAX);
     if (o.tour.idx > o.tour.rivals.length) o.tour.idx = 0;
+    const rv = o.rivalry && typeof o.rivalry === 'object' ? o.rivalry : {}; o.rivalry = {};
+    for (const id in rv) if (teamById(id) && rv[id]) o.rivalry[id] = { lost: clamp(Math.round(+rv[id].lost || 0), 0, 999), won: clamp(Math.round(+rv[id].won || 0), 0, 999) };
+    o.showcase = Array.isArray(o.showcase) ? o.showcase.filter((e) => e && typeof e.title === 'string' && Array.isArray(e.awards)).slice(-30) : [];
+    for (const e of o.showcase) e.awards = e.awards.filter((a) => a && typeof a.name === 'string').map((a) => ({ ...a, name: sanitizeName(a.name), label: String(a.label || '').slice(0, 40), val: +a.val || 0 }));
+    o.season = o.season && typeof o.season === 'object' && o.season.st && typeof o.season.st === 'object' ? o.season : null;
     return o;
   } catch { return null; }
 }
