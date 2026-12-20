@@ -191,3 +191,99 @@ table.mini td { padding: 3px 6px; border-bottom: 1px solid #1d2c44; }
 .mtro small { font-size: 9px; opacity: .8; max-width: 70px; text-align: center; }
 
 .photo-btn { display: inline-block; background: #facc15; color: #111; font-weight: 900; padding: 8px 14px; border-radius: 8px; text-decoration: none; margin-right: 10px; }
+
+/* ===== configurar teclas ===== */
+.klist { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; max-height: 52vh; overflow: auto; }
+.krow { display: flex; align-items: center; gap: 8px; }
+.krow .kl { flex: 1; font-weight: 700; }
+.kbtn { min-width: 110px; padding: 6px 10px; font-size: 14px; }
+.kbtn.alt2 { opacity: .8; }
+.kbtn.wait { background: #facc15; color: #111; animation: tglow .6s infinite alternate; }
+.kx { padding: 4px 8px; background: #7f1d1d; font-size: 12px; }
+
+/* ===== medidores del club ===== */
+.meters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 13px; }
+.meters span { background: rgba(255,255,255,.08); padding: 2px 8px; border-radius: 10px; }
+/* ===== decisiones (entrevista, escándalo, camiseta, patrocinio) ===== */
+.decx { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, rgba(20,20,40,.55), rgba(0,0,0,.85)); animation: fadein .3s; }
+.dcard { width: min(560px, 92vw); background: linear-gradient(160deg, #1e293b, #0f172a); border: 2px solid #facc15; border-radius: 16px; padding: 22px; text-align: center; box-shadow: 0 0 40px rgba(250,204,21,.25); animation: tcup .5s cubic-bezier(.2,1.4,.4,1); }
+.dmic { font-size: 46px; animation: tglow 1s infinite alternate; }
+.dtitle { font-size: 24px; font-weight: 900; color: #facc15; margin: 4px 0 8px; }
+.dtext { font-size: 16px; line-height: 1.4; margin-bottom: 10px; }
+.dwho { font-size: 13px; opacity: .8; margin-bottom: 10px; }
+.dch { display: flex; flex-direction: column; gap: 8px; }
+.dopt { font-size: 15px; text-align: left; }
+.dopt.pick { background: #facc15; color: #111; opacity: 1; }
+.dres { margin-top: 10px; font-weight: 800; color: #86efac; min-height: 20px; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* ===== noche de gala ===== */
+.gala { position: fixed; inset: 0; z-index: 65; overflow: hidden; background: radial-gradient(ellipse at 50% 0%, #3b0a1e, #0a0410 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; animation: fadein .5s; }
+.gala.out { opacity: 0; transition: opacity .5s; }
+.gcarpet { position: absolute; bottom: 0; left: 50%; width: 46vw; height: 55vh; transform: translateX(-50%) perspective(400px) rotateX(55deg); transform-origin: bottom; background: repeating-linear-gradient(0deg, #b91c1c 0 30px, #991b1b 30px 60px); box-shadow: 0 0 60px #7f1d1d; }
+.gbeam { position: absolute; top: -10vh; width: 18vw; height: 120vh; background: linear-gradient(180deg, rgba(255,250,200,.35), rgba(255,250,200,0)); filter: blur(6px); transform-origin: top; }
+.gbeam.b1 { left: 20vw; animation: beam 3s ease-in-out infinite alternate; }
+.gbeam.b2 { right: 20vw; animation: beam 3s ease-in-out infinite alternate-reverse; }
+@keyframes beam { from { transform: rotate(18deg); } to { transform: rotate(-18deg); } }
+.gtitle { position: relative; font-size: clamp(30px, 5vw, 56px); font-weight: 900; color: #facc15; text-shadow: 0 0 20px rgba(250,204,21,.6); text-align: center; }
+.gtitle small { display: block; font-size: 16px; color: #fff; letter-spacing: 3px; }
+.gaward { position: relative; margin-top: 56px; min-height: 220px; }
+.gcard { background: rgba(0,0,0,.55); border: 2px solid #facc15; border-radius: 16px; padding: 18px 34px; text-align: center; animation: tcup .6s cubic-bezier(.2,1.5,.4,1); }
+.glabel { font-size: 20px; color: #facc15; font-weight: 800; }
+.gname { font-size: clamp(30px, 5vw, 52px); font-weight: 900; font-style: italic; }
+.gval { opacity: .85; }
+.gtro { font-size: 46px; animation: tglow 1s infinite alternate; }
+.gskip { position: absolute; bottom: 18px; right: 18px; }
+/* ===== foto / polaroid / álbum ===== */
+.flash { position: fixed; inset: 0; background: #fff; z-index: 70; pointer-events: none; animation: flash .6s ease-out forwards; }
+@keyframes flash { from { opacity: .95; } to { opacity: 0; } }
+.polaroid { position: fixed; right: 4vw; top: 12vh; z-index: 69; width: min(320px, 46vw); background: #fff; color: #111; padding: 10px 10px 14px; border-radius: 4px; box-shadow: 0 12px 40px rgba(0,0,0,.6); transform: rotate(-6deg); animation: pola .7s cubic-bezier(.2,1.4,.4,1); font-weight: 800; text-align: center; font-size: 14px; pointer-events: none; }
+.polaroid img { width: 100%; display: block; margin-bottom: 8px; border: 1px solid #ddd; }
+.polaroid.out { transform: translateY(-120vh) rotate(20deg); transition: transform .7s ease-in; }
+@keyframes pola { from { transform: translateY(60vh) rotate(25deg) scale(.6); } to { transform: rotate(-6deg); } }
+.album { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; max-height: 60vh; overflow: auto; margin: 10px 0; }
+.aph { background: #fff; color: #111; padding: 6px 6px 8px; border-radius: 4px; text-decoration: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; transform: rotate(-1deg); }
+.aph:nth-child(2n) { transform: rotate(1.5deg); }
+.aph img { width: 100%; display: block; }
+.aph small { opacity: .6; font-weight: 400; }
+/* ===== llegada en bus y túnel con bengalas ===== */
+.ibus { position: absolute; left: 0; right: 0; bottom: 8vh; height: 150px; pointer-events: none; }
+.bus { position: absolute; bottom: 20px; left: -320px; width: 300px; height: 90px; background: var(--c, #e11d48); border-radius: 14px 30px 8px 8px; box-shadow: inset 0 -14px 0 rgba(0,0,0,.25); animation: busgo 5.5s ease-out forwards; display: flex; align-items: center; justify-content: center; }
+.bus::before { content: ''; position: absolute; top: 12px; left: 14px; right: 40px; height: 26px; background: repeating-linear-gradient(90deg, #bfe3ff 0 40px, transparent 40px 48px); border-radius: 4px; }
+.bus span { position: relative; top: 14px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 #000; font-size: 14px; }
+.bus i { position: absolute; bottom: -14px; width: 30px; height: 30px; border-radius: 50%; background: #111; border: 5px solid #555; }
+.bus i:nth-of-type(1) { left: 40px; } .bus i:nth-of-type(2) { right: 40px; }
+@keyframes busgo { 0% { left: -320px; } 70% { left: calc(50% - 150px); } 100% { left: calc(50% - 150px); } }
+.bfans { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 30px; letter-spacing: 12px; animation: fans .5s infinite alternate; }
+@keyframes fans { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+.btxt { position: absolute; top: -30px; left: 0; right: 0; text-align: center; font-weight: 900; font-size: 22px; color: #facc15; text-shadow: 0 2px 0 #000; }
+.itun { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.smoke { position: absolute; bottom: -10vh; width: 60vw; height: 60vh; border-radius: 50%; filter: blur(30px); opacity: .55; animation: smoke 6s ease-out infinite; }
+.smoke.s1 { left: -15vw; background: radial-gradient(circle, rgba(220,38,38,.9), transparent 65%); }
+.smoke.s2 { right: -15vw; background: radial-gradient(circle, rgba(250,204,21,.8), transparent 65%); animation-delay: .8s; }
+.smoke.s3 { left: 25vw; background: radial-gradient(circle, rgba(255,255,255,.6), transparent 65%); animation-delay: 1.6s; }
+@keyframes smoke { from { transform: translateY(20vh) scale(.6); } to { transform: translateY(-30vh) scale(1.4); opacity: 0; } }
+.flare { position: absolute; bottom: 12vh; width: 14px; height: 14px; border-radius: 50%; background: #ff4d00; box-shadow: 0 0 30px 14px rgba(255,77,0,.8); animation: flare .15s infinite alternate; }
+.flare.f1 { left: 12vw; } .flare.f2 { right: 12vw; }
+@keyframes flare { from { opacity: .7; transform: scale(.9); } to { opacity: 1; transform: scale(1.2); } }
+.ttxt { position: absolute; top: 14vh; left: 0; right: 0; text-align: center; font-size: clamp(22px, 3.4vw, 40px); font-weight: 900; color: #fff; text-shadow: 0 0 18px #ff4d00, 0 3px 0 #000; animation: tglow .8s infinite alternate; }
+.gcard { transform: scale(1.25); }
+.gwalk { position: absolute; left: 50%; bottom: 2vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; animation: gwalk 1.6s ease-out forwards; pointer-events: none; }
+.gwalk span { font-size: 64px; animation: fans .25s infinite alternate; }
+.gwalk b { font-size: 14px; background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 8px; }
+@keyframes gwalk { from { bottom: -12vh; transform: translateX(-50%) scale(1.4); } to { bottom: 14vh; transform: translateX(-50%) scale(.8); opacity: .9; } }
+/* ===== cinemáticas 3D: se esconde la interfaz y las tarjetas van abajo ===== */
+body.cine #ui, body.cine #hud, body.cine #labels { visibility: hidden; }
+body.cine .decx { background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,.75)); align-items: flex-end; padding-bottom: 3vh; }
+body.cine .decx .dmic { display: none; }
+body.cine .dcard { width: min(640px, 94vw); padding: 14px 18px; background: rgba(15,23,42,.92); }
+body.cine .dtitle { font-size: 20px; margin: 0 0 4px; }
+body.cine .dtext { font-size: 14px; margin-bottom: 6px; }
+.gala.g3d { background: transparent; justify-content: space-between; padding: 4vh 0 6vh; }
+.gala.g3d .gaward { margin-top: 0; min-height: 0; }
+.gala.g3d .gcard { transform: none; padding: 10px 28px; background: rgba(10,4,16,.8); }
+.gala.g3d .gtro { display: none; }
+.intro.pre .ibar, .intro.pre .icard, .intro.pre .ivenue, .intro.pre .irev { opacity: 0; }
+.intro .ibar, .intro .icard, .intro .ivenue { transition: opacity .5s; }
+.pretxt { position: absolute; top: 9vh; left: 0; right: 0; text-align: center; font-size: clamp(24px, 3.6vw, 44px); font-weight: 900; color: #facc15; text-shadow: 0 3px 0 #000, 0 0 20px rgba(0,0,0,.6); animation: tglow .8s infinite alternate; }
+.intro:not(.pre) .pretxt { display: none; }
+body:has(.intro.pre) #hud, body:has(.intro.pre) #labels { visibility: hidden; }

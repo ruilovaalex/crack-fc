@@ -116,7 +116,7 @@ export function buildFigure(o) {
     const p = new THREE.Group(); p.position.set(0, 1.56, z);
     add(p, prism(0.065, 0.055, 0.28, 6), sleeveM, 0, -0.13, 0);                 // manga
     add(p, prism(0.05, 0.04, 0.26, 6), longSleeve ? sleeveM : skin, 0, -0.39, 0); // antebrazo
-    const gloves = o.keeper || look.acc === 4; const hand = gloves ? flat('#ffffff') : skin;
+    const gloves = o.keeper || look.acc === 4; const hand = gloves ? flat(o.gloveC || '#ffffff') : skin;
     add(p, g(new THREE.BoxGeometry(gloves ? 0.09 : 0.06, gloves ? 0.12 : 0.1, gloves ? 0.07 : 0.05)), hand, 0, -0.57, 0);
     if (o.keeper) add(p, prism(0.052, 0.052, 0.03, 6), flat(o.jersey2 || '#222222'), 0, -0.5, 0);
     tilt.add(p); return p;

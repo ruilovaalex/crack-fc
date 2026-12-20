@@ -1,5 +1,6 @@
 // Modo carrera: escalera de ligas, sorteo de rivales, resultados, XP, periódico y guardado.
 // Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
+import { sanitizeExtras, settleAfterMatch } from './events.js';
 import { makeRng, clamp } from '../sim/const.js';
 import { POOLS, ALL_TEAMS, STAGES, PAPERS, teamById } from '../data/teams.js';
 
@@ -41,7 +42,8 @@ export function buyUpgrade(c, k) {
 // nivel de los compañeros bot según la etapa y las mejoras de su puesto
 export function mateLvFor(c, baseLv, role) {
   const u = c.up || {};
-  return Math.round((baseLv + 0.45 * (u[ROLE_UP[role]] || 0) + 0.15 * (u.fis || 0)) * 100) / 100;
+  const moral = Number.isFinite(+c.moral) ? +c.moral : 60; // moral del vestuario: los bots rinden un poco más o menos
+  return Math.round((baseLv + 0.45 * (u[ROLE_UP[role]] || 0) + 0.15 * (u.fis || 0) + (moral - 60) / 100 * 0.5) * 100) / 100;
 }
 // estadísticas de un humano con las mejoras de su puesto
 export function clubStats(c, prof, role) {
@@ -80,7 +82,7 @@ export function sanitizeLook(l = {}) {
   return {
     skin: hex(l.skin, '#c68642'), hair: int(l.hair, 0, 11, 1), hairC: hex(l.hairC, '#1a1a1a'),
     body: int(l.body, 0, 2, 1), height: int(l.height, 0, 2, 1), beard: int(l.beard, 0, 3, 0),
-    boots: hex(l.boots, '#111111'), acc: int(l.acc, 0, 4, 0), sleeve: int(l.sleeve, 0, 1, 0),
+    boots: hex(l.boots, '#111111'), acc: int(l.acc, 0, 4, 0), sleeve: int(l.sleeve, 0, 1, 0), celeb: int(l.celeb, 0, 5, 0),
   };
 }
 
@@ -104,6 +106,7 @@ export function newCareer(club = {}, seed = Date.now()) {
     tour: null, matchNo: 0, up: { por: 0, def: 0, med: 0, del: 0, fis: 0 },
     rivalry: {}, season: null, showcase: [],
   };
+  sanitizeExtras(c);
   startTour(c);
   return c;
 }
@@ -193,8 +196,10 @@ export function rivalryOf(c, id) {
   return { lost: v.lost, won: v.won, revenge: v.lost > v.won, hot: v.lost + v.won >= 2 };
 }
 export const AWARDS = [
-  { k: 'g', label: '👟 Goleador', unit: 'goles' }, { k: 'a', label: '🎯 Rey de las asistencias', unit: 'asist.' },
-  { k: 'mvp', label: '⭐ MVP de la temporada', unit: 'veces figura' }, { k: 'sv', label: '🧤 Muro', unit: 'atajadas' },
+  { k: 'mvp', label: '⚽ Balón de Oro del barrio', unit: 'veces figura' },
+  { k: 'g', label: '👟 Goleador', unit: 'goles' }, { k: 'a', label: '🎯 Mejor asistidor', unit: 'asist.' },
+  { k: 'tk', label: '🛡️ Mejor defensa', unit: 'quites' }, { k: 'sv', label: '🧤 Guante de oro', unit: 'atajadas' },
+  { k: 'miss', label: '🤡 Paquete del año (de broma)', unit: 'tiros errados' },
 ];
 // premios de la temporada que termina (un torneo, o cada 5 partidos en Leyenda)
 function seasonAwards(c, title, result) {
@@ -204,7 +209,7 @@ function seasonAwards(c, title, result) {
   const awards = [];
   for (const a of AWARDS) {
     let best = null;
-    for (const [k, v] of rows) { const val = v[a.k] || 0; if (val > 0 && (!best || val > best.val || (val === best.val && (v.g + v.a) > best.tb))) best = { ctl: k, name: c.players[k].name, val, tb: v.g + v.a }; }
+    for (const [k, v] of rows) { const val = a.k === 'miss' ? Math.max(0, (v.sh || 0) - (v.g || 0)) : (v[a.k] || 0); if (val > 0 && (!best || val > best.val || (val === best.val && (v.g + v.a) > best.tb))) best = { ctl: k, name: c.players[k].name, val, tb: v.g + v.a }; }
     if (best) awards.push({ k: a.k, label: a.label, name: best.name, val: best.val, unit: a.unit });
   }
   const entry = { title, result, at: Date.now(), awards };
@@ -247,7 +252,7 @@ export function recordResult(c, res) {
   for (const r of res.recs || []) {
     if (!r.ctl || !c.players[r.ctl]) continue;
     const s = c.season.st[r.ctl] || (c.season.st[r.ctl] = { g: 0, a: 0, sv: 0, mvp: 0, pj: 0 });
-    s.g += r.g || 0; s.a += r.a || 0; s.sv += r.sv || 0; s.pj++; if (res.mvpCtl === r.ctl) s.mvp++;
+    s.g += r.g || 0; s.a += r.a || 0; s.sv += r.sv || 0; s.pj++; s.tk = (s.tk || 0) + (r.tk || 0); s.sh = (s.sh || 0) + (r.sh || 0); if (res.mvpCtl === r.ctl) s.mvp++;
   }
   c.rivalry = c.rivalry || {};
   const rvBefore = rivalryOf(c, rival.id);
@@ -256,6 +261,8 @@ export function recordResult(c, res) {
   const revengeDone = win && rvBefore.revenge;
   const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1) + (revengeDone ? 60 * (c.stage + 1) : 0);
   c.money += money;
+  let settle = null;
+  try { settle = settleAfterMatch(c, res, win, draw); } catch { settle = null; }
   let outcome = 'continue';
   if (st.legend) {
     c.legend.played++;
@@ -291,8 +298,8 @@ export function recordResult(c, res) {
     startTour(c); // se repite el torneo con otro sorteo
   }
   const next = nextFixture(c);
-  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, rival, money, revengeDone, rvBefore, season });
-  return { kind: outcome, win, draw, xpGain, money, trophy, news, next, season, revengeDone };
+  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, rival, money, revengeDone, rvBefore, season, settle });
+  return { kind: outcome, win, draw, xpGain, money, trophy, news, next, season, revengeDone, settle };
 }
 
 /* ---------- periódico ---------- */
@@ -328,7 +335,7 @@ export function makeNews(c, o) {
     sub = `Perdieron ${sc}. El DT pidió calma y doble turno de entrenamiento.`;
   }
   const polemica = o.res.refErr > 0 ? pick(r, [`¡ESCÁNDALO! El árbitro vio una falta que solo existió en su cabeza. La hinchada pide lentes para el juez.`, `¿ÁRBITRO O TURISTA? Pitó al revés ${o.res.refErr} ${o.res.refErr > 1 ? 'veces' : 'vez'} y se fue escoltado.`, `El VAR del barrio (un señor con celular) confirma: el árbitro se equivocó.`]) : null;
-  const curio = o.res.dog ? '🐕 Un perro invadió la cancha y el árbitro tuvo que parar el partido. Nadie lo pudo marcar.' : pick(r, [
+  const curio = o.res.vuvu ? '📯 Un hincha no paró de sonar la vuvuzela los 90 minutos. Los vecinos ya presentaron una queja formal.' : o.res.gf_name ? `💋 La novia de ${o.res.gf_name} se metió a la cancha a apoyarlo y la foto ya es viral.` : o.res.dog ? '🐕 Un perro invadió la cancha y el árbitro tuvo que parar el partido. Nadie lo pudo marcar.' : pick(r, [
     'Un perro invadió la cancha y nadie lo pudo marcar.', 'El árbitro llegó en bus y casi no alcanza.',
     'La barra estrenó un bombo nuevo que suena a olla de encebollado.', 'Se vendieron más canguiles que entradas.',
     'El utilero jura que las medias de la suerte no se lavan.', 'Un vecino vio el partido desde el árbol de siempre.',
@@ -339,6 +346,9 @@ export function makeNews(c, o) {
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
     table: tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
     season: o.season || null, revenge: !!o.revengeDone, polemica,
+    extra: o.settle && Array.isArray(o.settle.lines) ? o.settle.lines.slice(0, 6) : [],
+    meters: { fame: c.fame, moral: c.moral, board: c.board }, streak: c.streak | 0,
+    vuvu: !!o.res.vuvu, grandpa: !!o.res.grandpa, gf: o.res.gf_name || null,
     nextRivalry: o.next && o.next.rivalry && o.next.rivalry.revenge ? o.next.rivalry.lost - o.next.rivalry.won : 0,
   };
 }
@@ -373,6 +383,7 @@ export function validateCareer(o) {
     o.showcase = Array.isArray(o.showcase) ? o.showcase.filter((e) => e && typeof e.title === 'string' && Array.isArray(e.awards)).slice(-30) : [];
     for (const e of o.showcase) e.awards = e.awards.filter((a) => a && typeof a.name === 'string').map((a) => ({ ...a, name: sanitizeName(a.name), label: String(a.label || '').slice(0, 40), val: +a.val || 0 }));
     o.season = o.season && typeof o.season === 'object' && o.season.st && typeof o.season.st === 'object' ? o.season : null;
+    sanitizeExtras(o);
     return o;
   } catch { return null; }
 }

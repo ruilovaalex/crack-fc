@@ -6,6 +6,8 @@ import { buildVenue, disposeVenue } from './stadium.js';
 import { initFx, fxFrame, trailColor } from './fx.js';
 import { initAim, aimFrame } from './aim.js';
 import { penaltyTaker } from '../sim/match.js';
+import { initCine, cineFrame } from './cine.js';
+export { cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind } from './cine.js';
 
 const penCam = new THREE.Vector3(0, 27, 30); let penOn = false, penHold = 0, penLast = -1;
 let renderer, scene, camera, sun, hemi, canvas, venue = null, sunOff = [-18, 40, 24];
@@ -34,6 +36,7 @@ export function initRender(cv, labels) {
   sun = new THREE.DirectionalLight('#fff3d6', 2.6); sun.position.set(-18, 40, 24); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 32, bottom: -32, near: 5, far: 130 }); sun.shadow.bias = -0.0004;
   scene.add(sun); scene.add(sun.target);
+  initCine({ renderer, buildFigure, animFig: (...x) => animFig(...x), botLook: (sd) => botLook(sd) });
 
   // porterías
   const white = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.4 });
@@ -111,6 +114,103 @@ function dogFrame(m, t) {
 }
 // foto: renderiza este cuadro y devuelve la imagen
 export function snapshotJPG() { try { renderer.render(scene, camera); return canvas.toDataURL('image/jpeg', 0.88); } catch { return null; } }
+// ===== EVENTOS ESPECIALES EN 3D: novia, dron + utilero, abuelito, apagón =====
+let gfFig = null, heart = null, droneG = null, utilFig = null, gpFig = null, gpT = 0, gpDur = 2.4, phones = null, lightK = 1, baseSun = 2.6, baseHemi = 1.5;
+const emojiTex = (ch) => mkTex(128, 128, (c) => { c.font = '96px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, 64, 70); });
+function personFig(o) { const f = buildFigure(o); f.root.visible = false; scene.add(f.root); return f; }
+function fakeP(i, vx, vz, anim) { return { i, vx, vz, anim, chgT: 0, runPh: 0, celeb: 0 }; }
+function gfFrame(m, t, dt) {
+  if (!m || !m.gf || !figs[m.gf.i]) { if (gfFig) gfFig.root.visible = false; if (heart) heart.visible = false; return; }
+  if (!gfFig) gfFig = personFig({ jersey: '#ec4899', jersey2: '#ffffff', shorts: '#1e293b', socks: '#ffffff', pattern: 'liso', num: 7, numCol: '#fff', crest: '', look: { skin: '#e0ac69', hair: 7, hairC: '#3a2410', body: 0, height: 0, beard: 0, boots: '#ffffff', acc: 0, sleeve: 1 } });
+  if (!heart) { heart = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex('💋'), transparent: true, depthWrite: false })); heart.scale.set(1.4, 1.4, 1); scene.add(heart); }
+  const s = figs[m.gf.i], k = clamp(m.gf.t / 1.7, 0, 1), sx = s.rx + 3, sz = Math.sign(s.rz || 1) * (WD + 1.5);
+  const tx = s.rx + 0.65, tz = s.rz + 0.15, x = sx + (tx - sx) * k, z = sz + (tz - sz) * k;
+  const f = gfFig; f.root.visible = true;
+  const vx = k < 1 ? (tx - sx) / 1.7 : 0, vz = k < 1 ? (tz - sz) / 1.7 : 0;
+  f.rx = x; f.rz = z; f.rf = k < 1 ? Math.atan2(vz, vx) : Math.atan2(s.rz - z, s.rx - x);
+  animFig(f, fakeP(98, vx, vz, k < 1 ? 0 : 8), t, dt);
+  heart.visible = k >= 1; heart.position.set((x + s.rx) / 2, 2.6 + Math.sin(t * 4) * 0.12, (z + s.rz) / 2);
+}
+function droneFrame(m, t, dt) {
+  const on = m && m.dog && m.dog.kind === 'drone';
+  if (!on) { if (droneG) droneG.visible = false; if (utilFig) utilFig.root.visible = false; return; }
+  if (!droneG) {
+    droneG = new THREE.Group(); const dk = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.4 }), rd = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 1 });
+    droneG.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.5), dk));
+    droneG.userData.rot = [];
+    for (const [x, z] of [[0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.08), dk); arm.position.set(x, 0.05, z); droneG.add(arm); const r = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.06), dk); r.position.set(x, 0.12, z); droneG.add(r); droneG.userData.rot.push(r); }
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), rd); led.position.set(0, -0.08, 0.2); droneG.add(led);
+    droneG.scale.setScalar(1.6); scene.add(droneG);
+  }
+  if (!utilFig) utilFig = personFig({ jersey: '#f97316', jersey2: '#facc15', shorts: '#1e3a8a', socks: '#111111', pattern: 'franja', num: 0, numCol: '#111', crest: 'UT', look: { skin: '#8d5524', hair: 0, hairC: '#111', body: 2, height: 1, beard: 3, boots: '#111', acc: 0, sleeve: 1 } });
+  const d = m.dog; droneG.visible = true; droneG.position.set(d.x, 3.6 + Math.sin(t * 3) * 0.3, d.z); droneG.rotation.y = t * 0.8;
+  for (const r of droneG.userData.rot) r.rotation.y = t * 40;
+  const f = utilFig; f.root.visible = true; const px = f.rx, pz = f.rz;
+  const tx = d.x - 1.5, tz = d.z - d.dir * 2.5; if (f._t == null || d.t < 0.1) { f.rx = d.x - 3; f.rz = -d.dir * (WD + 3); }
+  f.rx += (tx - f.rx) * Math.min(1, dt * 2.2); f.rz += (tz - f.rz) * Math.min(1, dt * 2.2); f._t = d.t;
+  const vx = (f.rx - px) / Math.max(dt, 1e-3), vz = (f.rz - pz) / Math.max(dt, 1e-3); f.rf = Math.atan2(vz, vx);
+  animFig(f, fakeP(97, vx, vz, 0), t, dt); f.armL.rotation.z = -2.7; f.armR.rotation.z = 2.7;
+}
+function grandpaSpot() {
+  let best = null;
+  for (const c of crowdBase) { if (c[2] > 0) continue; const s = Math.abs(c[0] - 6) + Math.abs(c[2]) * 0.6; if (!best || s < best.s) best = { c, s }; }
+  return best ? best.c : [6, 0.5, -(WD + 3)];
+}
+export function grandpaCam(sec = 2.4) { gpT = gpDur = sec; }
+function grandpaFrame(m, t, dt) {
+  if (gpT <= 0) { if (gpFig) gpFig.root.visible = false; return false; }
+  if (!gpFig) gpFig = personFig({ jersey: '#e11d48', jersey2: '#ffffff', shorts: '#4b5563', socks: '#ffffff', pattern: 'rayas', num: 80, numCol: '#fff', crest: '', look: { skin: '#e0ac69', hair: 1, hairC: '#d1d5db', body: 2, height: 0, beard: 3, boots: '#3b2414', acc: 2, sleeve: 0 } });
+  const c = grandpaSpot(), f = gpFig; f.root.visible = true; f.rx = c[0]; f.rz = c[2] + 0.6; f.rf = Math.PI / 2;
+  animFig(f, fakeP(96, 0, 0, 8), t, dt);
+  gpT = Math.max(0, gpT - dt);
+  camera.position.set(c[0] + 2.2, c[1] + 2.4, c[2] + 6.5); camera.lookAt(c[0], c[1] + 1.2, c[2] + 0.6);
+  return true;
+}
+function blackoutFrame(m, t, dt) {
+  const on = !!(m && m.dog && m.dog.kind === 'blackout');
+  lightK += ((on ? 0.12 : 1) - lightK) * Math.min(1, dt * (on ? 6 : 2));
+  if (Math.abs(lightK - 1) > 0.005 || on) { sun.intensity = baseSun * lightK; hemi.intensity = baseHemi * Math.max(0.25, lightK); if (nightG) nightG.visible = lightK > 0.6; }
+  if (on && !phones && crowdBase.length) {
+    const n = Math.min(500, crowdBase.length), pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const c = crowdBase[Math.floor(i * crowdBase.length / n)]; pos[i * 3] = c[0]; pos[i * 3 + 1] = c[1] + 1.1; pos[i * 3 + 2] = c[2]; }
+    const gq = new THREE.BufferGeometry(); gq.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    phones = new THREE.Points(gq, new THREE.PointsMaterial({ color: '#fff8dc', size: 0.9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(phones);
+  }
+  if (phones) { phones.visible = on || lightK < 0.6; phones.material.opacity = 0.6 + Math.sin(t * 9) * 0.3; }
+}
+export function setRainNow() { try { if (venue) { applyWeather('rain', venue.env); baseSun = sun.intensity; baseHemi = hemi.intensity; } } catch { /* */ } }
+let prevCel = 0, prevCelT = 0;
+export function setPreviewAnim(anim, celeb) { prevCel = celeb | 0; prevCelT = 2.6; }
+export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador'];
+// ===== HINCHADA: cabezas, banderas y bengalas (todo dentro del grupo del estadio, se borra con él) =====
+let crowdX = null, olaT = 0, hypeK = 0;
+function buildCrowdExtras(v, spec) {
+  crowdX = null; const base = v.crowdBase; if (!base || !base.length) return;
+  const N = base.length, SK = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), new THREE.MeshStandardMaterial({ roughness: 0.8 }), N);
+  const col = new THREE.Color(); for (let i = 0; i < N; i++) { heads.setColorAt(i, col.set(SK[i % SK.length])); tmpM.makeTranslation(base[i][0], base[i][1] + 0.52, base[i][2]); heads.setMatrixAt(i, tmpM); }
+  v.group.add(heads);
+  const hc = (spec.home && spec.home.colors) || ['#e11d48', '#ffffff'], ac = (spec.away && spec.away.colors) || ['#2563eb', '#ffffff'];
+  const flags = []; const nF = Math.min(14, Math.floor(N / 25));
+  for (let k = 0; k < nF; k++) {
+    const c = base[Math.floor((k + 0.5) * N / nF)], cs = k % 4 === 3 ? ac : hc;
+    const tx = mkTex(64, 40, (x, w, h) => { x.fillStyle = cs[0]; x.fillRect(0, 0, w, h); x.fillStyle = cs[1] || '#fff'; x.fillRect(0, h * 0.36, w, h * 0.28); });
+    const g = new THREE.PlaneGeometry(1.5, 0.95, 8, 1); g.translate(0.75, 0, 0);
+    const fm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.9 })); fm.position.set(c[0], c[1] + 1.6, c[2]); fm.rotation.y = Math.atan2(c[0], c[2]) + Math.PI / 2; v.group.add(fm);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 4), new THREE.MeshStandardMaterial({ color: '#dddddd' })); pole.position.set(c[0], c[1] + 1.1, c[2]); v.group.add(pole);
+    flags.push({ g, p0: g.attributes.position.array.slice(), ph: k * 1.7, fm });
+  }
+  const ft = mkTex(64, 64, (x) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, '#ff4400'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); });
+  const fronts = base.filter((c) => Math.abs(c[2]) < WD + 6 && Math.abs(c[0]) < L).slice(0, 400);
+  const flares = []; for (let k = 0; k < 8 && fronts.length; k++) { const c = fronts[Math.floor(Math.random() * fronts.length)]; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(c[0], c[1] + 1.3, c[2]); sp.scale.setScalar(1.6); sp.visible = false; v.group.add(sp); flares.push(sp); }
+  crowdX = { heads, flags, flares, flareT: 0 };
+}
+function crowdXFrame(t, dt, cheer) {
+  for (const f of crowdX.flags) { const a = f.g.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const u = f.p0[i] / 1.5; a[i + 2] = Math.sin(t * 5 + u * 5 + f.ph) * 0.22 * u; } f.g.attributes.position.needsUpdate = true; f.fm.rotation.z = Math.sin(t * 1.5 + f.ph) * 0.12; }
+  if (cheer) crowdX.flareT = 6; else crowdX.flareT = Math.max(0, crowdX.flareT - dt);
+  const on = crowdX.flareT > 0;
+  for (const [i, s] of crowdX.flares.entries()) { s.visible = on; if (on) s.scale.setScalar(1.4 + Math.sin(t * 37 + i * 2) * 0.25 + Math.random() * 0.2); }
+}
 let nightG = null;
 function applyNight(on, e) {
   if (nightG) { scene.remove(nightG); nightG.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); nightG = null; }
@@ -146,12 +246,14 @@ export function setVenue(spec) {
     if (venue) disposeVenue(venue);
     venue = v; scene.add(v.group);
     crowd = v.crowd; crowdBase = v.crowdBase;
+    try { buildCrowdExtras(v, spec || {}); } catch (er) { console.warn('hinchada', er); crowdX = null; }
     const e = v.env;
     scene.background = new THREE.Color(e.sky); scene.fog = new THREE.Fog(e.sky, e.fog[0], e.fog[1]);
     hemi.color.set(e.hemi[0]); hemi.groundColor.set(e.hemi[1]); hemi.intensity = e.hemi[2];
     sun.color.set(e.sun[0]); sun.intensity = e.sun[1]; sunOff = e.sunPos; sun.position.set(...e.sunPos);
     try { applyNight(!!(spec && spec.night), e); } catch (er) { console.warn('noche', er); }
     try { applyWeather((spec && spec.weather) || 'clear', e); } catch (er) { console.warn('clima', er); }
+    baseSun = sun.intensity; baseHemi = hemi.intensity; lightK = 1; if (phones) { scene.remove(phones); phones.geometry.dispose(); phones = null; }
     return v.title;
   } catch (err) { console.warn('estadio', err); return ''; }
 }
@@ -181,11 +283,14 @@ export function setupTeams(m, teams) {
   let c0 = teams[0].colors || ['#e11d48', '#ffffff'], c1 = teams[1].colors || ['#2563eb', '#ffffff'];
   if (similar(c0[0], c1[0])) c1 = [c1[1], c1[0]];
   if (similar(c0[0], c1[0])) c1 = ['#ffffff', '#111111'];
-  const cols = [c0, c1];
+  const cols = [c0, c1], gear = teams[0].gear || {};
+  try { ballMesh.material.color.set(gear.ball ? '#f5c542' : '#ffffff'); ballMesh.material.metalness = gear.ball ? 0.6 : 0; ballMesh.material.emissive && ballMesh.material.emissive.set(gear.ball ? '#3a2600' : '#000000'); } catch { /* */ }
   for (const p of m.P) {
     const cc = cols[p.t], keeper = p.role === 'POR';
+    let lk = p.look || botLook(p.i + p.t * 31);
+    if (p.t === 0 && p.human && gear.boots) lk = { ...lk, boots: '#e8b923' };
     const pat = teams[p.t].pattern || PATTERNS[(teams[p.t].name || '').length % PATTERNS.length];
-    const f = buildFigure({ jersey: keeper ? KEEPER_C[p.t] : cc[0], jersey2: keeper ? '#222222' : cc[1], sleeveC: keeper ? '#222222' : undefined, shorts: keeper ? '#222' : cc[1], socks: keeper ? KEEPER_C[p.t] : cc[1], pattern: keeper ? 'hombros' : pat, num: p.num, numCol: keeper ? '#111' : undefined, crest: keeper ? '' : (teams[p.t].name || '').slice(0, 2).toUpperCase(), look: p.look || botLook(p.i + p.t * 31), keeper });
+    const f = buildFigure({ jersey: keeper ? KEEPER_C[p.t] : cc[0], jersey2: keeper ? '#222222' : cc[1], sleeveC: keeper ? '#222222' : undefined, shorts: keeper ? '#222' : cc[1], socks: keeper ? KEEPER_C[p.t] : cc[1], pattern: keeper ? 'hombros' : pat, num: p.num, numCol: keeper ? '#111' : undefined, crest: keeper ? '' : (teams[p.t].name || '').slice(0, 2).toUpperCase(), look: lk, keeper, gloveC: keeper && p.t === 0 && gear.gloves ? '#f5c542' : undefined });
     f.rx = p.x; f.rz = p.z; f.rf = p.f;
     scene.add(f.root); figs.push(f);
     const b = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.position.y = 0.025; scene.add(b); blobs.push(b);
@@ -225,7 +330,16 @@ function animFig(f, p, t, dt) {
   else if (st === 5) { f.tilt.rotation.x = 0.45; lL = 0.6; lR = -0.6; f.tilt.rotation.z = -0.1; }
   else if (st === 6) { f.tilt.rotation.y = clamp(at / 0.55, 0, 1) * Math.PI * 2; lL = Math.sin(ph * 2) * 0.9; lR = -lL; f.tilt.rotation.z = -0.1; }
   else if (st === 7) { f.tilt.rotation.z = -1.45; f.tilt.position.set(0.35, -0.5, 0); lL = 0.3; lR = -0.2; aL = 2.4; aR = 2.6; }
-  else if (st === 8) { f.tilt.position.y = Math.abs(Math.sin(t * 7 + p.i)) * 0.55; aL = -2.9; aR = 2.9; lL = Math.sin(t * 14) * 0.4; lR = -lL; }
+  else if (st === 8) {
+    const cel = p.celeb | 0;
+    if (cel === 1) { f.tilt.rotation.z = Math.sin(t * 8) * 0.25; f.tilt.rotation.y = Math.sin(t * 4) * 0.6; f.tilt.position.y = Math.abs(Math.sin(t * 8)) * 0.12; aL = -1.6 + Math.sin(t * 8) * 1.2; aR = 1.6 - Math.cos(t * 8) * 1.2; lL = Math.sin(t * 8) * 0.5; lR = -lL; } // baile
+    else if (cel === 2) { f.tilt.rotation.x = Math.sin(t * 3) * 0.45; f.tilt.rotation.z = -0.25; aL = -1.57; aR = 1.57; f.armL.rotation.x = -1.4; f.armR.rotation.x = 1.4; } // avioncito
+    else if (cel === 3) { f.tilt.position.y = -0.42; f.tilt.rotation.z = -0.35; lL = 1.6; lR = 1.6; aL = -2.8; aR = 2.8; } // de rodillas
+    else if (cel === 4) { aL = -3.0; aR = 0.2; f.tilt.rotation.z = -0.15; lL = lR = 0; f.tilt.position.y = Math.abs(Math.sin(t * 2)) * 0.05; } // señala al cielo
+    else if (cel === 5) { const q = Math.floor(t * 4) % 2; aL = q ? -1.57 : 0; aR = q ? 0 : 1.57; f.tilt.rotation.y = q ? 0.4 : -0.4; lL = q ? 0.3 : 0; lR = q ? 0 : 0.3; } // robot
+    else { f.tilt.position.y = Math.abs(Math.sin(t * 7 + p.i)) * 0.55; aL = -2.9; aR = 2.9; lL = Math.sin(t * 14) * 0.4; lR = -lL; }
+  }
+  else if (st === 14) { const s2 = Math.sin(t * 11 + p.i); f.tilt.rotation.z = 0.25 + s2 * 0.12; aL = -1.5 + s2 * 0.5; aR = 1.5 + s2 * 0.5; f.armL.rotation.x = -0.6; f.armR.rotation.x = 0.6; lL = 0.35; lR = -0.25; } // empujones
   else if (st === 9) { f.tilt.rotation.z = 1.7; f.tilt.position.set(-0.15, 0.55, 0); lL = -0.7; lR = 1.7; aL = -1.5; aR = -1.2; }
   else if (st === 10) { f.tilt.rotation.z = 0.5; f.tilt.position.set(0, -0.2, 0); lL = -0.3; lR = 0.2; aL = -0.4; aR = 0.4; }
   else if (st === 11) { // estirada de arquero: despega, vuela de lado con los brazos estirados y cae
@@ -276,7 +390,7 @@ export function startCup(sec) {
 export function stopCup() { cupT = 0; if (cupObj && cupObj.parent) cupObj.parent.remove(cupObj); }
 export function cupActive() { return cupT > 0; }
 export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
-export function toggleCam() { camMode = (camMode + 1) % 2; return camMode; }
+export function toggleCam() { camMode = (camMode + 1) % 4; return camMode; }
 export function confetti(team) {
   confLife = 4; conf.visible = true;
   const pal = [[1, 0.2, 0.2], [0.2, 0.5, 1], [1, 0.85, 0.2], [1, 1, 1], [0.2, 1, 0.5]]; const col = confGeo.attributes.color.array;
@@ -298,15 +412,27 @@ export function setPreview(o) {
 /* ---------- dibujar ---------- */
 // m: partido (o null en menús). me: índice del jugador local (-1 ninguno). smooth: suavizado (invitados)
 export function draw(m, dt, t, me, opts = {}) {
-  // público
+  if (cineFrame(dt, t)) { for (const l of labelEls) l.style.display = 'none'; return; } // cinemática 3D a pantalla completa
+  // público: saltan con los goles, se paran cuando hay peligro, hacen la ola, flamean banderas y prenden bengalas
+  const hype = m && m.ph === 'play' && Math.abs(m.ball.x) > L - 10 ? 1 : 0;
+  hypeK += (hype - hypeK) * Math.min(1, dt * 2);
+  if (m && m.ph === 'play' && olaT <= 0 && Math.random() < dt / 40) olaT = 7;
+  if (olaT > 0) olaT -= dt;
+  const olaW = -Math.PI + (1 - olaT / 7) * Math.PI * 3;
+  const hd = crowdX && crowdX.heads;
   for (let i = 0; i < crowdBase.length; i++) {
-    const c = crowdBase[i]; const jump = opts.cheer ? Math.abs(Math.sin(t * 9 + c[3])) * 0.5 : Math.abs(Math.sin(t * 2 + c[3])) * 0.06;
+    const c = crowdBase[i];
+    let jump = opts.cheer ? Math.abs(Math.sin(t * 9 + c[3])) * 0.5 : Math.abs(Math.sin(t * 2 + c[3])) * (0.06 + hypeK * 0.14);
+    if (olaT > 0 && !opts.cheer) { const d = Math.atan2(c[2], c[0]) - olaW; const w = Math.cos(Math.atan2(Math.sin(d), Math.cos(d))); if (w > 0.85) jump += (w - 0.85) / 0.15 * 0.6; }
     tmpM.makeTranslation(c[0], c[1] + jump, c[2]); crowd.setMatrixAt(i, tmpM);
+    if (hd) { tmpM.makeTranslation(c[0], c[1] + jump + 0.52, c[2]); hd.setMatrixAt(i, tmpM); }
   }
-  crowd.instanceMatrix.needsUpdate = true;
+  crowd.instanceMatrix.needsUpdate = true; if (hd) hd.instanceMatrix.needsUpdate = true;
+  if (crowdX) { try { crowdXFrame(t, dt, !!opts.cheer); } catch { /* */ } }
   // confeti
   try { rainFrame(dt); } catch { /* */ }
-  try { dogFrame(m, t); } catch { /* */ }
+  try { dogFrame(m && m.dog && m.dog.kind === 'dog' ? m : null, t); } catch { /* */ }
+  try { gfFrame(m, t, dt); droneFrame(m, t, dt); blackoutFrame(m, t, dt); } catch { /* */ }
   if (confLife > 0) {
     confLife -= dt;
     for (let i = 0; i < confPos.length / 3; i++) { confVel[i * 3 + 1] -= 6 * dt; confVel[i * 3] *= 0.99; confVel[i * 3 + 2] *= 0.99; for (let k = 0; k < 3; k++) confPos[i * 3 + k] += confVel[i * 3 + k] * dt; if (confPos[i * 3 + 1] < 0) confPos[i * 3 + 1] = 0; }
@@ -320,7 +446,8 @@ export function draw(m, dt, t, me, opts = {}) {
     if (preview) {
       preview.root.visible = true; preview.root.position.set(0, 0, 0); preview.root.rotation.y = t * 0.6;
       preview.f = preview.f || { anim: 0 };
-      animFig(preview, { i: 0, vx: 0, vz: 0, anim: opts.previewAnim ?? 0, chgT: 0, runPh: 0 }, t, dt);
+      prevCelT = Math.max(0, prevCelT - dt);
+      animFig(preview, { i: 0, vx: 0, vz: 0, anim: prevCelT > 0 ? 8 : (opts.previewAnim ?? 0), celeb: prevCel, chgT: 0, runPh: 0 }, t, dt);
       preview.root.rotation.y = t * 0.6; preview.root.position.set(0, 0, 0);
       camera.position.set(1.1, 1.5, 4.6); camera.lookAt(1.1, 1.0, 0); // muñeco a la izquierda, panel a la derecha
     } else {
@@ -339,8 +466,9 @@ export function draw(m, dt, t, me, opts = {}) {
     let df = p.f - f.rf; df = Math.atan2(Math.sin(df), Math.cos(df)); f.rf += df * Math.min(1, dt * 18);
     animFig(f, p, t, dt);
     blobs[i].position.set(f.rx, 0.025, f.rz);
-    rings[i].visible = p.human; rings[i].position.set(f.rx, 0.04, f.rz);
-    rings[i].material.color.set(i === me ? '#ffd62e' : '#7dd3fc');
+    rings[i].visible = p.human || p.star; rings[i].position.set(f.rx, 0.04, f.rz);
+    rings[i].material.color.set(i === me ? '#ffd62e' : p.human ? '#7dd3fc' : '#ff9d00');
+    if (p.star && !p.human) { rings[i].material.opacity = 0.55 + Math.sin(t * 6) * 0.35; rings[i].scale.setScalar(1.1 + Math.sin(t * 6) * 0.12); } else { rings[i].material.opacity = 0.9; rings[i].scale.setScalar(1); }
   });
   // balón (los invitados extrapolan un poco con la velocidad)
   const b = m.ball;
@@ -393,6 +521,9 @@ export function draw(m, dt, t, me, opts = {}) {
     penOn = true;
   }
   else if (introT > 0 || cupT > 0) { /* presentación / copa */ }
+  else if (grandpaFrame(m, t, dt)) { /* el abuelito festeja */ }
+  else if (camMode === 2) { if (penOn) penOn = false; camera.position.set(cx * 0.95 + rnd(), 9 - goalZoom * 1.5 + rnd(), 23 - goalZoom * 3 + rnd()); camera.lookAt(cx * 0.95, 0.6, 0); }
+  else if (camMode === 3 && me >= 0 && figs[me]) { if (penOn) penOn = false; const f = figs[me], sg = m.P[me].t === 0 ? 1 : -1; const tx = f.rx - sg * 10, tz = f.rz * 0.8; penCam.x += (tx - penCam.x) * Math.min(1, dt * 4); penCam.y += (7 - penCam.y) * Math.min(1, dt * 4); penCam.z += (tz - penCam.z) * Math.min(1, dt * 4); camera.position.set(penCam.x + rnd(), penCam.y + rnd(), penCam.z + rnd()); camera.lookAt(f.rx + sg * 7, 0.5, f.rz * 0.5); }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
   sun.position.set(cx + sunOff[0], sunOff[1], sunOff[2]); sun.target.position.set(cx, 0, 0);

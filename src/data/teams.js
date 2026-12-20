@@ -129,7 +129,7 @@ const MUNDO = [
   ['Monterrey Rayado Norteño', 'MRN', '#1e3a8a', '#ffffff', 'Los Rayados', 'Machaca Funes'],
 ];
 
-const STYLES = ['equilibrado', 'defensivo', 'presión alta', 'contraataque', 'por bandas'];
+const STYLES = ['equilibrado', 'defensivo', 'presión alta', 'contraataque', 'por bandas', 'toque corto', 'pelotazo'];
 
 function build(list, tier, lvMin, lvMax, seed) {
   const r = makeRng(seed);
@@ -148,6 +148,35 @@ export const POOLS = {
   mundo: build(MUNDO, 'mundo', 9, 10, 55),
 };
 export const ALL_TEAMS = Object.values(POOLS).flat();
+
+// ===== PLANTELES PROPIOS: cada equipo tiene sus 4 jugadores fijos (+ su estrella), sin repetirse entre equipos =====
+const APODOS = ['Chino', 'Negro', 'Flaco', 'Gordo', 'Pibe', 'Cholo', 'Mono', 'Pato', 'Toro', 'Lobo', 'Tigre', 'Puma', 'Burro', 'Conejo', 'Chivo', 'Gallo', 'Pollo', 'Mosca', 'Bala', 'Rayo', 'Trueno', 'Tanque', 'Muro', 'Roca', 'Pulpo', 'Gato', 'Zorro', 'Oso', 'Cuy', 'Cangrejo', 'Choclo', 'Mote', 'Yuca', 'Chifle', 'Bolón', 'Pan', 'Queso', 'Mango', 'Coco', 'Pepino', 'Topo', 'Grillo', 'Chulla', 'Guagua', 'Ñato', 'Calvo', 'Rulo', 'Pecas', 'Mudo', 'Profe'];
+const APELLIDOS = ['Caicedo', 'Valencia', 'Estupiñán', 'Plata', 'Hincapié', 'Preciado', 'Méndez', 'Arboleda', 'Cifuentes', 'Ibarra', 'Mena', 'Quiñónez', 'Castillo', 'Angulo', 'Bolaños', 'Ayoví', 'Corozo', 'Minda', 'Guerrón', 'Chalá', 'Reasco', 'Tenorio', 'Benítez', 'Delgado', 'Montaño', 'Cortez', 'Salazar', 'Espinoza', 'Cevallos', 'Pazmiño', 'Palacios', 'Vera', 'Lara', 'Rojas', 'Guagua', 'Achilier', 'Erazo', 'Noboa', 'Ordóñez', 'Mina', 'Ramírez', 'Torres', 'Paredes', 'Zambrano', 'Andrade', 'Tituaña', 'Chicaiza', 'Toapanta', 'Guamán', 'Yépez'];
+let _squads = null;
+function allSquads() {
+  if (_squads) return _squads;
+  const r = makeRng(777), combos = [];
+  for (const a of APODOS) for (const s of APELLIDOS) combos.push(a + ' ' + s);
+  for (let i = combos.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [combos[i], combos[j]] = [combos[j], combos[i]]; }
+  _squads = {}; let k = 0;
+  for (const t of ALL_TEAMS) _squads[t.id] = [combos[k++], combos[k++], combos[k++], combos[k++]];
+  _squads._next = k; _squads._combos = combos;
+  return _squads;
+}
+// nombres fijos del rival: [arquero, defensa, medio, medio] + la estrella (delantero)
+export function squadOf(team) {
+  if (!team) return null;
+  const q = allSquads()[team.id];
+  return q ? [...q, team.star] : null;
+}
+// los bots de tu club también tienen nombre fijo (sale del código del club, no se guarda nada)
+export function clubSquad(code) {
+  const S = allSquads(), r = makeRng([...String(code || 'CLUB')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7));
+  const pool = S._combos.slice(S._next), out = [];
+  while (out.length < 5) { const n = pool[Math.floor(r() * pool.length)]; if (!out.includes(n)) out.push(n); }
+  return out;
+}
+export const STYLE_LBL = { equilibrado: '⚖️ Equilibrado', defensivo: '🧱 Defensivo', 'presión alta': '🔥 Presión alta', contraataque: '⚡ Contraataque', 'por bandas': '↔️ Por bandas', 'toque corto': '🎯 Toque corto', pelotazo: '🚀 Pelotazo' };
 export const teamById = (id) => ALL_TEAMS.find((t) => t.id === id) || null;
 
 // group: partidos de fase de grupos; need: puntos para pasar a la eliminatoria; ko: rondas eliminatorias.

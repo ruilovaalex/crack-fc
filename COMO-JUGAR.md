@@ -64,3 +64,11 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 
 ## Clima
 Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.
+
+## Novedades
+- **Teclas:** en el menú, "Configurar teclas" (cada uno en su PC). **C** cambia de cámara (normal, aérea, TV, detrás de tu jugador).
+- **Shift cerca del rival** = hombro: gana el más fuerte; por detrás es falta.
+- **Festejo de gol:** elígelo en "Editar mi jugador".
+- **Decisiones:** a veces hay entrevista antes del partido o algo después (camiseta, escándalo, patrocinio). Responde uno de los que están en la sala, al azar; los demás miran.
+- **Estadio y utilería:** se compran en la sala con monedas (solo el que abre la sala).
+- **Álbum de recuerdos:** fotos de copas, de la novia y del equipo antes de las finales; se guarda en cada PC.
