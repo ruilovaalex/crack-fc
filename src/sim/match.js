@@ -163,6 +163,12 @@ export function doShot(m, p, c, opts = {}) {
   if (holdKick || (p.role === 'POR' && dg > 32)) {
     sp = 15 + 13 * c; vy = 7 + 4 * c; kind = 4;
   } else {
+    // AUTOAPUNTADO (humanos): en campo rival y a menos de ~5 cuadros (20 m) del arco, si pateas
+    // mirando de costado el tiro igual va al arco (no se aplica si pateas hacia atrás).
+    {
+      const ang0 = Math.atan2(-p.z, gx - p.x), df0 = adiff(ang0, a0);
+      if (p.human && !opts.dir && Math.sign(gx) * p.x > 0 && Math.abs(gx - p.x) < 20 && Math.abs(df0) >= 1.05 && Math.abs(df0) < 2.4) a0 = ang0;
+    }
     // Puntería con flechas: recto = donde apuntas; diagonal = a la esquina de ese lado.
     const ang = Math.atan2(-p.z, gx - p.x), df = adiff(ang, a0);
     if (Math.abs(df) < 1.05) {
