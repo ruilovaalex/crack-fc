@@ -529,6 +529,8 @@ const CONTROLS = () => [
     [keysOf('pass'), 'Pase (mantén = largo)'],
     [keysOf('run'), 'Correr'],
     [keysOf('drib'), 'Regate'],
+    [keysOf('shoot'), 'Balón alto: cabezazo / chilena (de espaldas)'],
+    [keysOf('pass'), 'Desde la banda (mantén): centro'],
   ]],
   ['🛡️ DEFENDIENDO', [
     [keysOf('pass'), 'Barrida'],
@@ -637,7 +639,7 @@ function handleEvent(e) {
     case 'call': tone(900, 1200, 0.08, 'sine', 0.06); if (e.i === G.me) toast('🙋 ¡DÁMELA!', 0); else if (G.m && e.by === G.me) toast('🙋 ' + G.m.P[e.i].name + ' PIDE EL PASE (S)', 0); break;
     case 'whistle': whistle(); break;
     case 'goal':
-      toast(e.own ? '¡AUTOGOL!' : '¡GOOOOL! ' + e.name, e.team); crowd(0.3, 4); shake(1.2); confetti(e.team);
+      { const KD = { cabeza: '¡DE CABEZA! ', chilena: '🚲 ¡DE CHILENA! ', palomita: '¡DE PALOMITA! ', tijera: '✂️ ¡DE TIJERA! ', volea: '¡DE VOLEA! ', picadita: '¡PICADITA! ' }; toast(e.own ? '¡AUTOGOL!' : (KD[e.kd] || '') + '¡GOOOOL! ' + e.name, e.team); } crowd(0.3, 4); shake(1.2); confetti(e.team);
       if (!sfx('gol', 1.1)) [0, 0.15, 0.3, 0.5].forEach((d, i) => setTimeout(() => tone(400 + i * 120, 420 + i * 120, 0.3, 'triangle', 0.16), d * 1000));
       if (e.team === 0 && !e.own) G.scorers.push(e.name); else if (e.team === 0 && e.own) G.scorers.push('autogol rival');
       break;

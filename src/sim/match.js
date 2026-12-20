@@ -161,8 +161,8 @@ function goal(m, team) {
     const lp = m.lastPass;
     if (lp && (lp.to === sc.i || (lp.cross && m.elapsed - lp.t < 5)) && lp.by !== sc.i && m.elapsed - lp.t < 10 && m.P[lp.by].t === team) { assist = m.P[lp.by]; assist.rec.a++; }
   } else own = true;
-  { const kd = b.shot && b.shot.kd ? b.shot.kd : 'pie'; m.kinds[kd] = (m.kinds[kd] || 0) + 1; }
-  emit(m, { k: 'goal', team, scorer: scorer ? scorer.i : -1, name: scorer ? scorer.name : 'AUTOGOL', assist: assist ? assist.i : -1, own });
+  const kd = b.shot && b.shot.kd ? b.shot.kd : 'pie'; m.kinds[kd] = (m.kinds[kd] || 0) + 1;
+  emit(m, { k: 'goal', team, kd, scorer: scorer ? scorer.i : -1, name: scorer ? scorer.name : 'AUTOGOL', assist: assist ? assist.i : -1, own });
   if (scorer && scorer.human && !m.gfDone && !m.golden && hsh(m.seed + m.tick * 3 + scorer.i) % 100 < 30) { m.gfDone = true; m.gfName = scorer.name; m.gf = { i: scorer.i, t: 0 }; m.gT += 3; emit(m, { k: 'gf', i: scorer.i }); }
   else if (team === 0 && m.gpDone < 2 && hsh(m.seed + m.tick * 5) % 100 < 30) { m.gpDone++; m.gT += 0.6; emit(m, { k: 'grandpa' }); }
 }
@@ -1073,7 +1073,7 @@ function updBall(m, dt) {
     if (wasShot) {
       if (b.shot.gkMiss && m.elapsed - b.shot.gkMiss < 0.3) continue;
       const corner = clamp((Math.abs(b.z) - 1.2) / (GW - 1.2), 0, 1), stretch = clamp(d / reach, 0, 1);
-      const pMiss = clamp((b.shot.kd === 'cabeza' || b.shot.kd === 'palomita' ? 0.2 : 0) + 0.04 + corner * 0.2 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.1 : 0) + Math.max(0, spd - 22) * 0.01 - (k2.at.gk - 60) / 250, 0.02, 0.6);
+      const pMiss = clamp((b.shot.kd === 'cabeza' || b.shot.kd === 'palomita' ? 0.25 : 0) + 0.04 + corner * 0.2 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.1 : 0) + Math.max(0, spd - 22) * 0.01 - (k2.at.gk - 60) / 250, 0.02, 0.6);
       if (r() < pMiss) { b.shot.gkMiss = m.elapsed; b.vz += (b.z - k2.z) * 0.6; if (stretch > 0.6) emit(m, { k: 'msg', s: '¡LA ROZÓ!', t: -1 }); continue; }
     }
     if (b.cross && !wasShot && P.filter((o) => o !== k2 && hyp(o.x - k2.x, o.z - k2.z) < 1.7).length >= 2 && r() < 0.65) { // DE PUÑOS: mucha gente

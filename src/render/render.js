@@ -528,7 +528,7 @@ export function draw(m, dt, t, me, opts = {}) {
     f.rx += (p.x - f.rx) * k; f.rz += (p.z - f.rz) * k;
     let df = p.f - f.rf; df = Math.atan2(Math.sin(df), Math.cos(df)); f.rf += df * Math.min(1, dt * 18);
     animFig(f, p, t, dt);
-    blobs[i].position.set(f.rx, 0.025, f.rz);
+    blobs[i].position.set(f.rx, 0.025, f.rz); { const hy = Math.max(0, p.y || 0); blobs[i].scale.setScalar(1 - Math.min(0.45, hy * 0.5)); blobs[i].material.opacity = 0.3 - Math.min(0.15, hy * 0.18); } // sombra más chica al saltar
     rings[i].visible = p.human || p.star; rings[i].position.set(f.rx, 0.04, f.rz);
     rings[i].material.color.set(i === me ? '#ffd62e' : p.human ? '#7dd3fc' : '#ff9d00');
     if (p.star && !p.human) { rings[i].material.opacity = 0.55 + Math.sin(t * 6) * 0.35; rings[i].scale.setScalar(1.1 + Math.sin(t * 6) * 0.12); } else { rings[i].material.opacity = 0.9; rings[i].scale.setScalar(1); }
