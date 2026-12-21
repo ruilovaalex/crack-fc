@@ -7,6 +7,7 @@ import { initFx, fxFrame, trailColor } from './fx.js';
 import { initAim, aimFrame } from './aim.js';
 import { penaltyTaker } from '../sim/match.js';
 import { initCine, cineFrame } from './cine.js';
+import { cupModel } from './cups.js';
 export { cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind } from './cine.js';
 
 const penCam = new THREE.Vector3(0, 27, 30); let penOn = false, penHold = 0, penLast = -1;
@@ -532,21 +533,11 @@ let bulletK = 0; const bQ = new THREE.Quaternion(), bV = new THREE.Vector3(), ca
 let introT = 0, introDur = 1;
 // CINEMÁTICA DE CAMPEONES: copa dorada que sube en el centro, cámara girando y confeti
 let cupT = 0, cupDur = 1, cupObj = null, cupBurst = 0;
-function buildCup() {
-  const g = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: '#f5c542', metalness: 0.85, roughness: 0.22, emissive: '#5a3c00', emissiveIntensity: 0.35 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#2b1a0e', roughness: 0.6 });
-  const prof = [[0, 0], [0.55, 0], [0.55, 0.12], [0.4, 0.2], [0.14, 0.32], [0.11, 0.75], [0.2, 0.86], [0.5, 1.05], [0.62, 1.4], [0.64, 1.62], [0.58, 1.64], [0.5, 1.45], [0.38, 1.18], [0, 1.1]].map(([x, y]) => new THREE.Vector2(x, y));
-  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), gold); body.castShadow = true; g.add(body);
-  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.05, 8, 18, Math.PI * 1.25), gold); h.position.set(s * 0.62, 1.32, 0); h.rotation.z = s > 0 ? -Math.PI * 0.62 : Math.PI * 1.62; g.add(h); }
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.32, 24), dark); base.position.y = -0.16; g.add(base);
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), gold); star.position.y = 1.85; star.name = 'star'; g.add(star);
-  const lt = new THREE.PointLight('#ffd45a', 30, 14, 1.6); lt.position.set(0, 3, 0); g.add(lt);
-  return g;
-}
-export function startCup(sec) {
+export function startCup(sec, design) {
   if (!scene) return;
-  if (!cupObj) cupObj = buildCup();
+  const d = Number.isInteger(design) ? design : 2;
+  if (cupObj && cupObj.userData.d !== d) { if (cupObj.parent) cupObj.parent.remove(cupObj); cupObj = null; }
+  if (!cupObj) { cupObj = cupModel(d); cupObj.userData.d = d; }
   if (!cupObj.parent) scene.add(cupObj);
   cupT = cupDur = Math.max(0.01, sec); cupBurst = 0; introT = 0;
 }

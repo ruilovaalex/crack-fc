@@ -213,6 +213,12 @@ function seasonAwards(c, title, result) {
     for (const [k, v] of rows) { const val = a.k === 'miss' ? Math.max(0, (v.sh || 0) - (v.g || 0)) : (v[a.k] || 0); if (val > 0 && (!best || val > best.val || (val === best.val && (v.g + v.a) > best.tb))) best = { ctl: k, name: nm(k), bot: !c.players[k], val, tb: v.g + v.a }; }
     if (best) awards.push({ k: a.k, label: a.label, name: best.name, val: best.val, unit: a.unit, bot: !!best.bot, noms: rows.map(([k, v]) => ({ name: nm(k), val: a.k === 'miss' ? Math.max(0, (v.sh || 0) - (v.g || 0)) : (v[a.k] || 0) })).filter((x) => x.val > 0).sort((x, y) => y.val - x.val).slice(0, 3) });
   }
+  { // 🏃 el que más jugó y 🤖 el mejor bot del año (de broma pero con números)
+    const pj = rows.map(([k, v]) => ({ name: nm(k), val: v.pj | 0, bot: !c.players[k] })).sort((p, q) => q.val - p.val);
+    if (pj.length && pj[0].val > 0) awards.push({ k: 'pj', label: '🏃 El incansable', name: pj[0].name, val: pj[0].val, unit: 'partidos', bot: pj[0].bot, noms: pj.slice(0, 3).map((p) => ({ name: p.name, val: p.val })) });
+    const bots = rows.filter(([k]) => !c.players[k]).map(([k, v]) => ({ name: nm(k), val: (v.g | 0) * 3 + (v.a | 0) * 2 + (v.tk | 0) + (v.sv | 0) })).sort((p, q) => q.val - p.val);
+    if (bots.length && bots[0].val > 0) awards.push({ k: 'bot', label: '🤖 Mejor bot del año', name: bots[0].name, val: bots[0].val, unit: 'puntos', bot: true, noms: bots.slice(0, 3) });
+  }
   const entry = { title, result, at: Date.now(), awards };
   c.showcase = (c.showcase || []).concat(entry).slice(-30);
   return entry;
@@ -396,6 +402,7 @@ export function validateCareer(o) {
     o.season = o.season && typeof o.season === 'object' && o.season.st && typeof o.season.st === 'object' ? o.season : null;
     const bs = o.botSt && typeof o.botSt === 'object' ? o.botSt : {}; o.botSt = {};
     for (const n of Object.keys(bs).slice(0, 40)) { const v = bs[n]; if (!v || typeof v !== 'object') continue; const q = {}; for (const f of ['pj', 'g', 'a', 'sv', 'tk', 'sh', 'pc', 'mvp', 'w']) q[f] = clamp(Math.round(+v[f] || 0), 0, 1e6); o.botSt[sanitizeName(n)] = q; }
+    { const L0 = o.lastMatch; o.lastMatch = L0 && typeof L0 === 'object' && Array.isArray(L0.recs) && Array.isArray(L0.sc) ? { us: sanitizeName(L0.us || '', 22), them: sanitizeName(L0.them || '', 30), c0: Array.isArray(L0.c0) ? L0.c0.filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 2) : null, c1: Array.isArray(L0.c1) ? L0.c1.filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 2) : null, sc: [L0.sc[0] | 0, L0.sc[1] | 0], pens: Array.isArray(L0.pens) ? [L0.pens[0] | 0, L0.pens[1] | 0] : null, mvp: L0.mvp | 0, recs: L0.recs.slice(0, 10).filter((r) => r && typeof r.name === 'string').map((r) => ({ name: sanitizeName(r.name), t: r.t ? 1 : 0, h: r.h ? 1 : 0, k: typeof r.k === 'string' ? r.k.slice(0, 40) : null, g: r.g | 0, a: r.a | 0, sh: r.sh | 0, pc: r.pc | 0, ps: r.ps | 0, tk: r.tk | 0, sv: r.sv | 0 })) } : null; }
     sanitizeExtras(o);
     return o;
   } catch { return null; }

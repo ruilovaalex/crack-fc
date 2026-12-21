@@ -67,6 +67,16 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Súper mejora: cambio de lado, sala nueva, votos, fotos, copas y gala
+- **Cambio de lado:** en el 2do tiempo los equipos cambian de portería, como en el fútbol real.
+- **Sala nueva:** a la izquierda tu club, el rival (VS) y el botón ¡A JUGAR!; a la derecha pestañas (Partido, Plantilla, Club, Vitrina, Historia). Ya se puede bajar con la rueda del mouse.
+- **Estadísticas de todos:** cada amigo ve sus goles, asistencias, tiros, pases, quites y atajadas; los bots también cuentan. La tabla del partido sale en el medio tiempo, en la pausa y en la sala (Último partido).
+- **Votos del club:** cualquiera propone una mejora (arquero, estadio…) y todos votan 20 s. Gana la mayoría; si hay empate decide el anfitrión.
+- **Más historias:** 26 situaciones nuevas (cábala, apuesta, fiesta, oferta, el niño hincha…) con decisiones que tienen consecuencias partidos después.
+- **Animaciones:** fiesta en el vestuario, foto oficial (dos filas, 3-2-1 y flash) antes de cada final y al salir campeones, y desfile en bus por el barrio. Las fotos se guardan en el álbum.
+- **Copas distintas:** cada torneo tiene su trofeo (Barrio, Bronce, Nacional, Plata, Continente, Globo Mundial y Diamante Leyenda).
+- **Gala nueva:** presentador, 3 nominados por premio, sobre con suspenso, discurso del ganador, premios de broma (El incansable, Mejor bot del año), foto de la gala y fiesta.
+
 ### Toque de balón, regates y árbitro
 - **Conducción con toques:** el balón ya no va pegado. Corriendo lo llevas cerca del pie con toques cortos (menos de 1 m); con **Shift** (sprint) los toques son un poco más largos. Tu jugador acompaña al balón entre toque y toque: no se pasa de largo ni lo deja escapar al girar.
 - **Proteger el balón:** si un rival te presiona por detrás y no vas esprintando, tu jugador se cubre solo. Cuesta más quitártela, pero vas más lento y con presión se puede robar.

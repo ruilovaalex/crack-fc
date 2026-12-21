@@ -344,3 +344,22 @@ body:has(.intro.pre) #hud, body:has(.intro.pre) #labels { visibility: hidden; }
 .endst th { color: #ffd62e; padding: 3px 8px; font-size: 12px; } .endst td { padding: 2px 8px; border-top: 1px solid rgba(255,255,255,.08); text-align: center; }
 .endst td:first-child { text-align: left; } .endst tr.me td { background: rgba(255,214,46,.18); } .endst .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 .endst { font-size: 12px; }
+.lastm { font-size: 16px; margin: 2px 0 6px; } .lastm .lsc { background: #ffd62e; color: #111; font-weight: 1000; padding: 2px 10px; border-radius: 8px; margin: 0 6px; }
+.htab { display: inline-block; background: rgba(4,10,20,.82); border: 2px solid #2b3b55; border-radius: 14px; padding: 10px 14px; font-size: 14px; font-style: normal; text-shadow: none; letter-spacing: 0; text-align: left; } .htt { font-size: 20px; font-weight: 1000; color: #ffd62e; text-align: center; margin-bottom: 4px; }
+.stt .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; } .htab .stt td { padding: 2px 8px; }
+/* cinemáticas extra: fiesta, foto, desfile */
+.cineov { position: fixed; inset: 0; z-index: 66; pointer-events: none; }
+.cineov .cvt { position: absolute; top: 7vh; left: 0; right: 0; text-align: center; font-size: clamp(26px, 4vw, 50px); font-weight: 1000; font-style: italic; color: #ffd62e; text-shadow: 0 4px 0 #000, 0 0 24px rgba(0,0,0,.7); animation: tglow .8s infinite alternate; }
+.cineov .cvc { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 120px; font-weight: 1000; color: #fff; text-shadow: 0 6px 0 #000; }
+.cineov .cvc.pop { animation: tcup .6s cubic-bezier(.2,1.5,.4,1); }
+.cineov .gskip { pointer-events: auto; }
+.cupsvg { vertical-align: middle; filter: drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
+/* gala: nominados, sobre y discurso */
+.gnomt { font-size: 14px; letter-spacing: 3px; color: #fde68a; margin: 6px 0; font-weight: 800; }
+.gnoms { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.gnom { background: rgba(255,255,255,.08); border: 1px solid rgba(250,204,21,.5); border-radius: 12px; padding: 8px 14px; display: flex; flex-direction: column; animation: tcup .5s cubic-bezier(.2,1.5,.4,1) both; }
+.gnom b { font-size: 20px; } .gnom span { font-size: 12px; opacity: .8; }
+.genv { font-size: 64px; animation: genv .25s infinite alternate; } @keyframes genv { from { transform: rotate(-8deg) scale(1); } to { transform: rotate(8deg) scale(1.1); } }
+.gspeech { margin-top: 8px; font-size: 16px; font-style: italic; color: #fff; max-width: 520px; min-height: 22px; }
+.gcard.win { box-shadow: 0 0 40px rgba(250,204,21,.45); }
+.gprog { position: absolute; top: 12px; left: 16px; color: #fde68a; font-size: 13px; letter-spacing: 2px; }

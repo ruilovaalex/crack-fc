@@ -1449,6 +1449,7 @@ export function snapshot(m) {
     ev: m.ev, res: m.result, pens: m.pens, pk: m.fk && m.fk.pen ? m.fk.i : -1,
     dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, m.dog.kind === 'drone' ? 1 : m.dog.kind === 'blackout' ? 2 : 0] : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0,
     bs: [r2(b.spin || 0), r2(b.top || 0)], sl: r2(m.slowT || 0),
+    rs: m.ph === PH.HALF ? m.P.map((p) => [p.rec.g, p.rec.a, p.rec.sh, p.rec.pc, p.rec.ps, p.rec.tk, p.rec.sv]) : 0, // números en el medio tiempo
     gfx: m.gf ? [m.gf.i, r2(m.gf.t)] : 0, fg: m.fight ? [m.fight.a, m.fight.b] : 0, wt: m.wet ? 1 : 0,
   };
   m.ev = [];
@@ -1470,6 +1471,7 @@ export function applySnapshot(m, s) {
   m.gf = Array.isArray(s.gfx) && m.P[s.gfx[0] | 0] ? { i: s.gfx[0] | 0, t: +s.gfx[1] || 0 } : null;
   m.fight = Array.isArray(s.fg) && m.P[s.fg[0] | 0] && m.P[s.fg[1] | 0] ? { a: s.fg[0] | 0, b: s.fg[1] | 0, t: 0 } : null;
   m.wet = !!s.wt;
+  if (Array.isArray(s.rs)) s.rs.forEach((a, i) => { const p = m.P[i]; if (p && Array.isArray(a)) p.rec = { g: a[0] | 0, a: a[1] | 0, sh: a[2] | 0, pc: a[3] | 0, ps: a[4] | 0, tk: a[5] | 0, sv: a[6] | 0 }; });
   if (s.res) m.result = s.res;
   if (s.pens) m.pens = s.pens;
   return s.ev || [];

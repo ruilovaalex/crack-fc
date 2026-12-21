@@ -2,6 +2,7 @@
 // entrevista (sala de prensa), noche de gala (alfombra roja), llegada del bus y salida del túnel en finales.
 // Nada de esto toca el partido: si algo falla, la cinemática se apaga y el juego sigue.
 import * as THREE from '../../vendor/three.module.js';
+import { cupModel } from './cups.js';
 
 let D = null, scene = null, cam = null, cur = null;
 export function initCine(deps) { D = deps; }
@@ -145,6 +146,9 @@ const BUILD = {
     const bs = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.18), gold); cupG.add(bs); scene.add(cupG);
     const pap = []; for (const s of [-1, 1]) for (let i = 0; i < 6; i++) pap.push([s * (2.4 + (i % 2) * 0.5), 0, i * 2.6 + 1]);
     const crowdF = fans(pap, ['#222630', '#30343f', '#3b2f2f']);
+    // presentador de terno en el escenario, con micrófono
+    const mc = D.buildFigure({ jersey: '#111111', jersey2: '#f5f5f5', shorts: '#111111', socks: '#111111', pattern: 'liso', num: 0, crest: '', look: D.botLook(321) }); scene.add(mc.root); mc.rx = -3.2; mc.rz = -4.3; mc.rf = Math.PI / 2;
+    const mic = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), std('#333')); scene.add(mic);
     const fl = flashes(14, { x0: -3.2, x1: 3.2, y0: 1.2, y1: 1.9, z0: 0, z1: 15 });
     const conf = (() => { const n = 300, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), cc = new THREE.Color(); for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 9; pos[i * 3 + 1] = 2 + Math.random() * 6; pos[i * 3 + 2] = -5 + Math.random() * 4; cc.set(['#f5c542', '#ffffff', '#e11d48'][i % 3]); col.set([cc.r, cc.g, cc.b], i * 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.09, vertexColors: true })); p.visible = false; scene.add(p); return p; })();
     let w = null, wT = 0, holder = null;
@@ -158,6 +162,7 @@ const BUILD = {
       },
       update(dt, t) {
         beams.forEach((b, i) => { b.rotation.z = Math.sin(t * 0.8 + i * 2) * 0.35; });
+        D.animFig(mc, fake(99, 0, 0, 0), t, dt); mc.root.position.y = 0.82; mc.armR.rotation.x = -1.3; mc.armL.rotation.z = -0.4 - Math.abs(Math.sin(t * 2.2)) * 0.5; mc.head.rotation.y = Math.sin(t * 1.1) * 0.35; mic.position.set(mc.rx + 0.15, 2.25, mc.rz + 0.35);
         crowdF(t, 0.12); fl(dt, w ? 2 : 1);
         if (!w) { cam.position.set(0, 3, 18); cam.lookAt(0, 1.5, 0); return; }
         wT += dt;
@@ -229,6 +234,96 @@ const BUILD = {
         fla(t); sm(dt); fansF(t, 0.3);
         const k = ease(this.t / 4.5);
         cam.position.set(Math.sin(t * 0.3) * 0.6, 1.5 + k * 1.2, 6 - k * 1.5); cam.lookAt(0, 1.4, -6 + k * 6);
+      },
+    };
+  },
+
+  // ===== FIESTA EN EL VESTUARIO: luces de colores, bola disco, todos bailando =====
+  party(sp) {
+    base('#07040d');
+    const club = sp.kit || {}, c0 = (club.colors && club.colors[0]) || '#e11d48', c1 = (club.colors && club.colors[1]) || '#ffffff';
+    box(30, 0.1, 30, std('#2a2f3a', { roughness: 0.4, metalness: 0.2 }), 0, -0.05, 0);
+    box(14, 5, 0.3, std('#1b2230'), 0, 2.5, -4); box(0.3, 5, 10, std('#1b2230'), -7, 2.5, 1); box(0.3, 5, 10, std('#1b2230'), 7, 2.5, 1);
+    for (let i = 0; i < 10; i++) { const x = -6.2 + i * 1.38; box(1.25, 2.6, 0.5, std(i % 2 ? c0 : '#3b4556'), x, 1.3, -3.6); box(0.5, 0.06, 0.04, std('#ccc', { metalness: 0.8 }), x, 1.6, -3.33); }
+    box(10, 0.45, 0.8, std('#6b4a2b'), 0, 0.45, -2.6); // banca
+    const banner = tex(512, 96, (c, w, h) => { c.fillStyle = c0; c.fillRect(0, 0, w, h); c.fillStyle = c1; c.font = '900 50px Arial'; c.textAlign = 'center'; c.fillText('¡' + String(club.name || 'CAMPEONES').toUpperCase().slice(0, 18) + '!', w / 2, 66); });
+    const bn = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshBasicMaterial({ map: banner })); bn.position.set(0, 4.1, -3.8); scene.add(bn);
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), std('#dfe7f2', { metalness: 1, roughness: 0.15, flatShading: true })); ball.position.set(0, 4.3, 0.5); scene.add(ball);
+    const cols = ['#ff2d55', '#2dd4ff', '#a3ff2d', '#ffd62e', '#b54dff'];
+    const lights = cols.map((c, i) => { const l = new THREE.SpotLight(c, 30, 20, 0.5, 0.6); l.position.set(0, 4.3, 0.5); scene.add(l); scene.add(l.target); return l; });
+    const figs = []; const looks = sp.looks || [];
+    for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], false); const a = (i / 5) * Math.PI * 2; f.rx = Math.cos(a) * 1.8; f.rz = 0.6 + Math.sin(a) * 1.4; f.rf = Math.atan2(0.6 - f.rz, -f.rx); f.cel = i % 6; figs.push(f); }
+    const conf = (() => { const n = 400, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), cc = new THREE.Color(); for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 12; pos[i * 3 + 1] = Math.random() * 5; pos[i * 3 + 2] = -3 + Math.random() * 8; cc.set(cols[i % cols.length]); col.set([cc.r, cc.g, cc.b], i * 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.08, vertexColors: true })); scene.add(p); return p; })();
+    // botella de cola que se sacude y salpica
+    const bottle = new THREE.Group(); const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.4, 10), std('#2b1a10', { roughness: 0.2 })); bottle.add(bm); scene.add(bottle);
+    const spray = sprite(glowTex('#c98a4b'), 0.1, 0, 0, 0, false); const drops = []; for (let i = 0; i < 40; i++) drops.push({ s: sprite(glowTex('#e0b070'), 0.12, 0, -9, 0, false), v: [0, 0, 0], t: 0 });
+    return {
+      update(dt, t) {
+        ball.rotation.y = t * 1.5;
+        lights.forEach((l, i) => { const a = t * (0.9 + i * 0.25) + i * 1.3; l.target.position.set(Math.cos(a) * 4, 0, 0.5 + Math.sin(a * 1.3) * 3); l.intensity = 22 + Math.sin(t * 9 + i) * 10; });
+        figs.forEach((f, i) => { D.animFig(f, fake(60 + i, 8, 0, 0, f.cel), t, dt); f.root.position.y = Math.abs(Math.sin(t * 6 + i)) * 0.18; });
+        const a = conf.geometry.attributes.position.array; for (let i = 1; i < a.length; i += 3) { a[i] -= dt * 1.2; if (a[i] < 0) a[i] = 5; } conf.geometry.attributes.position.needsUpdate = true;
+        const h = figs[0]; bottle.position.set(h.rx + 0.3, 1.7 + Math.sin(t * 18) * 0.12 * (this.t < 2.5 ? 1 : 0), h.rz + 0.2); bottle.rotation.z = this.t < 2.5 ? Math.sin(t * 18) * 0.5 : -0.6;
+        spray.visible = false;
+        if (this.t > 2.5) for (const d of drops) { d.t -= dt; if (d.t <= 0) { d.t = 0.7 + Math.random() * 0.5; d.s.position.copy(bottle.position); d.s.position.y += 0.2; d.v = [0.8 + Math.random() * 1.5, 2 + Math.random() * 2, (Math.random() - 0.5) * 1.5]; } d.v[1] -= 6 * dt; d.s.position.x += d.v[0] * dt; d.s.position.y += d.v[1] * dt; d.s.position.z += d.v[2] * dt; }
+        cam.position.set(Math.sin(t * 0.35) * 3.2, 2.2 + Math.sin(t * 0.7) * 0.3, 5.6 + Math.cos(t * 0.35) * 0.8); cam.lookAt(0, 1.2, 0.4);
+      },
+    };
+  },
+
+  // ===== FOTO OFICIAL: 2 filas (atrás de pie, adelante agachados), cuenta 3-2-1 y flash =====
+  photo(sp) {
+    base('#7fc4ff', 120);
+    const club = sp.kit || {}, c0 = (club.colors && club.colors[0]) || '#e11d48', c1 = (club.colors && club.colors[1]) || '#ffffff';
+    const grass = tex(256, 256, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#2f8f3a' : '#37a043'; c.fillRect(0, i * h / 8, w, h / 8); } });
+    grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.repeat.set(6, 6);
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ map: grass })); g.rotation.x = -Math.PI / 2; scene.add(g);
+    const pts = []; for (let i = 0; i < 160; i++) pts.push([-24 + Math.random() * 48, 1 + (i % 6) * 0.9, -14 - (i % 6) * 1.1]);
+    for (let r = 0; r < 6; r++) box(52, 0.9, 1.1, std('#59606b'), 0, 0.45 + r * 0.9, -14 - r * 1.1);
+    const fansF = fans(pts, [c0, c1, c0, '#ffffff']);
+    const figs = [], looks = sp.looks || [], order = [0, 1, 2, 3, 4];
+    const pos = [[-1.1, -1.2], [0, -1.2], [1.1, -1.2], [-0.6, 0], [0.6, 0]]; // atrás 3 de pie, adelante 2 agachados
+    order.forEach((i, k) => { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], i === 0 ? '#f2c200' : false); f.rx = pos[k][0]; f.rz = pos[k][1]; f.rf = Math.PI / 2; f.front = k >= 3; figs.push(f); });
+    let cup = null;
+    if (sp.cup) { cup = cupModel(sp.design); cup.scale.setScalar(0.42); cup.position.set(0, 0.13, 0.75); scene.add(cup); }
+    const ph = D.buildFigure({ jersey: '#333', jersey2: '#111', shorts: '#222', socks: '#111', pattern: 'liso', num: 0, crest: '', look: D.botLook(77) }); scene.add(ph.root); ph.rx = 2.3; ph.rz = 3.2; ph.rf = Math.atan2(-3.4, -2.3);
+    const camBox = box(0.3, 0.22, 0.2, std('#111'), 2.05, 1.45, 2.85);
+    const flashL = new THREE.PointLight('#ffffff', 0, 18); flashL.position.set(2, 1.8, 3); scene.add(flashL);
+    let shot = false;
+    return {
+      update(dt, t) {
+        fansF(t, 0.25);
+        figs.forEach((f, i) => {
+          D.animFig(f, fake(80 + i, 0, 0, 0), t, dt);
+          if (f.front) { f.root.position.y = -0.36; f.legL.rotation.set(0, 0, -1.45); f.legR.rotation.set(0, 0, 1.2); f.tilt.rotation.z = -0.15; f.armL.rotation.z = -0.3; f.armR.rotation.z = 0.3; }
+          else { f.armL.rotation.x = 0.6; f.armR.rotation.x = 0.6; f.armL.rotation.z = -0.9; f.armR.rotation.z = 0.9; } // brazos cruzados
+          if (this.t > 3.3) { f.armR.rotation.z = 2.6; f.head.rotation.z = Math.sin(t * 6 + i) * 0.1; } // tras el flash: ¡saludan!
+        });
+        D.animFig(ph, fake(90, 0, 0, 0), t, dt); ph.armL.rotation.x = -1.4; ph.armR.rotation.x = -1.4;
+        if (cup) cup.rotation.y = Math.sin(t) * 0.2;
+        if (!shot && this.t >= 3.1) { shot = true; flashL.intensity = 30; try { if (sp.onSnap) { cam.position.set(0, 1.5, 5.6); cam.lookAt(0, 0.95, -0.5); D.renderer.render(scene, cam); sp.onSnap(D.renderer.domElement.toDataURL('image/jpeg', 0.88)); } } catch { /* */ } }
+        flashL.intensity *= Math.pow(0.002, dt);
+        const k = ease(this.t / 3);
+        cam.position.set(-(1 - k) * 2.4, 1.5 + (1 - k) * 0.8, 5.6 + (1 - k) * 2); cam.lookAt(0, 0.95, -0.5);
+      },
+    };
+  },
+
+  // ===== DESFILE DE CAMPEONES: bus descubierto con la copa entre la hinchada =====
+  parade(sp) {
+    const b = BUILD.bus({ ...sp });
+    const club = sp.kit || {}, looks = sp.looks || [];
+    const figs = []; for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], false); f.cel = i % 6; figs.push(f); }
+    const cup = cupModel(sp.design); cup.scale.setScalar(0.55); scene.add(cup);
+    const conf = (() => { const n = 500, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), cc = new THREE.Color(); for (let i = 0; i < n; i++) { pos[i * 3] = -30 + Math.random() * 40; pos[i * 3 + 1] = Math.random() * 12; pos[i * 3 + 2] = -6 + Math.random() * 12; cc.set(['#f5c542', '#ffffff', (club.colors && club.colors[0]) || '#e11d48'][i % 3]); col.set([cc.r, cc.g, cc.b], i * 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.12, vertexColors: true })); scene.add(p); return p; })();
+    let busRef = null; scene.traverse((o) => { if (!busRef && o.isGroup && o.children.length > 5) busRef = o; });
+    return {
+      update(dt, t) {
+        b.update.call(this, dt, t);
+        const bx = busRef ? busRef.position.x : 0;
+        figs.forEach((f, i) => { f.rx = bx - 3 + i * 1.5; f.rz = 0.8; f.rf = Math.PI / 2; D.animFig(f, fake(70 + i, 8, 0, 0, f.cel), t, dt); f.root.position.y = 3.4 + Math.abs(Math.sin(t * 5 + i)) * 0.15; });
+        cup.position.set(bx, 4.9 + Math.abs(Math.sin(t * 4)) * 0.3, 0.8); cup.rotation.y = t * 2;
+        const a = conf.geometry.attributes.position.array; for (let i = 1; i < a.length; i += 3) { a[i] -= dt * 1.5; if (a[i] < 0) a[i] = 12; } conf.geometry.attributes.position.needsUpdate = true;
       },
     };
   },
