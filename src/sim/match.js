@@ -1022,7 +1022,7 @@ function updBall(m, dt) {
       if (p.touchT <= 0 && d0 < reach && along > -0.35) {
         // largo del toque: caminando corto, corriendo medio, esprintando largo; mejor regate = toques más cortos
         const nearG = hyp(goalX(p.t) - p.x, p.z) < 14; // cerca del arco: toques cortos
-        const want = (p.sprinting && !nearG ? 1.4 : sp > 4 && !nearG ? 0.85 : 0.45) * clamp(1.25 - p.at.drib / 200, 0.75, 1.15);
+        const want = (p.sprinting && !nearG ? 0.6 : sp > 4 && !nearG ? 0.38 : 0.28) * clamp(1.25 - p.at.drib / 200, 0.75, 1.15);
         const v = touchSpeed(Math.max(1.5, sp * (0.55 + 0.45 * Math.max(0, wx * p.vx + wz * p.vz) / Math.max(0.1, sp))), want, TOUCH_FR);
         b.vx = wx * v; b.vz = wz * v; p.touchT = 0.16;
         b.x = p.x + wx * 0.42 + (b.x - p.x) * 0.25; b.z = p.z + wz * 0.42 + (b.z - p.z) * 0.25; // el pie la acomoda delante
@@ -1039,13 +1039,13 @@ function updBall(m, dt) {
       }
       p.shAuto = sh;
     }
-    if (dist > (!p.human ? 2.2 : p.sprinting ? 4.0 : 2.8) || p.stun > 0 || ((b.x - p.x) * Math.cos(p.f) + (b.z - p.z) * Math.sin(p.f) < -1.4)) { b.owner = -1; b.noPick = 0.2; }
+    if (dist > (!p.human ? 2.2 : p.sprinting ? 2.8 : 2.2) || p.stun > 0 || ((b.x - p.x) * Math.cos(p.f) + (b.z - p.z) * Math.sin(p.f) < -1.4)) { b.owner = -1; b.noPick = 0.2; }
     else if (play && p.shield <= 0 && p.dodge <= 0 && p.steal <= 0 && p.stun <= 0) {
       for (const d of P) {
         if (d.t === p.t || d.stun > 0 || d.slideT > 0 || d.steal > 0) continue;
         const db = hyp(d.x - b.x, d.z - b.z);
         const fx = (d.x - p.x) * Math.cos(p.f) + (d.z - p.z) * Math.sin(p.f); // >0: el defensor está delante
-        let take = db < (p.human ? 0.8 : 0.85) && dist > (p.human ? 1.45 : 0.95) && fx > -0.2; // toque largo: el balón quedó lejos del pie
+        let take = db < (p.human ? 0.8 : 0.85) && dist > (p.human ? 1.25 : 0.95) && fx > -0.2; // toque largo: el balón quedó lejos del pie
         if (!take && d.human && d.press > 0 && hyp(d.x - p.x, d.z - p.z) < 1.3) { // PRESIÓN con Shift: encima del rival
           const rate = 0.45 * clamp(d.at.def / Math.max(20, p.at.drib), 0.6, 1.6) * (fx > 0 ? 1 : p.shAuto ? 0.3 : 0.45) * (p.shAuto ? clamp(1.15 - (p.at.phys - d.at.phys) / 100, 0.7, 1.4) : 1); // protegiendo: cuesta más, pero se puede
           take = r() < rate * dt;

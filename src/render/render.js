@@ -21,13 +21,27 @@ const QUAL = { baja: { pr: 1, sh: 0 }, media: { pr: 1.5, sh: 2048 }, alta: { pr:
 export function setQuality(q) {
   GFX = QUAL[q] ? q : 'media'; if (!renderer) return GFX;
   const Q = QUAL[GFX];
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.pr));
+  dynPR = Math.min(devicePixelRatio || 1, Q.pr); renderer.setPixelRatio(dynPR); perfT = 0; perfN = 0;
   sun.castShadow = Q.sh > 0;
+  renderer.shadowMap.type = GFX === 'alta' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.needsUpdate = true;
   if (Q.sh && sun.shadow.mapSize.x !== Q.sh) { sun.shadow.mapSize.set(Q.sh, Q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   dispatchEvent(new Event('resize'));
   return GFX;
 }
 export function getQuality() { return GFX; }
+// resolución automática: si la PC no llega a ~50 cuadros por segundo, baja la resolución de a poco (y la sube cuando sobra)
+let dynPR = 1, perfT = 0, perfN = 0;
+function autoRes(dt) {
+  if (!renderer || dt <= 0 || dt > 0.25) return;
+  perfT += dt; perfN++;
+  if (perfT < 1.5) return;
+  const fps = perfN / perfT; perfT = 0; perfN = 0;
+  const max = Math.min(devicePixelRatio || 1, QUAL[GFX].pr), min = Math.min(max, 0.6);
+  let pr = dynPR;
+  if (fps < 48) pr = Math.max(min, dynPR - (fps < 35 ? 0.2 : 0.1));
+  else if (fps > 58 && dynPR < max) pr = Math.min(max, dynPR + 0.05);
+  if (Math.abs(pr - dynPR) > 0.001) { dynPR = pr; renderer.setPixelRatio(pr); dispatchEvent(new Event('resize')); }
+}
 // cielo con degradado (y su reflejo suave en balón y camisetas)
 function skyColors(hex, night) {
   const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl);
@@ -561,6 +575,7 @@ export function setPreview(o) {
 /* ---------- dibujar ---------- */
 // m: partido (o null en menús). me: índice del jugador local (-1 ninguno). smooth: suavizado (invitados)
 export function draw(m, dt, t, me, opts = {}) {
+  autoRes(dt);
   if (cineFrame(dt, t)) { for (const l of labelEls) l.style.display = 'none'; return; } // cinemática 3D a pantalla completa
   // público: saltan con los goles, se paran cuando hay peligro, hacen la ola, flamean banderas y prenden bengalas
   const hype = m && m.ph === 'play' && Math.abs(m.ball.x) > L - 10 ? 1 : 0;
@@ -754,4 +769,4 @@ export function draw(m, dt, t, me, opts = {}) {
   });
 }
 
-export function renderInfo() { return renderer ? { calls: renderer.info.render.calls, tris: renderer.info.render.triangles } : null; }
+export function renderInfo() { return renderer ? { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, pr: dynPR } : null; }

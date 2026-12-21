@@ -41,6 +41,26 @@ function kitTexture(o) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+// ---- rendimiento: juntar piezas ----
+// Las piezas de un mismo pivote (pierna, brazo, cabeza...) con material liso se funden en UNA malla con colores por vértice.
+// Se ve igual, pero cada muñeco pasa de ~35 dibujos a ~12 (y lo mismo en la pasada de sombras).
+const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0 });
+const _m4 = new THREE.Matrix4();
+function compact(root) {
+  const groups = []; root.traverse((o) => { if (!o.isMesh) groups.push(o); });
+  for (const gp of groups) {
+    const parts = gp.children.filter((o) => o.isMesh && !o.children.length && !Array.isArray(o.material) && !o.material.map && !o.material.transparent && o.material.side === THREE.FrontSide && o.material.color && !o.userData.keep);
+    if (parts.length < 2) continue;
+    let n = 0; const geos = [];
+    for (const p of parts) { p.updateMatrix(); _m4.copy(p.matrix); const ge = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone(); ge.applyMatrix4(_m4); geos.push([ge, p.material.color, p.castShadow]); n += ge.attributes.position.count; }
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0, sh = false;
+    for (const [ge, c, cs] of geos) { const a = ge.attributes.position.array; pos.set(a, o * 3); const k = a.length / 3; for (let i = 0; i < k; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; } o += k; sh = sh || cs; ge.dispose(); }
+    const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.BufferAttribute(col, 3)); mg.computeVertexNormals();
+    const mm = new THREE.Mesh(mg, vcMat); mm.castShadow = sh; gp.add(mm);
+    for (const p of parts) { gp.remove(p); if (!p.geometry.userData.shared) p.geometry.dispose(); }
+  }
+}
+
 // ---- piezas ----
 function prism(rTop, rBot, h, sides, sx = 1, sz = 1) {
   const geo = new THREE.CylinderGeometry(rTop, rBot, h, sides, 1);
@@ -126,5 +146,6 @@ export function buildFigure(o) {
   if (look.acc === 3) add(armL, prism(0.07, 0.07, 0.06, 6), flat('#ffd62e'), 0, -0.16, 0); // brazalete
   const hd = head(skin, hairM, look); hd.position.set(0, 1.84, 0); tilt.add(hd);
   hd.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  compact(root);
   return { root, body, tilt, legL, legR, armL, armR, head: hd, rx: 0, rz: 0, rf: 0, animCode: -1, animT: 0 };
 }

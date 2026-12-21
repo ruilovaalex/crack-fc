@@ -1013,7 +1013,7 @@ function frame(now) {
   const m = G.m;
   try {
     if (m && G.screen === 'match') updateHud();
-    if (G.screen === 'match' && m) drawMini(m);
+    if (G.screen === 'match' && m && (G.miniF = (G.miniF | 0) + 1) % 2 === 0) drawMini(m); // minimapa a 30 cuadros: suficiente y ahorra
     draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null });
     drawErrs = 0;
   } catch (e) {
