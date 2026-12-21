@@ -504,12 +504,12 @@ export function doDribble(m, p, type) {
   const os = opp(m, p);
   if (type === 'fake') {
     p.fakeT = 0.4; p.cd.fake = 0.9;
-    let hit = false;
+    let hit = false; const fd = m.rng() < 0.5 ? -1 : 1; // hacia dónde amaga el cuerpo
     for (const o of os) {
       const d = hyp(o.x - p.x, o.z - p.z);
       if (d > 3.2 || o.stun > 0) continue;
       if (o.slideT > 0) { o.stun = 1.3; o.slideT = 0; emit(m, { k: 'fall', i: o.i }); emit(m, { k: 'msg', s: '¡AMAGUE! 😈', t: p.t }); hit = true; }
-      else if (d < 2.6) { o.slow = 0.8; hit = true; }
+      else if (d < 2.6) { o.slow = 0.8; hit = true; const lean = (1.6 + (60 - Math.min(90, o.at.def)) / 40) * (o.human ? 0.5 : 1); o.vx += -Math.sin(p.f) * fd * lean; o.vz += Math.cos(p.f) * fd * lean; } // el defensa se va para el lado del amague
     }
     if (hit) emit(m, { k: 'msg', s: '¡AMAGUE!', t: p.t });
   } else if (type === 'elas') {

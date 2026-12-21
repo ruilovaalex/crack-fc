@@ -14,6 +14,45 @@ let renderer, scene, camera, sun, hemi, canvas, venue = null, sunOff = [-18, 40,
 let ballMesh, ballShadow, trail, trailPos, crowd, crowdBase = [], conf, confGeo, confPos, confVel, confLife = 0;
 const figs = []; const blobs = []; const rings = [];
 let labelsEl, labelEls = [];
+// calidad gráfica: baja (PC básica) / media / alta
+let GFX = 'media', skyDome = null, pmrem = null, envRT = null, nets = {}, netHit = {}, prints = null, printI = 0, printOn = false;
+const QUAL = { baja: { pr: 1, sh: 0 }, media: { pr: 1.5, sh: 2048 }, alta: { pr: 2, sh: 4096 } };
+export function setQuality(q) {
+  GFX = QUAL[q] ? q : 'media'; if (!renderer) return GFX;
+  const Q = QUAL[GFX];
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.pr));
+  sun.castShadow = Q.sh > 0;
+  if (Q.sh && sun.shadow.mapSize.x !== Q.sh) { sun.shadow.mapSize.set(Q.sh, Q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  dispatchEvent(new Event('resize'));
+  return GFX;
+}
+export function getQuality() { return GFX; }
+// cielo con degradado (y su reflejo suave en balón y camisetas)
+function skyColors(hex, night) {
+  const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl);
+  const top = new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.1), hsl.l * (night ? 0.5 : 0.62));
+  const hor = new THREE.Color().setHSL(hsl.h, hsl.s * 0.75, Math.min(0.92, hsl.l * (night ? 1.9 : 1.22) + 0.05));
+  return [top, hor];
+}
+function setSky(hex, night) {
+  const [top, hor] = skyColors(hex, night);
+  if (!skyDome) {
+    const geo = new THREE.SphereGeometry(260, 32, 16), col = new Float32Array(geo.attributes.position.count * 3); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    skyDome = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
+  }
+  const pos = skyDome.geometry.attributes.position, col = skyDome.geometry.attributes.color, tc = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 260; const k = Math.pow(Math.max(0, y), 0.55); tc.copy(hor).lerp(top, k); if (y < 0) tc.copy(hor).multiplyScalar(0.85); col.setXYZ(i, tc.r, tc.g, tc.b); }
+  col.needsUpdate = true;
+  // reflejo ambiental (solo media/alta)
+  if (GFX !== 'baja') {
+    try {
+      if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer);
+      const es = new THREE.Scene(); const d2 = skyDome.clone(); d2.material = skyDome.material; es.add(d2);
+      const gnd = new THREE.Mesh(new THREE.CircleGeometry(250, 16), new THREE.MeshBasicMaterial({ color: venue ? venue.env.outer : '#1a4a22' })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -1; es.add(gnd);
+      if (envRT) envRT.dispose(); envRT = pmrem.fromScene(es, 0.04); scene.environment = envRT.texture; gnd.geometry.dispose(); gnd.material.dispose();
+    } catch (er) { console.warn('env', er); scene.environment = null; }
+  } else scene.environment = null;
+}
 let camMode = 0, cx = 0, shakeAmt = 0, preview = null;
 const tmpM = new THREE.Matrix4(), tmpV = new THREE.Vector3();
 const trailHist = [];
@@ -24,8 +63,9 @@ const MAT = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 })
 export function initRender(cv, labels) {
   canvas = cv; labelsEl = labels;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; // color de transmisión de TV
   scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a1830'); scene.fog = new THREE.Fog('#0a1830', 80, 170);
   camera = new THREE.PerspectiveCamera(42, 1, 0.5, 320);
@@ -46,8 +86,8 @@ export function initRender(cv, labels) {
     const g = new THREE.Group(); g.position.x = side * L;
     const post = (x, y, z, h, horiz) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, h, 10), white); m.position.set(x, y, z); if (horiz) m.rotation.x = Math.PI / 2; m.castShadow = true; g.add(m); };
     post(0, GHT / 2, -GW, GHT); post(0, GHT / 2, GW, GHT); post(0, GHT, 0, GW * 2, true);
-    const plane = (w, h, x, y, z, ry, rx) => { const t = netTex.clone(); t.needsUpdate = true; t.repeat.set(w / 0.5, h / 0.5); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.position.set(x, y, z); m.rotation.y = ry || 0; m.rotation.x = rx || 0; g.add(m); };
-    plane(GW * 2, GHT, side * GD, GHT / 2, 0, Math.PI / 2);
+    const plane = (w, h, x, y, z, ry, rx) => { const t = netTex.clone(); t.needsUpdate = true; t.repeat.set(w / 0.5, h / 0.5); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h, 16, 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.position.set(x, y, z); m.rotation.y = ry || 0; m.rotation.x = rx || 0; g.add(m); return m; };
+    { const bk = plane(GW * 2, GHT, side * GD, GHT / 2, 0, Math.PI / 2); bk.userData.base = Float32Array.from(bk.geometry.attributes.position.array); nets[side] = bk; netHit[side] = { a: 0, t: 9, x: 0, y: 1, was: false }; }
     plane(GD, GHT, side * GD / 2, GHT / 2, -GW, 0); plane(GD, GHT, side * GD / 2, GHT / 2, GW, 0); plane(GD, GW * 2, side * GD / 2, GHT, 0, Math.PI / 2, Math.PI / 2);
     scene.add(g);
   };
@@ -64,6 +104,9 @@ export function initRender(cv, labels) {
   const CN = 360; confPos = new Float32Array(CN * 3); confVel = new Float32Array(CN * 3); const confCol = new Float32Array(CN * 3);
   confGeo = new THREE.BufferGeometry(); confGeo.setAttribute('position', new THREE.BufferAttribute(confPos, 3)); confGeo.setAttribute('color', new THREE.BufferAttribute(confCol, 3));
   conf = new THREE.Points(confGeo, new THREE.PointsMaterial({ size: 0.35, vertexColors: true })); conf.frustumCulled = false; conf.visible = false; scene.add(conf);
+  { const pg = new THREE.CircleGeometry(0.14, 7); pg.scale(1.7, 1, 1); pg.rotateX(-Math.PI / 2);
+    prints = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: '#2a1806', transparent: true, opacity: 0.38, depthWrite: false }), 360);
+    prints.count = 0; prints.frustumCulled = false; prints.renderOrder = 1; scene.add(prints); }
   initFx(scene);
   initAim(scene);
   setVenue({ type: 'grande', seed: 7 });
@@ -178,7 +221,7 @@ function blackoutFrame(m, t, dt) {
   }
   if (phones) { phones.visible = on || lightK < 0.6; phones.material.opacity = 0.6 + Math.sin(t * 9) * 0.3; }
 }
-export function setRainNow() { try { if (venue) { applyWeather('rain', venue.env); baseSun = sun.intensity; baseHemi = hemi.intensity; } } catch { /* */ } }
+export function setRainNow() { try { if (venue) { applyWeather('rain', venue.env); setSky('#' + scene.background.getHexString(), true); baseSun = sun.intensity; baseHemi = hemi.intensity; } } catch { /* */ } }
 let prevCel = 0, prevCelT = 0;
 export function setPreviewAnim(anim, celeb) { prevCel = celeb | 0; prevCelT = 2.6; }
 export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador'];
@@ -242,7 +285,7 @@ function applyWeather(w, e) {
 }
 export function setVenue(spec) {
   try {
-    const v = buildVenue(spec || {});
+    const v = buildVenue({ ...(spec || {}), detail: GFX !== 'baja' });
     if (venue) disposeVenue(venue);
     venue = v; scene.add(v.group);
     crowd = v.crowd; crowdBase = v.crowdBase;
@@ -253,6 +296,11 @@ export function setVenue(spec) {
     sun.color.set(e.sun[0]); sun.intensity = e.sun[1]; sunOff = e.sunPos; sun.position.set(...e.sunPos);
     try { applyNight(!!(spec && spec.night), e); } catch (er) { console.warn('noche', er); }
     try { applyWeather((spec && spec.weather) || 'clear', e); } catch (er) { console.warn('clima', er); }
+    const night = !!(spec && spec.night) || ['grande', 'mundial', 'barrio', 'calle'].includes(v.type);
+    try { setSky(scene.background && scene.background.isColor ? '#' + scene.background.getHexString() : e.sky, night); } catch (er) { console.warn('cielo', er); }
+    if (scene.environment) { hemi.intensity *= night ? 0.75 : 0.55; sun.intensity *= night ? 1 : 0.9; } // el reflejo del cielo ya ilumina: no quemar los colores
+    v.group.traverse((o) => { if (o.userData && o.userData.glow) { o.material.opacity = night ? 0.95 : 0.28; } });
+    printOn = (v.type === 'tierra' || v.type === 'playa') && GFX !== 'baja'; if (prints) { prints.count = 0; printI = 0; prints.visible = printOn; }
     baseSun = sun.intensity; baseHemi = hemi.intensity; lightK = 1; if (phones) { scene.remove(phones); phones.geometry.dispose(); phones = null; }
     return v.title;
   } catch (err) { console.warn('estadio', err); return ''; }
@@ -437,6 +485,11 @@ function animFig(f, p, t, dt) {
   if (f.legL.shin) { f.legL.shin.rotation.z = pose[12]; f.legR.shin.rotation.z = pose[13]; }
   if (f.armL.fore) { f.armL.fore.rotation.z = pose[14]; f.armR.fore.rotation.z = pose[15]; }
   if (f.head) f.head.rotation.z = (st === 0 || st === 13 || st === 12) ? -pose[6] * 0.45 : 0; // la cabeza mira al frente
+  const cK = f.contact || 0; // hombro a hombro: se apoya contra el rival y saca el brazo
+  if (Math.abs(cK) > 0.02) { f.tilt.rotation.x += -cK * 0.22; if (cK > 0) f.armR.rotation.x += -0.5 * cK; else f.armL.rotation.x += 0.5 * cK; }
+  const bK = f.block || 0; // arquero achica: piernas abiertas y brazos abajo a los costados
+  f.legL.rotation.x = 0.32 * bK; f.legR.rotation.x = -0.32 * bK;
+  if (bK > 0.02) { f.armL.rotation.x = f.armL.rotation.x * (1 - bK) + 0.95 * bK; f.armR.rotation.x = f.armR.rotation.x * (1 - bK) - 0.95 * bK; f.armL.rotation.z *= 1 - bK * 0.7; f.armR.rotation.z *= 1 - bK * 0.7; f.tilt.position.y -= 0.08 * bK; }
 }
 
 export function shake(v) { shakeAmt = Math.max(shakeAmt, v); }
@@ -540,7 +593,21 @@ export function draw(m, dt, t, me, opts = {}) {
     f.root.visible = true; blobs[i].visible = true;
     f.rx += (p.x - f.rx) * k; f.rz += (p.z - f.rz) * k;
     let df = p.f - f.rf; df = Math.atan2(Math.sin(df), Math.cos(df)); f.rf += df * Math.min(1, dt * 18);
+    { // contacto con el rival más cercano (forcejeo) y arquero achicando el mano a mano
+      let best = null, bd = 0.95;
+      for (const q of m.P) { if (q.t === p.t) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && (m.ball.owner === p.i || m.ball.owner === q.i)) { bd = d; best = q; } }
+      const tgt = best && p.role !== 'POR' && (p.anim === 0 || p.anim === 12) ? Math.sign(-(best.x - p.x) * Math.sin(f.rf) + (best.z - p.z) * Math.cos(f.rf)) || 1 : 0;
+      f.contact = (f.contact || 0) + (tgt - (f.contact || 0)) * Math.min(1, dt * 10);
+      const car = m.ball.owner >= 0 ? m.P[m.ball.owner] : null;
+      const blk = p.role === 'POR' && p.anim === 13 && car && car.t !== p.t && Math.hypot(car.x - p.x, car.z - p.z) < 4.5 ? 1 : 0;
+      f.block = (f.block || 0) + (blk - (f.block || 0)) * Math.min(1, dt * 8);
+    }
     animFig(f, p, t, dt);
+    if (printOn && (p.y || 0) < 0.05) { // huellas
+      f.stepD = (f.stepD || 0) + Math.hypot(p.vx, p.vz) * dt;
+      if (f.stepD > 0.75) { f.stepD = 0; f.stepS = -(f.stepS || 1); const ox = -Math.sin(f.rf) * 0.12 * f.stepS, oz = Math.cos(f.rf) * 0.12 * f.stepS;
+        tmpM.makeRotationY(-f.rf); tmpM.setPosition(f.rx + ox, 0.03, f.rz + oz); prints.setMatrixAt(printI, tmpM); printI = (printI + 1) % 360; prints.count = Math.max(prints.count, printI === 0 ? 360 : printI); prints.instanceMatrix.needsUpdate = true; }
+    }
     blobs[i].position.set(f.rx, 0.025, f.rz); { const hy = Math.max(0, p.y || 0); blobs[i].scale.setScalar(1 - Math.min(0.45, hy * 0.5)); blobs[i].material.opacity = 0.3 - Math.min(0.15, hy * 0.18); } // sombra más chica al saltar
     rings[i].visible = p.human || p.star; rings[i].position.set(f.rx, 0.04, f.rz);
     rings[i].material.color.set(i === me ? '#ffd62e' : p.human ? '#7dd3fc' : '#ff9d00');
@@ -550,6 +617,17 @@ export function draw(m, dt, t, me, opts = {}) {
   const b = m.ball;
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);
   ballMesh.position.lerp(tmpV.set(bx, Math.max(BR, b.y), bz), opts.smooth ? Math.min(1, dt * 20) : 1);
+  for (const side of [-1, 1]) { // la red se infla donde pega el balón
+    const nh = netHit[side], net = nets[side]; if (!nh || !net) continue;
+    const inNet = side * b.x > L + GD - 0.55 && Math.abs(b.z) < GW + 0.2 && b.y < GHT + 0.2;
+    if (inNet && !nh.was) { nh.a = Math.min(0.75, 0.15 + Math.hypot(b.vx, b.vz, b.vy) * 0.035); nh.t = 0; nh.x = -b.z; nh.y = clamp(b.y, 0.2, GHT - 0.1) - GHT / 2; }
+    nh.was = inNet;
+    if (nh.t < 2.2) {
+      nh.t += dt; const pa = net.geometry.attributes.position, base = net.userData.base, amp = nh.a * Math.exp(-nh.t * 2.6) * Math.cos(nh.t * 17);
+      for (let i = 0; i < pa.count; i++) { const dx = base[i * 3] - nh.x, dy = base[i * 3 + 1] - nh.y; pa.array[i * 3 + 2] = side * amp * Math.exp(-(dx * dx + dy * dy) / 1.1); }
+      pa.needsUpdate = true;
+    }
+  }
   ballMesh.rotation.z -= b.vx * dt * 2.5; ballMesh.rotation.x += b.vz * dt * 2.5; ballMesh.rotation.y += (b.spin || 0) * dt * 14;
   if (b.top) { ballMesh.rotation.z -= Math.sign(b.vx || 1) * b.top * dt * 9; }
   ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - b.y * 0.08, 0.4, 1));

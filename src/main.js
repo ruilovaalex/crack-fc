@@ -8,6 +8,7 @@ import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS,
   playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
+import { setQuality, getQuality } from './render/render.js';
 import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
@@ -167,7 +168,7 @@ function showMenu() {
       <button class="alt" id="mEdit">🎨 Editar mi jugador</button>
       <button class="alt" id="mAlbum">🖼️ Álbum de recuerdos</button>
     </div>
-    <div class="keys menukeys"><button class="ctlbtn" id="mKeys">⌨️ Configurar teclas</button> <button class="ctlbtn" id="mFull">⛶ Pantalla completa</button> <button class="ctlbtn" id="mCtlBtn">🎮 Controles</button> <button class="ctlbtn" id="mMusic">${musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'}</button></div>
+    <div class="keys menukeys"><button class="ctlbtn" id="mKeys">⌨️ Configurar teclas</button> <button class="ctlbtn" id="mFull">⛶ Pantalla completa</button> <button class="ctlbtn" id="mCtlBtn">🎮 Controles</button> <button class="ctlbtn" id="mMusic">${musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'}</button> <button class="ctlbtn" id="mGfx">🖥️ Gráficos: ${{ baja: 'Baja', media: 'Media', alta: 'Alta' }[getQuality()]}</button></div>
     <p class="muted">v${VERSION}</p><p class="muted" style="font-size:10px;opacity:.6">Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</p></div>
     <div class="keys menuov"><div class="ctlbox hide" id="mCtl">${CONTROLS_HTML()}</div></div>`);
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
@@ -177,6 +178,7 @@ function showMenu() {
   $('mAlbum').onclick = () => showAlbum(showMenu);
   controlsToggle('mCtlBtn', 'mCtl');
   $('mKeys').onclick = () => { G.keysBack = showMenu; showKeys(); };
+  $('mGfx').onclick = () => { const order = ['baja', 'media', 'alta'], q = order[(order.indexOf(getQuality()) + 1) % 3]; setQuality(q); try { localStorage.setItem('crackfc.gfx', q); } catch { /* */ } $('mGfx').textContent = '🖥️ Gráficos: ' + { baja: 'Baja', media: 'Media', alta: 'Alta' }[q]; };
   $('mFull').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch { /* */ } };
   $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'; updateMusic(); };
 }
@@ -987,6 +989,7 @@ function frame(now) {
 /* ================= arranque ================= */
 try {
   initRender($('gl'), $('labels'));
+  try { setQuality(localStorage.getItem('crackfc.gfx') || 'media'); } catch { /* */ }
   G.profile = loadProfile();
   window.__booted = true; $('boot').remove();
   if (!G.profile) showEditor(true); else showMenu();

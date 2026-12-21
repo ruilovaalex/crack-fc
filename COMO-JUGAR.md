@@ -67,6 +67,13 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Se ve como transmisión de TV
+- Luces con color de cine, cielo con degradado y reflectores que brillan de noche.
+- Estadios con techos, torres de luz, bancas con suplentes y DT, y cámaras de TV. En el barrio hay postes con cables.
+- Pasto gastado frente a los arcos, huellas en la tierra y la arena, y redes que se inflan con el gol.
+- Botón **🖥️ Gráficos** en el menú: **Baja** para PC básicas, **Media** (normal) y **Alta** (sombras más finas).
+- El amague ahora manda al defensa para el otro lado, los jugadores se empujan hombro a hombro y el arquero abre piernas y brazos para achicar el mano a mano.
+
 ### Juego aéreo y físicas nuevas
 - **Cabezazo:** con el balón por el aire, aprieta **Tirar**: tu jugador va al balón y salta a tiempo. Apunta con las flechas. En tu campo despeja; con **Pase** la cabeceas a un compañero.
 - **Chilena:** de espaldas al arco y con el balón alto, aprieta **Tirar** (sin flecha hacia el arco). Sale en cámara lenta. Si mantienes la flecha hacia el arco, hace cabezazo.
