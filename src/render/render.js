@@ -667,7 +667,9 @@ export function draw(m, dt, t, me, opts = {}) {
   // balón (los invitados extrapolan un poco con la velocidad)
   const b = m.ball;
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);
-  ballMesh.position.lerp(tmpV.set(bx, Math.max(BR, b.y), bz), opts.smooth ? Math.min(1, dt * 20) : 1);
+  // pelota más chica SOLO en el dibujo (la física sigue con BR): ~44 cm de lejos, ~38 cm detrás del jugador
+  const bS = camMode === 3 ? 0.55 : 0.64, vr = BR * 1.15 * bS; ballMesh.scale.setScalar(bS);
+  ballMesh.position.lerp(tmpV.set(bx, Math.max(vr, b.y - BR + vr), bz), opts.smooth ? Math.min(1, dt * 20) : 1);
   for (const side of [-1, 1]) { // la red se infla donde pega el balón
     const nh = netHit[side], net = nets[side]; if (!nh || !net) continue;
     const inNet = side * b.x > L + GD - 0.55 && Math.abs(b.z) < GW + 0.2 && b.y < GHT + 0.2;
@@ -681,7 +683,7 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   ballMesh.rotation.z -= b.vx * dt * 2.5; ballMesh.rotation.x += b.vz * dt * 2.5; ballMesh.rotation.y += (b.spin || 0) * dt * 14;
   if (b.top) { ballMesh.rotation.z -= Math.sign(b.vx || 1) * b.top * dt * 9; }
-  ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - b.y * 0.08, 0.4, 1));
+  ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - b.y * 0.08, 0.4, 1) * (bS + 0.06));
   trailHist.unshift([ballMesh.position.x, ballMesh.position.y, ballMesh.position.z]); if (trailHist.length > 18) trailHist.pop();
   const bsp = Math.hypot(b.vx, b.vz), fx = Math.abs(b.spin || 0) > 0.3 ? '#ffd23f' : (b.top || 0) > 0.45 ? '#ff6b5d' : (b.top || 0) < -0.45 ? '#7de3ff' : null, fast = bsp > 13 || (fx && bsp > 8 && b.y > 0.5);
   for (let i = 0; i < 18; i++) { const h = trailHist[Math.min(i, trailHist.length - 1)]; trailPos[i * 3] = h[0]; trailPos[i * 3 + 1] = h[1]; trailPos[i * 3 + 2] = h[2]; }
