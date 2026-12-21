@@ -1,0 +1,138 @@
+// MURO DE HINCHAS: comentarios de la gente después de cada partido (apoyo, haters, rivales burlones, chistes y análisis).
+// Sale al lado del periódico. Se arma igual en todas las PCs (misma semilla), así todos leen lo mismo.
+import { makeRng } from '../sim/const.js';
+
+const NICK_A = ['hincha', 'barra', 'ñaño', 'pana', 'tia', 'don', 'el_verdadero', 'sufridor', 'crack', 'gol', 'chulpi', 'encebollado', 'vecino', 'profe', 'abuelito', 'la_mama_de', 'cachudo', 'mijo', 'reina', 'patojo', 'doña', 'el_chato', 'la_flaca', 'tio', 'compadre', 'lic', 'ing', 'taxista', 'canguil', 'cevichero'];
+const NICK_B = ['futbolero', 'de_corazon', 'del_barrio', 'fiel', 'loco', 'analista', 'mañoso', 'tactico', 'pelotero', 'bravo', 'desde_la_tribuna', '_ec', 'oficial', 'real', 'sufrido', 'del_sur', 'de_la_esquina', 'sin_filtro', 'cuentas', 'chismoso', 'de_siempre', 'fanatico', 'cero_envidia'];
+const AV = ['🧔', '👵', '👴', '🧑', '👩', '👨‍🦱', '🧑‍🦲', '👱', '🧕', '🤠', '😎', '🦁', '🐶', '🐔', '⚽', '🥁', '👨‍🦳', '👩‍🦰', '🧑‍🍳', '🦊', '🐯', '🐸', '🤓', '😤', '🥳'];
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? ''));
+
+// ---- ánimo general ----
+const WIN = [
+  '¡QUÉ PARTIDAZO! {club} es otra cosa 🔥🔥', 'Les dije que íbamos a ganar y nadie me creyó 😤', '{sc} y a dormir tranquilos 😴', 'Esto ya huele a campeonato 🏆',
+  'Mi abuelita lloró de la emoción, gracias {club} ❤️', 'Que alguien le avise a {rv} que el partido ya terminó 😂', '¡VAMOS CARAJO! Este equipo es pura garra 💪',
+  'Ni con la mamá de {rv} en la cancha nos ganaban', 'Jugamos como en el FIFA pero en la vida real 🎮', 'Hoy se celebra con encebollado para todos 🍲', 'Qué orgullo de equipo, no tengo palabras 🥹',
+  'Y a {rv} les tocó la del barrio, gracias por venir 👋', 'Estoy afónico de tanto gritar 😮‍💨', 'Les pasamos por encima y sin pedir permiso 🚜', 'Se les notaba la categoría desde el primer minuto 😎',
+  'Mañana no voy a trabajar, estoy de fiesta 🥳', 'El barrio entero cantando en la calle, qué noche 🎶', '¡Eso es {club}, carajo! Siempre arriba ⬆️', 'Me pellizqué tres veces para ver si era real 😭', 'Que se repita la próxima semana, por favor 🙏',
+];
+const DRAW = [
+  'Un empate que sabe a nada 😐', 'Ni fu ni fa. Hay que meterle más ganas', 'Por lo menos no perdimos… 🫠', 'El arco de {rv} tenía candado 🔒', 'Partido para dormir la siesta 😴',
+  'Dos puntos que se fueron volando ✈️', 'Faltó pegada, faltó todo 😮‍💨', 'Con ese empate no se hace historia, ojo', 'Pagué entrada para ver un 0 a 0 disfrazado 🙃', 'Un puntito es un puntito, a seguir 🤷', 'Lo bueno: no perdimos. Lo malo: todo lo demás',
+];
+const LOSE = [
+  'Qué vergüenza… mejor me voy a ver novelas 📺', 'Así no se puede, {club}. ASÍ NO 😡', 'Pagué la entrada para ESTO 💸', 'Que se vaya todo el equipo, menos el utilero', 'Defensa de mantequilla 🧈', 'Ya ni mi perro quiere ver los partidos 🐶', 'Mañana a entrenar doble turno, sin excusas',
+  'Hoy hasta el canguil me supo amargo 🍿', 'Dolió más que la cuenta de la luz ⚡', 'Les dije que la táctica estaba mal y me dijeron loco', 'Me duele el alma, me duele el bolsillo y me duele la cabeza 🤕', 'No pasa nada, hay revancha… creo 😶',
+  '{rv} no era tan bueno, nosotros fuimos peores 😤', 'Esto se arregla con trabajo, no con quejas. Pero igual me quejo 😅', 'Voy a llorar un ratito y mañana seguimos 😢', 'Cambien el esquema, cambien al DT, cambien la pelota 🔄', 'Hoy no, pero se viene la buena, fe ciega 🙏',
+];
+// ---- marcador ----
+const BIG_WIN = ['¡{sc}! Esto fue una masacre, pobre {rv} 😭', 'Goleada histórica, que lo cuenten mis nietos 👴', '{sc}. Hay que pedirle perdón a {rv}… o no 😈', 'Pasamos la aplanadora 🚜🚜', '¡Fiesta de goles! Se me acabó la voz 🗣️'];
+const BIG_LOSE = ['{sc}… no tengo palabras, solo lágrimas 😭', 'Nos hicieron pasar la vergüenza del año 🫣', 'Hay que revisar hasta quién nos hizo el uniforme 👕', 'Goleada en contra, a esconderse unos días 🏃', '{sc}. Mejor apago el televisor y me voy a dormir 📴'];
+const CLOSE_WIN = ['Ganamos por la mínima pero ganamos, ¡a celebrar! 🎉', 'Qué sufrimiento, casi me da un infarto 💓', 'Ganar así es más lindo, con el corazón en la mano ❤️‍🔥', 'Todo el partido mordiéndome las uñas y al final… ¡GANAMOS! 😭'];
+const CLOSE_LOSE = ['Perdimos por un golcito, qué dolor 😖', 'Pudo ser cualquiera, se nos fue por detalles 🥲', 'Estuvimos a nada, a NADA 🤏', 'La suerte no estuvo de nuestro lado hoy 🍀'];
+const PENS_WIN = ['¡PENALES! Nunca más me pongo así de nervioso 😰 ¡Pero ganamos!', 'Los penales me quitaron diez años de vida 🧓 pero qué alegría', 'Ese portero se merece una estatua en la plaza 🗿'];
+const PENS_LOSE = ['Los penales son una lotería cruel 💔', 'Hasta el último penal creí… hasta el último 😢', 'Por penales no, por favor, otra vez no 😭'];
+// ---- contexto ----
+const FINAL_W = ['¡LA FINAL! Esto es historia del barrio escrita con tinta de oro 🏆', 'Final ganada, el cielo está de fiesta ✨', 'Mi papá lloró, mi mamá lloró y yo también 😭🏆'];
+const FINAL_L = ['Una final perdida duele el triple 💔', 'Estuvimos tan cerca de la copa… tan cerca 😭', 'Se escapó la final, pero hay que levantarse 💪'];
+const KO = ['En eliminatoria no hay margen, y {club} lo sabe ⚔️', 'Esto de jugar a vida o muerte me envejece 🧓', 'Uno se juega todo en un partido así, qué nervios 😬'];
+const NIGHT = ['Jugar de noche con esas luces da ambiente de Champions ✨🌙', 'Qué lindo el partido de noche, parecía una película 🎬'];
+const RAIN = ['Con ese aguacero el balón parecía jabón 🧼', 'Se mojó la cancha y se mojó el hincha 🌧️', 'Llovió y nadie se movió de la tribuna, eso es fidelidad ☔'];
+const FOG = ['No se veía nada con esa neblina 🌫️', 'Yo creo que hubo goles que nadie vio por la niebla 🌁'];
+const STREAK3 = ['¡{n} seguidas! Esto ya es racha de campeón 🔥', 'Van {n} victorias al hilo, que no pare la fiesta 🎉', 'Con {n} triunfos seguidos ya nadie nos baja 😎'];
+const REVENGE_LOST = ['{rv} otra vez… ya es personal 🥵', 'Contra {rv} siempre nos pasa lo mismo, qué cruz 😩'];
+const NEXT = ['Ahora toca {nx}, a no confiarse eh 👀', 'Para el próximo contra {nx} necesitamos concentración total 🎯', '{nx} viene con todo, ¡a preparar la defensa! 🧱', 'Rumor: {nx} ya está estudiando cómo jugamos 🕵️'];
+const MONEY_W = ['Con la taquilla ya alcanza para mejorar el arquero 🧤', 'Esa plata de la taquilla se la merecen todos 🪙', 'A ver si el club invierte en un médico 🩺'];
+const BOARD_LOW = ['La directiva ya está nerviosa, ojo 👔', 'Dicen que la directiva está pensando en cambios… 😬'];
+const FAME_HIGH = ['Ya hasta salimos en la radio 📻 qué locura', 'Mi tía que vive en España ya sigue al club 🇪🇸'];
+// ---- jugadores (humanos) ----
+const GOAL1 = ['Golazo de {n}, lo vi 20 veces 🔁', '{n} la metió y el barrio explotó 💥', 'El gol de {n} es candidato a mejor del año 🏅', '{n} anotó y mi abuelita bailó cumbia 💃'];
+const GOAL2 = ['{n} con doblete, ese man no es de este planeta 👽', 'Dos goles de {n}, que le paguen doble 💰', '{n} está endemoniado hoy 😈'];
+const GOAL3 = ['¡HAT-TRICK DE {N}! Que le hagan una estatua 🗿🔥', '¡TRES GOLES DE {N}! Me tiemblan las piernas 🫨', '{n} se llevó la pelota a casa 🎁 (hat-trick)'];
+const AST1 = ['Qué pase de {n} 🎯 eso no se enseña', '{n} puso la pelota en bandeja 🍽️', 'La asistencia de {n} fue pura magia 🪄'];
+const AST2 = ['{n} con {a} asistencias, el cerebro del equipo 🧠', '{n} repartiendo pases como panes en la panadería 🥖', 'Con {a} asistencias, {n} es el arquitecto de la noche 📐'];
+const SH_MISS = ['{n} pateó {sh} veces y nada… ni en el FIFA fallo tanto 😤', 'Que alguien le regale una brújula a {n} para encontrar el arco 🧭', '{n} le tiró a todo… menos al arco 🥲', 'La pelota de {n} dio la vuelta al mundo y no entró 🌍'];
+const SAVE3 = ['{n} atajó TODO, muro total 🧱🧤', 'El arco de {n} está cerrado por vacaciones 🔒', '¡{n} voló como Superman! 🦸', '{n} merece el premio al mejor guante 🏆🧤'];
+const TK3 = ['{n} ganó todos los duelos, ¡qué defensa! 🛡️', 'Nadie pasa por donde está {n} 🚧', '{n} quitó tantos balones que debería cobrar comisión 😂'];
+const GHOST = ['¿{n} jugó hoy? No lo vi en toda la cancha 🔍', 'A {n} lo buscan hasta con la linterna del celular 🔦', '{n} estaba de turista en el campo 📸', 'Creo que {n} se quedó dormido en el vestuario 😴'];
+const MVP_BOT = ['El bot {n} jugó mejor que los humanos 🤖😂', 'Mi voto de figura es para {n}, el bot 🤖', '{n} (bot) se llevó el partido, qué humillación para los de carne y hueso 🫠'];
+const BOT_GOAL = ['El bot {n} metió gol, ya merece contrato 🤖⚽', '{n} anotó… y ni cuenta de Instagram tiene 📱'];
+const REF = ['El árbitro estaba pagado, no me cambien de opinión 🙈', '¿Ese juez tiene lentes o es decorativo? 👓', 'Pidan VAR para el árbitro, no para la jugada 📺', 'Árbitro: nota 1/10, y es por pura lástima 📝', 'Pitó al revés y todavía se puso bravo 😡'];
+const DOG = ['El perro que entró a la cancha merece un contrato 🐶', 'Lo mejor del partido: el perrito corriendo 🐕', 'Que el perro firme por {club}, ya ganó el cariño del barrio 🐾'];
+const VUVU = ['Quién fue el de la vuvuzela 😭 tengo los oídos pitando', 'Esa vuvuzela me dejó sordo para toda la semana 📯', 'Vecino de la vuvuzela: te estamos viendo 👁️'];
+const GF = ['La novia de {n} apareció en la cancha y se robó el show 💋', '{n} se quedó mirando a su novia y hasta ahí llegó el partido 😂'];
+const GRANDPA = ['El abuelito festejando el gol, mi favorito de la noche 👴🎉', 'Ese abuelito baila mejor que los jugadores 🕺'];
+// ---- haters / rivales / réplicas ----
+const HATE_ANY = ['Pura suerte nomás 🙄', 'Sobrevalorados 🥱', 'Yo jugaba mejor en la escuela y era arquero', 'El VAR de mi barrio dice que fue offside', 'Muy lentos, parecen tortugas 🐢', 'Mi sobrino de 8 años juega mejor y no cobra 💸', 'Overrated total 🤡', 'No entiendo qué le ven a este equipo 🤷', 'Yo tengo mejores jugadores en mi grupo de WhatsApp ⚽📱', 'Jugaron con el freno de mano puesto 🚗'];
+const RIVAL_WIN = ['Jajaja {club} ni con 12 jugadores 🤡', 'Vuelvan cuando aprendan a patear 😂', '{rv} manda en este barrio, acostúmbrense 😈', 'Gracias por los puntos, {club} 💅', '¡Eso es {rv}! Los bailamos de principio a fin 💃'];
+const RIVAL_LOSE = ['Robo descarado, el árbitro era primo de ellos 😤', 'La próxima los bailamos, anoten 📝', 'Ganaron de pura suerte, la cancha estaba torcida', 'Hoy no jugamos, mañana les ganamos 😠', '{club} tuvo suerte, nada más. Anótenlo 📝', 'Nos ganaron hoy, pero la revancha va a ser durísima 🔥'];
+const REPLY_LOVE = ['Cállate que tú ni vas al estadio 😂', 'Hater detectado 🚨', 'Anda a llorar a otro lado 😭', 'Y tú qué, jugaste alguna vez? 🤔', 'Bloqueado por envidioso 🚫', 'Ve a ver tu equipo, ahí sí hay de qué llorar 🤣', 'Qué mal pierde la gente 🙄', 'Tantos años de hincha y sigues sin entender el fútbol 🤦'];
+const REPLY_SUPPORT = ['Siempre con el equipo, en las buenas y en las malas 💪', 'Ya vamos a volver, fe 🙏', 'Tranquilos que esto se arregla', 'Un mal día lo tiene cualquiera 🫂', 'El que cree no se rinde, vamos 🔥', 'Pa\' adelante {club}, no se bajen 💙'];
+const REPLY_RIVAL_W = ['Lloren más 😂', 'Cuando ganen algo me avisan 📞', 'Qué envidia les da 😎'];
+const REPLY_RIVAL_L = ['Ya les toca, esperen nomás 😤', 'Calma, que en la revancha hablamos 🔥', 'Ni ustedes se la creen 🙃'];
+const TAGS = { w: ['#VamosCarajo', '#Imparables', '#OrgulloDelBarrio', '#ModoCampeón', '#NoNosParaNadie', '#FelizBarrio'], d: ['#ParaLaProxima', '#Empate', '#HayQueMejorar', '#UnPuntito'], l: ['#FueraTodos', '#QuéPena', '#AúnCreemos', '#NoPasaNada', '#LaRevanchaVa', '#DuelePeroSeguimos'] };
+
+export function fanWall(c, o) {
+  try {
+    const r = makeRng(((c.seed >>> 0) ^ Math.imul((c.matchNo | 0) + 13, 2246822519)) >>> 0);
+    const club = c.club.name, rv = o.rival.name, res = o.res || {};
+    const gf = res.gf | 0, ga = res.ga | 0, sc = `${gf}-${ga}`, dif = Math.abs(gf - ga);
+    const nx = o.next && o.next.rival ? o.next.rival.name : '';
+    const v = { club, rv, sc, nx, n: '', a: '', sh: '', N: '' };
+    const user = (rival) => rival ? (String(rv).split(/\s+/)[0] || 'rival').toLowerCase().replace(/[^a-záéíóúñ0-9]/gi, '') + '_' + pick(r, ['fan', 'barra', 'hasta_la_muerte', 'oficial', 'brava', 'furia']) + (r() < 0.5 ? (r() * 99 | 0) : '')
+      : pick(r, NICK_A) + '_' + pick(r, NICK_B) + (r() < 0.4 ? (r() * 999 | 0) : '');
+    const out = [];
+    const used = new Set();
+    // elige un texto de la lista que no se haya usado y lo llena con los datos
+    const fresh = (arr, vv) => { const opts = arr.filter((t) => !used.has(t)); const t = pick(r, opts.length ? opts : arr); used.add(t); return fill(t, { ...v, ...(vv || {}) }); };
+    const push = (arr, kind, vv, extra = {}) => { out.push({ u: '@' + user(kind === 'rival'), av: kind === 'rival' ? pick(r, ['😈', '🤡', '😏', '🦹']) : pick(r, AV), txt: fresh(arr, vv), kind, likes: Math.floor((kind === 'hate' ? 8 : 20) + r() * (kind === 'love' ? 900 : 300)), ...extra }); };
+    const re = (arr, p, vv) => (r() < p ? { re: { u: '@' + user(false), txt: fresh(arr, vv) } } : {});
+    const kindMood = o.win ? 'love' : o.draw ? 'meh' : 'hate';
+    const res3 = o.win ? 'w' : o.draw ? 'd' : 'l';
+
+    // lo que hizo cada humano
+    for (const p of res.recs || []) {
+      const n = p.name || 'el crack', g = p.g | 0, a = p.a | 0, sh = p.sh | 0, sv = p.sv | 0, tk = p.tk | 0, vn = { n, N: String(n).toUpperCase(), a, sh };
+      if (g >= 3) push(GOAL3, 'love', vn); else if (g === 2) push(GOAL2, 'love', vn); else if (g === 1 && r() < 0.8) push(GOAL1, 'love', vn);
+      if (a >= 2) push(AST2, 'love', vn); else if (a === 1 && r() < 0.6) push(AST1, 'love', vn);
+      if (sh >= 3 && g === 0) push(SH_MISS, 'hate', vn, re(REPLY_SUPPORT, 0.6, vn));
+      if (sv >= 3) push(SAVE3, 'love', vn);
+      if (tk >= 4) push(TK3, 'love', vn);
+      if (g === 0 && a === 0 && sh <= 1 && sv === 0 && tk <= 1 && r() < 0.5) push(GHOST, 'hate', vn, re(REPLY_LOVE, 0.9, vn));
+    }
+    // bots
+    if (res.mvpName && !(res.recs || []).some((p) => p.name === res.mvpName)) push(MVP_BOT, 'joke', { n: res.mvpName });
+    const botScorer = (res.bots || []).find((b) => (b.g | 0) > 0);
+    if (botScorer && r() < 0.7) push(BOT_GOAL, 'joke', { n: botScorer.name });
+    // cosas que pasaron en el partido
+    if (res.refErr > 0) { push(REF, 'hate'); if (r() < 0.6) push(REF, 'hate'); }
+    if (o.revengeDone) out.push({ u: '@' + user(false), av: '😈', txt: `¡SE LO COBRAMOS A ${String(rv).toUpperCase()}! Deuda saldada 😈`, kind: 'love', likes: 200 + Math.floor(r() * 700) });
+    else if (!o.win && !o.draw && o.rvBefore && o.rvBefore.lost >= 1) push(REVENGE_LOST, 'hate');
+    if (res.vuvu) push(VUVU, 'joke'); if (res.dog) push(DOG, 'joke'); if (res.grandpa) push(GRANDPA, 'joke');
+    if (res.gf_name) push(GF, 'joke', { n: res.gf_name });
+    // marcador
+    if (res.pens) push(o.win ? PENS_WIN : PENS_LOSE, o.win ? 'love' : 'hate');
+    else if (dif >= 3) push(o.win ? BIG_WIN : BIG_LOSE, o.win ? 'love' : 'hate');
+    else if (dif === 1) push(o.win ? CLOSE_WIN : CLOSE_LOSE, o.win ? 'love' : 'hate');
+    // etapa / clima / racha
+    if (o.fx && o.fx.knockout && /final/i.test(o.fx.round || '')) push(o.win ? FINAL_W : FINAL_L, o.win ? 'love' : 'hate');
+    else if (o.fx && o.fx.knockout) push(KO, 'meh');
+    if (c.streak >= 3 && o.win) push(STREAK3, 'love', { n: c.streak });
+    if (o.money && o.win && r() < 0.5) push(MONEY_W, 'meh');
+    if ((c.board | 0) > 0 && c.board < 35) push(BOARD_LOW, 'hate'); else if ((c.fame | 0) > 70 && r() < 0.5) push(FAME_HIGH, 'love');
+    if (o.res && o.res.wx === 'rain') push(RAIN, 'joke'); else if (o.res && o.res.wx === 'fog') push(FOG, 'joke'); else if (o.res && o.res.night) push(NIGHT, 'joke');
+    if (nx && o.outcome !== 'failed') push(NEXT, 'meh', { nx });
+    // ánimo general: varios comentarios
+    const base = o.win ? WIN : o.draw ? DRAW : LOSE, nGen = 6 + Math.floor(r() * 4);
+    for (let i = 0; i < nGen; i++) push(base, kindMood, null, !o.win && r() < 0.35 ? re(REPLY_SUPPORT, 1, v) : o.win && r() < 0.2 ? re(REPLY_LOVE, 1, v) : {});
+    // haters y rivales
+    const nHate = 3 + Math.floor(r() * 3);
+    for (let i = 0; i < nHate; i++) push(HATE_ANY, 'hate', null, re(REPLY_LOVE, 0.7, v));
+    const nRiv = 3 + Math.floor(r() * 2);
+    for (let i = 0; i < nRiv; i++) push(o.win ? RIVAL_LOSE : RIVAL_WIN, 'rival', null, re(o.win ? REPLY_RIVAL_W : REPLY_RIVAL_L, 0.6, v));
+    // mezclar un poco para que no salga todo por categorías
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); if (r() < 0.7) [out[i], out[j]] = [out[j], out[i]]; }
+    const viewers = 40 + Math.floor(r() * 400) + (c.fame | 0) * 12;
+    return { tag: pick(r, TAGS[res3]), viewers, items: out.slice(0, 34) };
+  } catch { return null; }
+}

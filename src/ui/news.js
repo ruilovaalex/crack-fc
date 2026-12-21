@@ -1,6 +1,13 @@
 // Periódico parodia que cae girando al terminar cada partido.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+export function wallHTML(w) {
+  if (!w || !Array.isArray(w.items) || !w.items.length) return '';
+  const K = { love: 'love', hate: 'hate', rival: 'rival', joke: 'joke', meh: 'meh' };
+  return `<div class="fanwall" id="fanWall"><div class="fw-h"><span class="fw-live">● EN VIVO</span> <b>Muro de la hinchada</b> <span class="fw-v"><span id="fwView">${w.viewers | 0}</span> 👀</span></div>
+    <div class="fw-tag">Tendencia: <b>${esc(w.tag)}</b></div><div class="fw-list" id="fwList">${w.items.map((it, i) => `<div class="fw-c ${K[it.kind] || ''}" data-i="${i}" style="display:none"><div class="fw-av">${esc(it.av)}</div><div class="fw-b"><div class="fw-u">${esc(it.u)}${it.kind === 'rival' ? ' <span class="fw-rb">RIVAL</span>' : ''}</div><div class="fw-t">${esc(it.txt)}</div><div class="fw-a"><button class="fw-like" tabindex="-1">❤️ <span>${Math.max(0, (it.likes | 0) - 30 - i * 3)}</span></button><span class="fw-tm">hace ${i < 3 ? 'unos segundos' : (i + 1) + ' min'}</span></div>${it.re ? `<div class="fw-re"><b>${esc(it.re.u)}</b> ${esc(it.re.txt)}</div>` : ''}</div></div>`).join('')}</div><div class="fw-typing" id="fwTyping">✍️ alguien está escribiendo<span>.</span><span>.</span><span>.</span></div></div>`;
+}
+
 export function newsHTML(n, opts = {}) {
   const d = new Date();
   const fecha = d.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

@@ -544,6 +544,8 @@ export function startCup(sec, design) {
 export function stopCup() { cupT = 0; if (cupObj && cupObj.parent) cupObj.parent.remove(cupObj); }
 export function cupActive() { return cupT > 0; }
 export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
+let repCam = null; const repV = new THREE.Vector3(), repL = new THREE.Vector3();
+export function setReplayCam(v) { repCam = v && Number.isFinite(v.gx) ? { gx: v.gx, side: v.side >= 0 ? 1 : -1, on: false } : null; }
 export function toggleCam() { camMode = (camMode + 1) % 4; return camMode; }
 export function confetti(team) {
   confLife = 4; conf.visible = true;
@@ -720,6 +722,14 @@ export function draw(m, dt, t, me, opts = {}) {
     penOn = true;
   }
   else if (introT > 0 || cupT > 0) { /* presentación / copa */ }
+  else if (repCam) { // REPETICIÓN: desde atrás del arco, a un costado, siguiendo el balón
+    const bp = ballMesh.position, sg = Math.sign(repCam.gx) || 1;
+    const tx = repCam.gx + sg * 6.5, ty = 3.6 + Math.max(0, bp.y - 1.5) * 0.4, tz = clamp(bp.z * 0.45 + repCam.side * 6.5, -16, 16);
+    if (!repCam.on) { repCam.on = true; repV.set(tx, ty, tz); repL.set(bp.x, 0.8, bp.z); }
+    const kq = Math.min(1, dt * 2.2); repV.x += (tx - repV.x) * kq; repV.y += (ty - repV.y) * kq; repV.z += (tz - repV.z) * kq;
+    repL.lerp(tmpV.set(bp.x, Math.max(0.6, bp.y * 0.7), bp.z), Math.min(1, dt * 4));
+    camera.position.copy(repV); camera.lookAt(repL);
+  }
   else if (grandpaFrame(m, t, dt)) { /* el abuelito festeja */ }
   else if (camMode === 2) { if (penOn) penOn = false; camera.position.set(cx * 0.95 + rnd(), 9 - goalZoom * 1.5 + rnd(), 23 - goalZoom * 3 + rnd()); camera.lookAt(cx * 0.95, 0.6, 0); }
   else if (camMode === 3 && me >= 0 && figs[me]) { // detrás de tu jugador, pero se aleja para que siempre veas el balón
@@ -736,7 +746,7 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
-  bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
+  bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 && !repCam ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
   if (bulletK > 0.01) { // TIEMPO BALA: se acerca de costado a la chilena y vuelve suave
     const bp = ballMesh.position; bQ.copy(camera.quaternion);
     camera.position.lerp(bV.set(bp.x + 3.2, 2.4, bp.z + 7), bulletK);

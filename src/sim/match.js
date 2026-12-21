@@ -39,7 +39,7 @@ function mkPlayer(i, t, s, info, teamLv) {
     y: 0, vy: 0, hdT: 0, dhT: 0, ctrlT: 0, ctrlK: 0, scT: 0, stbT: 0, thrT: 0, aer: null, buf: null, lag: 0, fw: 0, hist: [], jockey: false,
     chg: 0, chgT: 0, lastLat: 1, sprinting: false, runPh: 0, anim: 0,
     in: emptyIn(), prev: emptyIn(), intent: null, ai: { t: 0, ch: null },
-    rec: { g: 0, a: 0, sv: 0, sh: 0, ps: 0, pc: 0, tk: 0 },
+    rec: { g: 0, a: 0, sv: 0, sh: 0, ps: 0, pc: 0, tk: 0 }, outT: 0,
   };
 }
 
@@ -566,7 +566,7 @@ export function doDribble(m, p, type) {
 }
 
 // Barrida: cuesta stamina, tiene recarga larga, si fallas te quedas en el suelo
-// y si derribas al rival sin tocar antes el balón es FALTA (amarilla a la 2ª, roja a la 4ª: sin barridas).
+// y si derribas al rival sin tocar antes el balón es FALTA (amarilla a la 2ª, roja a la 4ª: 20 segundos fuera).
 export const SLIDE_COST = 0.22, SLIDE_CD = 2.5;
 export function doSlide(m, p, ang) {
   if (p.cd.slide > 0 || p.noSlide || p.stam < SLIDE_COST) return false;
@@ -676,8 +676,27 @@ function foul(m, p, victim) {
     p.fouls++;
   }
   if (p.fouls === 2) emit(m, { k: 'msg', s: '🟨 AMARILLA', t: p.t, card: 'y', i: p.i });
-  else if (p.fouls >= 4 && !p.noSlide) { p.noSlide = true; emit(m, { k: 'msg', s: '🟥 ROJA: SIN BARRIDAS', t: p.t, card: 'r', i: p.i }); }
+  else if (p.fouls >= 4 && !(p.outT > 0)) { p.outT = RED_OUT; p.fouls = 2; if (b.owner === p.i) { b.owner = -1; b.hold = false; } emit(m, { k: 'msg', s: '🟥 ¡ROJA! ' + p.name + ' sale 20 segundos', t: p.t, card: 'r', i: p.i }); emit(m, { k: 'red', i: p.i }); }
   else emit(m, { k: 'msg', s: '¡FALTA!', t: victim.t });
+}
+
+// ROJA: 20 s parado al costado de la cancha (fuera del juego), después vuelve a entrar por su mitad
+export const RED_OUT = 20;
+function benchOut(m, dt) {
+  let k = 0;
+  for (const p of m.P) {
+    if (!(p.outT > 0)) continue;
+    if (m.ph === PH.PLAY) p.outT = Math.max(0, p.outT - dt);
+    const own = -sgOf(p.t);
+    if (p.outT <= 0) { // vuelve: entra por la banda, en su mitad
+      p.x = own * 6; p.z = -(WD - 0.8); p.stun = 0; p.vx = p.vz = 0; p.f = Math.PI / 2;
+      emit(m, { k: 'msg', s: '✅ ' + p.name + ' vuelve a la cancha', t: p.t });
+      continue;
+    }
+    p.x = own * (4 + k++ * 1.4); p.z = -(WD + 1.6); p.y = 0; p.vy = 0; p.vx = p.vz = 0; p.f = Math.PI / 2;
+    p.stun = Math.max(p.stun, 0.05); p.slideT = 0; p.dashT = 0; p.chg = 0; p.chgT = 0; p.intent = null; p.anim = 0; // con stun nadie lo busca para pases ni balones
+    if (m.ball.owner === p.i) { m.ball.owner = -1; m.ball.hold = false; }
+  }
 }
 
 function doDive(m, p, dirZ, dur) {
@@ -937,6 +956,7 @@ function collide(m) {
   const P = m.P, min = PRD * 2;
   for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
     const a = P[i], c = P[j];
+    if (a.outT > 0 || c.outT > 0) continue;
     const dx = c.x - a.x, dz = c.z - a.z, d = hyp(dx, dz);
     if (d >= min) continue;
     const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, ov = (min - d) / 2;
@@ -953,7 +973,7 @@ function collide(m) {
       }
     }
   }
-  for (const p of P) confine(p);
+  for (const p of P) if (!(p.outT > 0)) confine(p);
 }
 
 function confine(p) {
@@ -1385,7 +1405,8 @@ export function step(m, dt) {
   if (play) m.elapsed += dt;
   // 1) todos deciden viendo el MISMO estado; 2) se aplican en orden alterno (justo para ambos lados)
   for (const p of m.P) {
-    if (play) { if (p.human) processHuman(m, p, dt); else botThink(m, p, dt); }
+    if (p.outT > 0) { p.in.x = p.in.z = 0; p.intent = null; }
+    else if (play) { if (p.human) processHuman(m, p, dt); else botThink(m, p, dt); }
     else if (!p.human) { p.in.x = p.in.z = 0; }
   }
   if (play) {
@@ -1394,6 +1415,7 @@ export function step(m, dt) {
   }
   for (const p of m.P) updPlayer(m, p, dt);
   collide(m);
+  benchOut(m, dt);
   if (m.wall) { m.wall.t -= dt; if (m.wall.t <= 0) m.wall = null; }
   if (m.fight) { m.fight.t += dt; if (m.fight.t > 2.8 || m.ph !== PH.PLAY) m.fight = null; }
   if (m.fk) {
@@ -1445,7 +1467,7 @@ export function snapshot(m) {
   const s = {
     t: 's', ph: m.ph, tm: r2(m.time), hf: m.half, gd: m.golden ? 1 : 0, gdt: r2(m.goldenT), sc: m.sc, kc: r2(m.kc), cel: m.celeb,
     b: [r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner, b.hold ? 1 : 0],
-    p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0), p.celeb | 0]),
+    p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0), p.celeb | 0, Math.ceil(p.outT || 0)]),
     ev: m.ev, res: m.result, pens: m.pens, pk: m.fk && m.fk.pen ? m.fk.i : -1,
     dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, m.dog.kind === 'drone' ? 1 : m.dog.kind === 'blackout' ? 2 : 0] : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0,
     bs: [r2(b.spin || 0), r2(b.top || 0)], sl: r2(m.slowT || 0),
@@ -1462,7 +1484,7 @@ export function applySnapshot(m, s) {
   s.p.forEach((a, i) => {
     const p = m.P[i]; if (!p) return;
     p.x = a[0]; p.z = a[1]; p.vx = a[2]; p.vz = a[3]; p.f = a[4]; p.anim = a[5]; p.stam = a[6]; p.chgT = a[7]; p.chg = a[8];
-    p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17]; p.y = Number.isFinite(a[18]) ? clamp(a[18], 0, 4) : 0; if (Number.isInteger(a[19])) p.celeb = clamp(a[19], 0, 5);
+    p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17]; p.y = Number.isFinite(a[18]) ? clamp(a[18], 0, 4) : 0; if (Number.isInteger(a[19])) p.celeb = clamp(a[19], 0, 5); p.outT = Number.isFinite(a[20]) ? clamp(a[20], 0, 30) : 0;
   });
   m.pkView = s.pk ?? -1; m.fkSetup = !!s.fs;
   if (Array.isArray(s.bs)) { b.spin = +s.bs[0] || 0; b.top = +s.bs[1] || 0; }

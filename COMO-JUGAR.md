@@ -67,6 +67,14 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Repetición, lesiones, tienda, muro de hinchas y Torneo Relámpago
+- **Repetición del gol:** después del festejo se ve el gol otra vez en cámara lenta desde atrás del arco. Anfitrión: Espacio o Enter para saltarla.
+- **Roja:** el que la recibe sale 20 segundos (se ve su cuenta atrás arriba) y luego vuelve a entrar por su mitad.
+- **Lesiones:** solo les pasa a los **bots** de tu club (nunca a los humanos). Un suplente juega mientras tanto y el lesionado aparece con muletas en la enfermería de la pestaña Plantilla. La mejora nueva **🩺 Médico** los recupera antes y reduce las lesiones.
+- **Tienda (pestaña 🛍️):** chimpunes de colores, vinchas, guantes, muñequeras y cadena para tu jugador, pagados con la plata del club. Lo que te pones lo ven todos en los partidos.
+- **Muro de la hinchada:** al lado del periódico, después de cada partido, comentarios en vivo con apoyo, haters, rivales burlones y chistes que cambian según cómo jugaron (decenas de textos distintos).
+- **⚡ Torneo Relámpago (pestaña ⚡):** torneo de una noche con 4, 6 u 8 equipos, 4 dificultades y partidos de 2 a 4 minutos. No toca tu carrera: ni monedas, ni nivel, ni trofeos.
+
 ### Súper mejora: cambio de lado, sala nueva, votos, fotos, copas y gala
 - **Cambio de lado:** en el 2do tiempo los equipos cambian de portería, como en el fútbol real.
 - **Sala nueva:** a la izquierda tu club, el rival (VS) y el botón ¡A JUGAR!; a la derecha pestañas (Partido, Plantilla, Club, Vitrina, Historia). Ya se puede bajar con la rueda del mouse.

@@ -1,6 +1,7 @@
 // Modo carrera: escalera de ligas, sorteo de rivales, resultados, XP, periódico y guardado.
 // Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
 import { sanitizeExtras, settleAfterMatch } from './events.js';
+import { fanWall } from './wall.js';
 import { makeRng, clamp } from '../sim/const.js';
 import { POOLS, ALL_TEAMS, STAGES, PAPERS, teamById } from '../data/teams.js';
 
@@ -25,6 +26,7 @@ export const UPGRADES = [
   { k: 'med', name: '🎯 Medio campo', desc: 'Mejores pases y control' },
   { k: 'del', name: '⚽ Delantera', desc: 'Más gol' },
   { k: 'fis', name: '💪 Preparación física', desc: 'Todo el equipo corre más' },
+  { k: 'doc', name: '🩺 Médico', desc: 'Los bots lesionados vuelven antes y se lesionan menos' },
 ];
 export const UP_COST = [150, 350, 650, 1000, 1500];
 export const UP_MAX = UP_COST.length;
@@ -51,6 +53,51 @@ export function clubStats(c, prof, role) {
   for (const k in st) st[k] = clamp(st[k] + b, 35, 99);
   const f = 2 * (u.fis || 0); st.pace = clamp(st.pace + f, 35, 99); st.phys = clamp(st.phys + f, 35, 99);
   return st;
+}
+
+/* ---------- TIENDA: accesorios para tu jugador (se pagan con la plata del club) ---------- */
+export const SHOP_SLOTS = { shoe: '👟 Chimpunes', band: '🎽 Vincha', glove: '🧤 Guantes', wrist: '⌚ Muñequeras', chain: '📿 Cadena' };
+export const SHOP = [
+  { id: 'shoe:1', slot: 'shoe', v: 1, name: 'Chimpunes dorados', c: '#f5c542', cost: 320 },
+  { id: 'shoe:2', slot: 'shoe', v: 2, name: 'Chimpunes plateados', c: '#d9dee5', cost: 220 },
+  { id: 'shoe:3', slot: 'shoe', v: 3, name: 'Chimpunes neón verde', c: '#39ff14', cost: 160 },
+  { id: 'shoe:4', slot: 'shoe', v: 4, name: 'Chimpunes neón rosa', c: '#ff2fb0', cost: 160 },
+  { id: 'shoe:5', slot: 'shoe', v: 5, name: 'Chimpunes fuego', c: '#ff5a1f', cost: 240 },
+  { id: 'shoe:6', slot: 'shoe', v: 6, name: 'Chimpunes hielo', c: '#7dd3fc', cost: 200 },
+  { id: 'band:1', slot: 'band', v: 1, name: 'Vincha roja', c: '#e11d48', cost: 60 },
+  { id: 'band:2', slot: 'band', v: 2, name: 'Vincha azul', c: '#2563eb', cost: 60 },
+  { id: 'band:3', slot: 'band', v: 3, name: 'Vincha amarilla', c: '#facc15', cost: 60 },
+  { id: 'band:4', slot: 'band', v: 4, name: 'Vincha negra', c: '#111111', cost: 60 },
+  { id: 'band:5', slot: 'band', v: 5, name: 'Vincha dorada', c: '#f5c542', cost: 150 },
+  { id: 'glove:1', slot: 'glove', v: 1, name: 'Guantes negros', c: '#111111', cost: 90 },
+  { id: 'glove:2', slot: 'glove', v: 2, name: 'Guantes blancos', c: '#f8fafc', cost: 90 },
+  { id: 'glove:3', slot: 'glove', v: 3, name: 'Guantes rojos', c: '#dc2626', cost: 90 },
+  { id: 'glove:4', slot: 'glove', v: 4, name: 'Guantes dorados', c: '#f5c542', cost: 220 },
+  { id: 'wrist:1', slot: 'wrist', v: 1, name: 'Muñequeras blancas', c: '#f8fafc', cost: 50 },
+  { id: 'wrist:2', slot: 'wrist', v: 2, name: 'Muñequeras negras', c: '#111111', cost: 50 },
+  { id: 'wrist:3', slot: 'wrist', v: 3, name: 'Muñequeras amarillas', c: '#facc15', cost: 50 },
+  { id: 'chain:1', slot: 'chain', v: 1, name: 'Cadena dorada', c: '#f5c542', cost: 280 },
+];
+export function shopOf(p) {
+  const inv = Array.isArray(p && p.inv) ? p.inv.filter((id) => SHOP.some((x) => x.id === id)) : [];
+  const eq = {}; for (const k in SHOP_SLOTS) { const v = p && p.eq ? p.eq[k] | 0 : 0; eq[k] = v && inv.includes(k + ':' + v) ? v : 0; }
+  return { inv, eq };
+}
+// look del partido: lo que eligió en el editor + lo que compró y tiene puesto
+export function lookWithShop(p) { const { eq } = shopOf(p); return { ...(p.look || {}), ...eq }; }
+export function shopAction(c, key, id, act) {
+  const p = c.players && c.players[key], it = SHOP.find((x) => x.id === id);
+  if (!p || !it) return { ok: false, why: 'Eso no está en la tienda' };
+  const s = shopOf(p); p.inv = s.inv; p.eq = s.eq;
+  if (act === 'buy') {
+    if (p.inv.includes(id)) return { ok: false, why: 'Ya lo tienes' };
+    if (c.money < it.cost) return { ok: false, why: 'Faltan monedas en el club' };
+    c.money -= it.cost; p.inv.push(id); p.eq[it.slot] = it.v;
+    return { ok: true, msg: '🛍️ ' + p.name + ' compró: ' + it.name };
+  }
+  if (act === 'eq') { if (!p.inv.includes(id)) return { ok: false, why: 'Primero cómpralo' }; p.eq[it.slot] = it.v; return { ok: true }; }
+  if (act === 'off') { p.eq[it.slot] = 0; return { ok: true }; }
+  return { ok: false, why: '?' };
 }
 
 /* ---------- perfiles de jugador ---------- */
@@ -83,6 +130,7 @@ export function sanitizeLook(l = {}) {
     skin: hex(l.skin, '#c68642'), hair: int(l.hair, 0, 11, 1), hairC: hex(l.hairC, '#1a1a1a'),
     body: int(l.body, 0, 2, 1), height: int(l.height, 0, 2, 1), beard: int(l.beard, 0, 3, 0),
     boots: hex(l.boots, '#111111'), acc: int(l.acc, 0, 4, 0), sleeve: int(l.sleeve, 0, 1, 0), celeb: int(l.celeb, 0, 5, 0),
+    shoe: int(l.shoe, 0, 6, 0), band: int(l.band, 0, 5, 0), glove: int(l.glove, 0, 4, 0), wrist: int(l.wrist, 0, 3, 0), chain: int(l.chain, 0, 1, 0),
   };
 }
 
@@ -234,6 +282,23 @@ export function tourSummary(c) {
 
 /* ---------- resultado de un partido ---------- */
 // res: { gf, ga, pens:[a,b]|null, recs:[{ctl, g, a, sv, tk, pc, ...}], mvpCtl, mvpName, scorers:[names] }
+// LESIONES: solo les pasa a los bots de nuestro club (nunca a los humanos). Un suplente juega mientras tanto.
+export function injuryTick(c, botNames) {
+  c.inj = c.inj && typeof c.inj === 'object' ? c.inj : {};
+  const lines = [];
+  for (const n of Object.keys(c.inj)) { c.inj[n]--; if (c.inj[n] <= 0) { delete c.inj[n]; lines.push('✅ ' + n + ' se recuperó y vuelve a jugar.'); } }
+  const r = makeRng((c.seed ^ Math.imul(c.matchNo + 7, 40503)) >>> 0), doc = (c.up && c.up.doc) | 0;
+  const pool = (botNames || []).filter((n) => n && !/^Sup\. /.test(n) && !c.inj[n]);
+  if (pool.length && Object.keys(c.inj).length < 2 && r() < 0.17 - doc * 0.02) {
+    const n = pool[Math.floor(r() * pool.length)];
+    let k = 2 + (r() < 0.4 ? 1 : 0) + (r() < 0.12 ? 1 : 0);
+    k = Math.max(1, k - (doc >= 1 ? 1 : 0) - (doc >= 3 ? 1 : 0));
+    c.inj[n] = k;
+    lines.push('🩼 ' + n + ' se lesionó: se pierde ' + k + ' partido' + (k > 1 ? 's' : '') + '. ' + (doc ? 'El médico ya lo está tratando.' : 'Con un médico se recuperaría más rápido.'));
+  }
+  return lines;
+}
+
 export function recordResult(c, res) {
   const st = STAGES[c.stage], T = c.tour;
   const fx = nextFixture(c);
@@ -280,6 +345,7 @@ export function recordResult(c, res) {
   c.money += money;
   let settle = null;
   try { settle = settleAfterMatch(c, res, win, draw); } catch { settle = null; }
+  try { const il = injuryTick(c, (res.bots || []).map((b) => sanitizeName(b.name))); if (il.length) { settle = settle || { lines: [] }; settle.lines = il.concat(Array.isArray(settle.lines) ? settle.lines : []); } } catch { /* */ }
   let outcome = 'continue';
   if (st.legend) {
     c.legend.played++;
@@ -359,6 +425,7 @@ export function makeNews(c, o) {
   ]);
   return {
     paper: pick(r, PAPERS), no: c.matchNo, edition, headline, sub, score: sc,
+    wall: fanWall(c, o),
     home: club, away: rv, scorers: o.res.scorers || [], mvp: o.res.mvpName || null, curio, money: o.money,
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
     table: tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
@@ -385,6 +452,7 @@ export function validateCareer(o) {
       if (!p || typeof p.name !== 'string' || !Number.isFinite(p.xp)) return null;
       p.look = sanitizeLook(p.look); p.name = sanitizeName(p.name);
       p.lvl = 1 + Math.floor(Math.max(0, p.xp) / XP_LEVEL);
+      { const s = shopOf(p); p.inv = s.inv; p.eq = s.eq; }
     }
     if (!Number.isFinite(o.money)) o.money = 0;
     o.money = Math.max(0, Math.min(1e9, o.money));
@@ -403,6 +471,7 @@ export function validateCareer(o) {
     const bs = o.botSt && typeof o.botSt === 'object' ? o.botSt : {}; o.botSt = {};
     for (const n of Object.keys(bs).slice(0, 40)) { const v = bs[n]; if (!v || typeof v !== 'object') continue; const q = {}; for (const f of ['pj', 'g', 'a', 'sv', 'tk', 'sh', 'pc', 'mvp', 'w']) q[f] = clamp(Math.round(+v[f] || 0), 0, 1e6); o.botSt[sanitizeName(n)] = q; }
     { const L0 = o.lastMatch; o.lastMatch = L0 && typeof L0 === 'object' && Array.isArray(L0.recs) && Array.isArray(L0.sc) ? { us: sanitizeName(L0.us || '', 22), them: sanitizeName(L0.them || '', 30), c0: Array.isArray(L0.c0) ? L0.c0.filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 2) : null, c1: Array.isArray(L0.c1) ? L0.c1.filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 2) : null, sc: [L0.sc[0] | 0, L0.sc[1] | 0], pens: Array.isArray(L0.pens) ? [L0.pens[0] | 0, L0.pens[1] | 0] : null, mvp: L0.mvp | 0, recs: L0.recs.slice(0, 10).filter((r) => r && typeof r.name === 'string').map((r) => ({ name: sanitizeName(r.name), t: r.t ? 1 : 0, h: r.h ? 1 : 0, k: typeof r.k === 'string' ? r.k.slice(0, 40) : null, g: r.g | 0, a: r.a | 0, sh: r.sh | 0, pc: r.pc | 0, ps: r.ps | 0, tk: r.tk | 0, sv: r.sv | 0 })) } : null; }
+    { const ij = o.inj && typeof o.inj === 'object' ? o.inj : {}; o.inj = {}; for (const n of Object.keys(ij).slice(0, 5)) { const v = Math.round(+ij[n]); if (v >= 1) o.inj[sanitizeName(n)] = Math.min(9, v); } }
     sanitizeExtras(o);
     return o;
   } catch { return null; }

@@ -91,12 +91,17 @@ function head(skinM, hairM, look) {
   if (look.beard === 2) { const b = hm(new THREE.CylinderGeometry(0.105, 0.075, 0.12, 6, 1, true), 0.035, -0.11, 0); b.scale.set(1, 1, 1.02); b.material = hairM; b.material.side = THREE.DoubleSide; }           // barba
   if (look.beard === 3 || look.beard === 1) hm(new THREE.BoxGeometry(0.03, 0.025, 0.11), 0.15, -0.065, 0);       // bigote
   if (look.beard === 1) hm(new THREE.BoxGeometry(0.04, 0.07, 0.07), 0.12, -0.17, 0);         // candado (chivo)
-  if (look.acc === 1) { const b = new THREE.Mesh(g(new THREE.TorusGeometry(0.15, 0.018, 4, 9)), flat(look.accC || '#ffffff')); b.rotation.x = Math.PI / 2; b.position.y = 0.07; b.scale.set(1, 0.92, 1); h.add(b); }
+  if (BAND_C[look.band | 0]) { const b = new THREE.Mesh(g(new THREE.TorusGeometry(0.152, 0.022, 4, 9)), look.band === 5 ? shiny(BAND_C[5]) : flat(BAND_C[look.band | 0])); b.rotation.x = Math.PI / 2; b.position.y = 0.075; b.scale.set(1, 0.92, 1); h.add(b); }
+  else if (look.acc === 1) { const b = new THREE.Mesh(g(new THREE.TorusGeometry(0.15, 0.018, 4, 9)), flat(look.accC || '#ffffff')); b.rotation.x = Math.PI / 2; b.position.y = 0.07; b.scale.set(1, 0.92, 1); h.add(b); }
   if (look.acc === 2) { const b = new THREE.Mesh(g(new THREE.BoxGeometry(0.03, 0.045, 0.24)), flat('#111111')); b.position.set(0.135, 0.02, 0); h.add(b); }
   return h;
 }
 
 // o = { jersey, jersey2, shorts, socks, pattern, num, numCol, crest, keeper, sleeveC, look }
+const SHOE_C = [null, '#f5c542', '#d9dee5', '#39ff14', '#ff2fb0', '#ff5a1f', '#7dd3fc'], BAND_C = [null, '#e11d48', '#2563eb', '#facc15', '#111111', '#f5c542'];
+const GLOVE_C = [null, '#111111', '#f8fafc', '#dc2626', '#f5c542'], WRIST_C = [null, '#f8fafc', '#111111', '#facc15'];
+const shine = new Map();
+function shiny(c, neon) { const k = c + (neon ? 'n' : 'm'); if (!shine.has(k)) shine.set(k, new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: neon ? 0.5 : 0.25, metalness: neon ? 0 : 0.75, emissive: c, emissiveIntensity: neon ? 0.55 : 0.12 })); return shine.get(k); }
 export function buildFigure(o) {
   const look = o.look || {};
   const root = new THREE.Group(), body = new THREE.Group(), tilt = new THREE.Group(); root.add(body); body.add(tilt);
@@ -104,7 +109,7 @@ export function buildFigure(o) {
   body.scale.set(wS, hS, wS);
   const add = (par, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; par.add(m); return m; };
   const skin = flat(look.skin || '#c68642'), hairM = flat(look.hairC || '#1a1a1a');
-  const shorts = flat(o.shorts), socks = flat(o.socks || '#f2f2f2'), boots = flat(look.boots || '#111111');
+  const shorts = flat(o.shorts), socks = flat(o.socks || '#f2f2f2'), boots = SHOE_C[look.shoe | 0] ? shiny(SHOE_C[look.shoe | 0], look.shoe === 3 || look.shoe === 4) : flat(look.boots || '#111111');
   const sockBand = flat(o.jersey);
   const kitMat = new THREE.MeshStandardMaterial({ map: kitTexture(o), flatShading: true, roughness: 0.85 });
   const sleeveM = flat(o.sleeveC || o.jersey);
@@ -137,13 +142,15 @@ export function buildFigure(o) {
     add(p, prism(0.065, 0.055, 0.28, 6), sleeveM, 0, -0.13, 0);                 // manga
     const fo = new THREE.Group(); fo.position.set(0, -0.27, 0); p.add(fo); p.fore = fo; // codo
     add(fo, prism(0.05, 0.04, 0.26, 6), longSleeve ? sleeveM : skin, 0, -0.12, 0); // antebrazo
-    const gloves = o.keeper || look.acc === 4; const hand = gloves ? flat(o.gloveC || '#ffffff') : skin;
+    const gl = GLOVE_C[look.glove | 0], gloves = o.keeper || look.acc === 4 || !!gl; const hand = gloves ? (o.gloveC ? flat(o.gloveC) : gl ? (look.glove === 4 ? shiny(gl) : flat(gl)) : flat('#ffffff')) : skin;
+    if (WRIST_C[look.wrist | 0] && !longSleeve) add(fo, prism(0.056, 0.056, 0.06, 6), flat(WRIST_C[look.wrist | 0]), 0, -0.22, 0); // muñequera
     add(fo, g(new THREE.BoxGeometry(gloves ? 0.09 : 0.06, gloves ? 0.12 : 0.1, gloves ? 0.07 : 0.05)), hand, 0, -0.30, 0);
     if (o.keeper) add(fo, prism(0.052, 0.052, 0.03, 6), flat(o.jersey2 || '#222222'), 0, -0.23, 0);
     tilt.add(p); return p;
   };
   const armL = mkArm(-0.27), armR = mkArm(0.27);
   if (look.acc === 3) add(armL, prism(0.07, 0.07, 0.06, 6), flat('#ffd62e'), 0, -0.16, 0); // brazalete
+  if (look.chain) { const ch = new THREE.Mesh(g(new THREE.TorusGeometry(0.085, 0.014, 4, 10)), shiny('#f5c542')); ch.rotation.x = Math.PI / 2; ch.rotation.z = 0.35; ch.position.set(0.02, 1.6, 0); tilt.add(ch); const md = new THREE.Mesh(g(new THREE.OctahedronGeometry(0.03)), shiny('#f5c542')); md.position.set(0.1, 1.53, 0); tilt.add(md); }
   const hd = head(skin, hairM, look); hd.position.set(0, 1.84, 0); tilt.add(hd);
   hd.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   compact(root);

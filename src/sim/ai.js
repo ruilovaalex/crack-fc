@@ -235,7 +235,7 @@ function shape(m, p, s, ours) {
     // marcar al atacante más adelantado del rival que no lleva el balón
     let tgt = null, best = 1e9;
     for (const o of m.P) {
-      if (o.t === p.t || o.role === 'POR' || o.i === b.owner) continue;
+      if (o.t === p.t || o.role === 'POR' || o.i === b.owner || o.outT > 0) continue;
       const adv = -sg * o.x; // cuanto más cerca de nuestra portería, más peligro
       if (sg * o.x < 2 && -adv < best) { best = -adv; tgt = o; }
     }
