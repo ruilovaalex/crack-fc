@@ -2,6 +2,7 @@
 // La zona de juego (medidas, bordes, arcos) es SIEMPRE la misma: solo cambia lo visual.
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD } from '../sim/const.js';
+import { makeBoards, addLife } from './stadium-life.js';
 
 export const VENUES = {
   tierra:    { name: 'Cancha de tierra del barrio', label: 'Tierra' },
@@ -185,8 +186,9 @@ function tree(g, x, z, s = 1, col = '#2f7d32') {
   const c = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2 * s, 0), std(col)); c.position.set(x, 2.3 * s, z); c.castShadow = true; g.add(c);
 }
 function palm(g, x, z, s = 1) {
-  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.22 * s, 5 * s, 5), std('#8a6a43')); t.position.set(x, 2.5 * s, z); t.rotation.z = 0.12; g.add(t);
-  for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.6 * s, 0.06, 0.6 * s), std('#3a9a3a')); l.position.set(x + 0.3 * s, 5 * s, z); l.rotation.set(0, i * Math.PI / 3, -0.35); l.geometry.translate(1.2 * s, 0, 0); g.add(l); }
+  const pg = new THREE.Group(); pg.position.set(x, 0, z); g.add(pg); (g.userData.sway = g.userData.sway || []).push(pg);
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.22 * s, 5 * s, 5), std('#8a6a43')); t.position.set(0, 2.5 * s, 0); t.rotation.z = 0.12; pg.add(t);
+  for (let i = 0; i < 6; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(2.6 * s, 0.06, 0.6 * s), std('#3a9a3a')); l.position.set(0.3 * s, 5 * s, 0); l.rotation.set(0, i * Math.PI / 3, -0.35); l.geometry.translate(1.2 * s, 0, 0); pg.add(l); }
 }
 function mountains(g, rng, snow) {
   for (let i = 0; i < 16; i++) {
@@ -228,6 +230,7 @@ export function buildVenue(spec) {
   const g = new THREE.Group();
   const crowdPts = [];
   const crowd = { rng, add: (p) => crowdPts.push(p) };
+  let ledMat = null; const ups = [];
   const env = { sky: '#0a1830', fog: [80, 170], hemi: ['#bcd8ff', '#1a4a22', 1.5], sun: ['#fff3d6', 2.6], sunPos: [-18, 40, 24], outer: '#12331a', ambientBoost: 0 };
   let surface = 'cesped', stripe = ['franjas', 'cuadros', 'circulos', 'finas'][Math.floor(rng() * 4)];
   let ads = ['CRACK FC', '★ LIGA CHULPI ★', 'ENCEBOLLADO PRO', 'GOLAZO', 'CANGUIL TV', 'COPA BARRIO'], adBg = '#0b1a2e', adCols = ['#ffd62e', '#2dff7a', '#ff6b6b', '#6ba5ff', '#fff', '#ff9e2e'];
@@ -248,9 +251,6 @@ export function buildVenue(spec) {
       // vecinos en la orilla, de pie y en sillas plásticas
       for (const s of [-1, 1]) for (let i = 0; i < 26; i++) { const x = -L + rng() * 2 * L; crowd.add([x, 0.45, s * (WD + 2.2 + rng() * 2)]); if (rng() < 0.4) { const ch = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.5), std(rng() < 0.5 ? '#ef5350' : '#42a5f5')); ch.position.set(x, 0.22, s * (WD + 2.2)); g.add(ch); } }
       if (spec.detail !== false) for (const s of [-1, 1]) powerLine(g, s * (WD + 8.6), -L - 10, L + 10);
-      // tendedero
-      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 9, 4), std('#333')); line.rotation.z = Math.PI / 2; line.position.set(-8, 3, -(WD + 8.5)); g.add(line);
-      for (let i = 0; i < 6; i++) { const cl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.05), std(cols[i])); cl.position.set(-12 + i * 1.5, 2.4, -(WD + 8.5)); g.add(cl); }
       break;
     }
     case 'barrio': {
@@ -307,7 +307,7 @@ export function buildVenue(spec) {
       for (const s of ['n', 's']) stand(g, crowd, { side: s, d0: 3.2, rows: 16, len: 2 * L + 14, seat: '#1b2230', base: '#262e3d', fill: 0.96 });
       for (const s of ['w', 'e']) stand(g, crowd, { side: s, d0: 4.4, rows: 13, len: 2 * WD + 8, seat: '#1b2230', base: '#262e3d', fill: 0.95 });
       // techo anillo con LED del color local
-      const led = new THREE.MeshBasicMaterial({ color: hc });
+      const led = new THREE.MeshBasicMaterial({ color: hc }); ledMat = led;
       const roofM = std('#d9dee6', { side: THREE.DoubleSide });
       for (const s of [-1, 1]) {
         const r1 = new THREE.Mesh(new THREE.BoxGeometry(2 * L + 40, 0.5, 14), roofM); r1.position.set(0, 15.5, s * (WD + 15)); g.add(r1);
@@ -359,7 +359,9 @@ export function buildVenue(spec) {
   pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; g.add(pitch);
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshStandardMaterial({ color: env.outer, roughness: 1 }));
   outer.rotation.x = -Math.PI / 2; outer.position.y = -0.05; outer.receiveShadow = true; g.add(outer);
-  boards(g, adBoardTex(ads, adBg, adCols), frame);
+  ups.push(...makeBoards(g, type, ads, frame, spec.detail !== false));
+  if (spec.detail !== false) { try { ups.push(...addLife(g, type, { rng, hc, hc2, crowd, ledMat })); } catch (er) { console.warn('vida del estadio', er); } }
+  if (g.userData.sway) ups.push((t) => g.userData.sway.forEach((p, i) => { p.rotation.z = Math.sin(t * 1.3 + i) * 0.025; p.rotation.x = Math.cos(t * 1.1 + i * 1.7) * 0.02; }));
 
   // hinchada (InstancedMesh, se anima en draw)
   const N = Math.max(1, crowdPts.length);
@@ -369,7 +371,7 @@ export function buildVenue(spec) {
   crowdMesh.count = crowdPts.length; g.add(crowdMesh);
 
   g.traverse((o) => { if (o.isMesh && o !== pitch && o !== outer && !o.material.transparent) o.castShadow = o.castShadow || false; });
-  return { group: g, crowd: crowdMesh, crowdBase: base, env, title, type };
+  return { group: g, crowd: crowdMesh, crowdBase: base, env, title, type, update: (t, dt) => { for (const u of ups) u(t, dt); } };
 }
 
 export function disposeVenue(v) {

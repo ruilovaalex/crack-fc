@@ -723,8 +723,10 @@ function processHuman(m, p, dt) {
   // disparo (Shift)
   if (p.chg === 1) {
     p.chgT = Math.min(1, p.chgT + dt / 0.9);
-    if (!I.sh) {
-      if (TUNE.shotHold && owns) { const held = p.chgT * 0.9; p.intent = held < TUNE.holdTime ? { k: 'shot', c: SHOT_C, low: true } : { k: 'shot', c: clamp(0.55 + (held - TUNE.holdTime) / 0.45 * 0.45, 0.55, 1), lift: true }; }
+    // carga completa (0,9 s): sale el superelevado a tope sin tener que soltar
+    if (TUNE.shotHold && owns && I.sh && p.chgT >= 1) { p.intent = { k: 'shot', c: 1, lift: true }; p.chg = 0; p.chgT = 0; }
+    else if (!I.sh) {
+      if (TUNE.shotHold && owns) { const held = p.chgT * 0.9; p.intent = held < TUNE.holdTime ? { k: 'shot', c: SHOT_C, low: true } : { k: 'shot', c: clamp(0.6 + (held - TUNE.holdTime) / (0.9 - TUNE.holdTime) * 0.4, 0.6, 1), lift: true }; }
       else p.intent = { k: 'shot', c: p.chgT };
       p.chg = 0;
     }

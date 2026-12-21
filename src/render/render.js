@@ -604,6 +604,7 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   crowd.instanceMatrix.needsUpdate = true; if (hd) hd.instanceMatrix.needsUpdate = true;
   if (crowdX) { try { crowdXFrame(t, dt, !!opts.cheer); } catch { /* */ } }
+  if (venue && venue.update) { try { venue.update(t, dt); } catch { /* */ } }
   // confeti
   try { rainFrame(dt); } catch { /* */ }
   try { dogFrame(m && m.dog && m.dog.kind === 'dog' ? m : null, t); } catch { /* */ }

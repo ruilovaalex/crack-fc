@@ -16,7 +16,7 @@
 | Tecla | Atacando | Defendiendo |
 |---|---|---|
 | Flechas | Moverse | Moverse |
-| **Espacio** | **Tiro**: toque = raso y fuerte · mantener = elevado (vaselina o picadita si el arquero está cerca); flecha en diagonal = a la esquina | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
+| **Espacio** | **Tiro**: toque = raso y fuerte · mantener (más de 0,3 s) = elevado, y cuanto más lo mantienes más fuerte, a tope a los 0,9 s (vaselina o picadita si el arquero está cerca); flecha en diagonal = a la esquina | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
 | **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuesta stamina; si no tocas balón es falta) |
 | **Shift** | **Correr** | **Presión**: vas solo encima del rival que lleva el balón |
 | **D** | **Regate** | — |
@@ -66,6 +66,11 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.
 
 ## Novedades
+
+### Estadios con vida
+- **Vallas de publicidad nuevas:** carteles ilustrados con icono, texto y marco propio en cada estadio (pintados a mano en la cancha de tierra, neón en la sintética, grafiti en la calle, banderines de feria en provincia, guardas andinas en la altura, estilo surf en la playa). En el estadio grande y el moderno son **pantallas LED que rotan el anuncio**.
+- **Cada estadio tiene vida y algo único:** tierra (ceibo gigante, ropa tendida al viento, perros dormidos, vendedor de canguil), sintética (puente peatonal, tienditas, cometas, globos), calle (mural gigante, parrillas con humo, tienditas), provincia (iglesia con campana, noria de feria, banda de pueblo, banderines), grande (dirigible y banderas), altura (volcán nevado con humo, nubes, cóndores, llamas), moderno (cámara aérea sobre la cancha, banderas y LED que late), playa (olas, gaviotas, faro con luz giratoria, muelle, palmeras que se mueven).
+- Con gráficos en **Bajo** se muestran las vallas simples y sin animaciones.
 
 ### Más eventos en el partido
 - **🏃 Invasión de hincha:** a veces un fanático salta a la cancha, corre en zigzag y seguridad lo persigue (junto al perro, el dron y el apagón).
