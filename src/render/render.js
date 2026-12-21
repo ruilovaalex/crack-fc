@@ -377,6 +377,7 @@ function botLook(seed) {
   return { skin: SKINS[Math.floor(r(1) * SKINS.length)], hair: Math.floor(r(2) * 12), hairC: HAIRC[Math.floor(r(3) * HAIRC.length)], body: Math.floor(r(4) * 3), height: Math.floor(r(5) * 3), beard: r(6) < 0.3 ? Math.floor(r(7) * 4) : 0, boots: ['#111111', '#ffffff', '#ff3d3d', '#2dff7a', '#ffd62e'][Math.floor(r(8) * 5)], acc: 0, sleeve: r(9) < 0.75 ? 1 : 0 };
 }
 
+let animHook = null; export function setAnimHook(fn) { animHook = fn; } // solo la usa la página de prueba (en el juego queda apagada)
 function animFig(f, p, t, dt) {
   const v = Math.hypot(p.vx, p.vz), k = Math.min(1, v / 6.5), ph = (f.ph = (f.ph || 0) + v * dt * Math.max(1.2, 1.9 - 0.06 * v));
   const amp = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5);
@@ -523,6 +524,7 @@ function animFig(f, p, t, dt) {
   if (Math.abs(cK) > 0.02) { f.tilt.rotation.x += -cK * 0.22; if (cK > 0) f.armR.rotation.x += -0.5 * cK; else f.armL.rotation.x += 0.5 * cK; }
   const bK = f.block || 0; // arquero achica: piernas abiertas y brazos abajo a los costados
   f.legL.rotation.x = 0.32 * bK; f.legR.rotation.x = -0.32 * bK;
+  if (animHook) animHook(f, p, t, dt);
   if (bK > 0.02) { f.armL.rotation.x = f.armL.rotation.x * (1 - bK) + 0.95 * bK; f.armR.rotation.x = f.armR.rotation.x * (1 - bK) - 0.95 * bK; f.armL.rotation.z *= 1 - bK * 0.7; f.armR.rotation.z *= 1 - bK * 0.7; f.tilt.position.y -= 0.08 * bK; }
 }
 

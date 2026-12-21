@@ -16,7 +16,7 @@
 | Tecla | Atacando | Defendiendo |
 |---|---|---|
 | Flechas | Moverse | Moverse |
-| **Espacio** | **Tiro** (siempre fuerte; flecha en diagonal = a la esquina) | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
+| **Espacio** | **Tiro**: toque = raso y fuerte · mantener = elevado (vaselina o picadita si el arquero está cerca); flecha en diagonal = a la esquina | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
 | **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuesta stamina; si no tocas balón es falta) |
 | **Shift** | **Correr** | **Presión**: vas solo encima del rival que lleva el balón |
 | **D** | **Regate** | — |
@@ -66,6 +66,12 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.
 
 ## Novedades
+
+### Más fluidez y bots con noción de juego
+- **Movimiento con peso:** arranque y freno mucho más rápidos y giros más nítidos; el balón va más pegado al pie con toques cortos.
+- **Tiro:** un toque a **Espacio** sale raso y fuerte; **mantenerlo** lo eleva (vaselina, o picadita si el arquero está cerca). Ya no se eleva solo.
+- **Animación:** la cabeza sigue al balón, los pasos no patinan, pisada marcada al frenar y la patada sigue de largo. El dibujo se interpola para verse más suave.
+- **Bots más inteligentes (todos los equipos):** se ofrecen a un espacio libre, marcan hombre a hombre cubriendo el pase, eligen el rumbo menos poblado, sueltan el balón si los rodean y disparan desde un poco más lejos.
 
 ### Repetición, lesiones, tienda, muro de hinchas y Torneo Relámpago
 - **Repetición del gol:** después del festejo se ve el gol otra vez en cámara lenta desde atrás del arco. Anfitrión: Espacio o Enter para saltarla.

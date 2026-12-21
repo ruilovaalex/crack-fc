@@ -3,6 +3,7 @@ import {
   L, WD, GW, GHT, GD, BR, PRD, AREA_X, AREA_Z, GRAV, ROLES, HOME,
   clamp, hyp, adiff, fin, makeRng, statMul, steer, sgOf, setFlip, sideFlip } from './const.js';
 import { botThink } from './ai.js';
+import { TUNE } from './tune.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
 const hsh = (n) => { n = (n ^ 0x5bd1e995) >>> 0; n = Math.imul(n ^ (n >>> 15), 2246822519) >>> 0; n = Math.imul(n ^ (n >>> 13), 3266489917) >>> 0; return (n ^ (n >>> 16)) >>> 0; };
@@ -223,13 +224,15 @@ export function doShot(m, p, c, opts = {}) {
       }
     }
     const kOff = Math.abs(kk.x - ownX(kk.t));
+    const nearK = hyp(kk.x - p.x, kk.z - p.z) < 7.5 && dg < 16; // arquero cerca: la elevada es picadita
     if (opts.volley) {
       sp = 26; kind = aerial === 'chil' ? 5 : aerial === 'tij' ? 9 : 6;
       if (aerial) { const tz = (kk.z > 0 ? -1 : 1) * (GW - 0.8) * (0.45 + r() * 0.55); a0 = Math.atan2(tz - p.z, gx - p.x); }
       const T = Math.max(0.15, dg / sp); vy = clamp((1.0 - b.y) / T + 0.5 * GRAV * T, -4, 5);
     }
-    else if (kOff > 3.8 && dg > 11 && c > 0.35 && !kk.human) { kind = 2; }
-    else if (kOff > 3.8 && dg > 11 && c > 0.35 && kk.human && kOff > 6) { kind = 2; }
+    else if (opts.lift && !nearK) { kind = 2; }
+    else if (!opts.low && kOff > 3.8 && dg > 11 && c > 0.35 && !kk.human) { kind = 2; }
+    else if (!opts.low && kOff > 3.8 && dg > 11 && c > 0.35 && kk.human && kOff > 6) { kind = 2; }
     else if (Math.abs(p.z) > GW + 4.5 && dg < 24) { kind = 3; }
     const sm = 0.9 + p.at.shot / 600;
     if (kind === 1) {
@@ -263,8 +266,8 @@ export function doShot(m, p, c, opts = {}) {
     }
     // PICADITA: el arquero salió encima y vienes tranquilo → se la picas por arriba
     const kdist = hyp(kk.x - p.x, kk.z - p.z);
-    if ((kind === 1 || kind === 7) && !opts.volley && !opts.clear && kOff > 2.2 && kdist < 6.5 && kdist > 1.4 && dg < 15 &&
-        (p.human ? !p.in.sp : r() < 0.25 + 0.35 * Math.min(1, p.lv / 10))) {
+    if ((kind === 1 || kind === 7) && !opts.volley && !opts.clear && !opts.low && (opts.lift ? (nearK && kdist > 1.2) :
+        (kOff > 2.2 && kdist < 6.5 && kdist > 1.4 && dg < 15 && (p.human ? !p.in.sp : r() < 0.25 + 0.35 * Math.min(1, p.lv / 10))))) {
       kind = 8; spin = 0; sp = clamp(dg / 1.05, 7, 13); const T = dg / sp, gE = GRAV - 1.1 * 0.16 * sp;
       vy = (1.0 - b.y + 0.5 * gE * T * T) / T; a0 = Math.atan2(clamp(p.z * 0.3, -1, 1) - p.z, gx - p.x);
     }
@@ -277,7 +280,7 @@ export function doShot(m, p, c, opts = {}) {
     if (kind === 5) err += 0.06; else if (kind === 9) err += 0.04;
     if (opts.err) err += opts.err;
     a0 += (r() - 0.5) * 2 * err;
-    if (c > 0.95 && (kind === 1 || kind === 7)) vy += 2.6; // pasarse de fuerza la manda arriba
+    if (c > 0.95 && (kind === 1 || kind === 7) && (TUNE.overChance >= 1 || r() < TUNE.overChance)) vy += TUNE.overBoost; // pasarse de fuerza la manda arriba
   }
   // efecto según el golpe: empeine cae (topspin), vaselina y picadita flotan (backspin)
   const top = kind === 1 ? 0.3 + 0.6 * c : kind === 7 ? 0.15 : kind === 3 ? 0.25 : kind === 2 ? -0.9 : kind === 8 ? -1.1 : kind === 6 || kind === 9 ? 0.6 : kind === 5 ? 0.4 : 0;
@@ -364,7 +367,7 @@ export function doPass(m, p, long, c, target, thru = false, lead = false, cross 
   a += (r() - 0.5) * 2 * ((99 - p.at.pass) / 99) * 0.07 * (long ? 1.6 : 1) * (pressured ? 1.5 : 1);
   let v, vy = 0;
   if (thru && !long) { v = clamp(dd * 0.95 + 4, 8, 22); }
-  else if (!long) { v = p.human ? clamp(dd * 1.3 + 8.5, 13, 31) : clamp(dd * 1.05 + 5, 8, 26); v *= Math.sqrt((m.surf || SURF0).fric / 1.05); } // humanos: raso tenso, llega rápido al pie (en arena, más fuerte)
+  else if (!long) { v = p.human ? clamp(dd * 1.3 + 8.5, 13, 31) : clamp(dd * 1.05 + 5, 8, 26); v *= Math.sqrt((m.surf || SURF0).fric / 1.05) * TUNE.passSpeed; } // humanos: raso tenso, llega rápido al pie (en arena, más fuerte)
   else { T = clamp(0.55 + dd / 28, 0.6, 1.6); v = clamp((dd / T) * 1.04, 6, 30); vy = (GRAV * T) / 2; }
   if (holdKick && !long) { v *= 0.85; vy = 0.6; p.thrT = 0.35; } // saque con la mano: rodado
   b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = vy; b.spin = 0; b.top = 0; b.cross = null;
@@ -717,10 +720,14 @@ function processHuman(m, p, dt) {
   // disparo (Shift)
   if (p.chg === 1) {
     p.chgT = Math.min(1, p.chgT + dt / 0.9);
-    if (!I.sh) { p.intent = { k: 'shot', c: p.chgT }; p.chg = 0; }
+    if (!I.sh) {
+      if (TUNE.shotHold && owns) { const held = p.chgT * 0.9; p.intent = held < TUNE.holdTime ? { k: 'shot', c: SHOT_C, low: true } : { k: 'shot', c: clamp(0.55 + (held - TUNE.holdTime) / 0.45 * 0.45, 0.55, 1), lift: true }; }
+      else p.intent = { k: 'shot', c: p.chgT };
+      p.chg = 0;
+    }
   } else if (press('sh')) {
     const d = hyp(b.x - p.x, b.z - p.z);
-    if (owns) p.intent = { k: 'shot', c: SHOT_C }; // tiro al instante, siempre fuerte
+    if (owns) { if (TUNE.shotHold && I.sh) { p.chg = 1; p.chgT = 0; } else p.intent = { k: 'shot', c: SHOT_C, low: !!TUNE.shotHold }; } // tiro al instante, siempre fuerte (con shotHold: se decide al soltar)
     else if (!carrier && d < 2.4 && b.y > 0.8) p.intent = { k: 'volley' };
     else if (!carrier && d < 1.7) {
       // en tu mitad = DESPEJE hacia adelante; en la mitad rival = tiro
@@ -1041,7 +1048,7 @@ function updBall(m, dt) {
       { // AYUDA DE CONDUCCIÓN: el jugador acompaña al balón entre toque y toque (no se pasa de largo ni lo deja irse)
         const ax = b.x - p.x, az = b.z - p.z, al = ax * wx + az * wz, lat = -ax * wz + az * wx;
         const rvx = b.vx - p.vx, rvz = b.vz - p.vz, rAl = rvx * wx + rvz * wz, rLat = -rvx * wz + rvz * wx;
-        const lead = p.sprinting ? 1.15 : 0.85, k = Math.min(1, 9 * dt);
+        const lead = p.sprinting ? TUNE.leadSprint : TUNE.leadRun, k = Math.min(1, 9 * dt);
         let dAl = 0;
         if (al < 0.5) dAl = Math.max(0, (0.5 - al) * 5 - rAl) * k;            // me estoy pasando: el balón sigue delante de mí
         else if (al > lead) dAl = Math.min(0, -(al - lead) * 3 - rAl) * k;    // se está yendo lejos: se frena hasta que llego
@@ -1053,7 +1060,7 @@ function updBall(m, dt) {
       if (p.touchT <= 0 && d0 < reach && along > -0.35) {
         // largo del toque: caminando corto, corriendo medio, esprintando largo; mejor regate = toques más cortos
         const nearG = hyp(goalX(p.t) - p.x, p.z) < 14; // cerca del arco: toques cortos
-        const want = (p.sprinting && !nearG ? 0.6 : sp > 4 && !nearG ? 0.38 : 0.28) * clamp(1.25 - p.at.drib / 200, 0.75, 1.15);
+        const want = (p.sprinting && !nearG ? TUNE.touchSprint : sp > 4 && !nearG ? TUNE.touchRun : TUNE.touchWalk) * clamp(1.25 - p.at.drib / 200, 0.75, 1.15);
         const v = touchSpeed(Math.max(1.5, sp * (0.55 + 0.45 * Math.max(0, wx * p.vx + wz * p.vz) / Math.max(0.1, sp))), want, TOUCH_FR);
         b.vx = wx * v; b.vz = wz * v; p.touchT = 0.16;
         b.x = p.x + wx * 0.42 + (b.x - p.x) * 0.25; b.z = p.z + wz * 0.42 + (b.z - p.z) * 0.25; // el pie la acomoda delante

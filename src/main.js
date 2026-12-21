@@ -9,7 +9,7 @@ import {
   playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
 import { setQuality, getQuality, refEvent } from './render/render.js';
-import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam } from './render/render.js';
+import { setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
@@ -1298,6 +1298,52 @@ setKeyHandler((code, e, act) => {
 function leaveNet() { if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
 
 /* ================= bucle ================= */
+// Animación extra (cabeza que mira el balón, pasos que no patinan, pisada al frenar, patada con continuación) e interpolación del dibujo.
+setAnimHook((f, p, t, dt) => {
+  const m = G.m; if (!m || G.screen !== 'match' || p.i > 9) return;
+  const st = p.anim, b = m.ball, mp = m.P[p.i];
+  if (f.head && (st === 0 || st === 13 || st === 12 || st === 22)) {
+    let want = 0;
+    if (mp && mp.outT !== 999) { const th = Math.atan2(b.z - f.rz, b.x - f.rx); let d = th - f.rf; d = Math.atan2(Math.sin(d), Math.cos(d)); want = Math.max(-0.75, Math.min(0.75, -d * 0.7)); }
+    f.hy = (f.hy || 0) + (want - (f.hy || 0)) * Math.min(1, dt * 9);
+    f.head.rotation.y = f.hy;
+  }
+  const v = Math.hypot(p.vx, p.vz);
+  // 1) PASOS DE LARGO VARIABLE: la cadencia de piernas se ajusta a la velocidad para que el pie apoyado no patine sobre el pasto
+  if (st === 0 && v > 1.5) { const A = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5), sOld = Math.max(1.2, 1.9 - 0.06 * v), sMatch = Math.max(0.8, Math.min(1.8, 0.85 / A)); f.ph += (sMatch - sOld) * 0.5 * v * dt; }
+  // 2) PISADA MARCADA AL FRENAR: planta la pierna adelante, flexiona y echa el cuerpo atrás un instante
+  if ((st === 0 || st === 12 || st === 1) && (f.accS || 0) < -14 && v > 1.5) f.plantT = 0.2;
+  if ((f.plantT || 0) > 0) { const k = f.plantT / 0.2; f.plantT -= dt; f.tilt.rotation.z += 0.14 * k; f.tilt.position.y -= 0.05 * k; f.legL.rotation.z += 0.35 * k; if (f.legL.shin) f.legL.shin.rotation.z -= 0.3 * k; }
+  // 3) PATADA CON CONTINUACIÓN CORTA: después del golpe la pierna sigue de largo y el cuerpo se va hacia adelante, y vuelve rápido
+  if (st === 2) { const at = f.animT, w = Math.sin(Math.max(0, Math.min(1, (at - 0.1) / 0.2)) * Math.PI); f.legR.rotation.z += 0.5 * w; f.tilt.rotation.z -= 0.12 * w; f.armL.rotation.z -= 0.35 * w; }
+  if (st === 0) { // suavizado de la inclinación (resorte corto)
+    const s = f.sm || (f.sm = { x: f.tilt.rotation.x, z: f.tilt.rotation.z, y: f.tilt.position.y }), k = Math.min(1, dt * 16);
+    s.x += (f.tilt.rotation.x - s.x) * k; s.z += (f.tilt.rotation.z - s.z) * k; s.y += (f.tilt.position.y - s.y) * Math.min(1, dt * 22);
+    f.tilt.rotation.x = s.x; f.tilt.rotation.z = s.z; f.tilt.position.y = s.y;
+  } else f.sm = null;
+});
+
+const IP = { P: [], b: { x: 0, y: 0, z: 0 }, ok: false, tick: -1 };
+function ipSave() {
+  while (IP.P.length < G.m.P.length) IP.P.push({ x: 0, y: 0, z: 0, f: 0 });
+  for (let i = 0; i < G.m.P.length; i++) { const p = G.m.P[i], q = IP.P[i]; q.x = p.x; q.y = p.y || 0; q.z = p.z; q.f = p.f; }
+  const b = G.m.ball; IP.b.x = b.x; IP.b.y = b.y; IP.b.z = b.z; IP.ok = true; IP.tick = G.m.tick;
+}
+function ipApply(a) {
+  if (!IP.ok || a <= 0 || a >= 1 || G.m.tick - IP.tick > 1) return null;
+  const sv = [];
+  for (let i = 0; i < G.m.P.length; i++) {
+    const p = G.m.P[i], q = IP.P[i], dx = p.x - q.x, dz = p.z - q.z; sv.push(p.x, p.z, p.f, p.y);
+    if (dx * dx + dz * dz > 9) continue;
+    p.x = q.x + dx * a; p.z = q.z + dz * a; p.y = q.y + ((p.y || 0) - q.y) * a;
+    let df = p.f - q.f; df = Math.atan2(Math.sin(df), Math.cos(df)); p.f = q.f + df * a;
+  }
+  const b = G.m.ball, qb = IP.b, bx = b.x, by = b.y, bz = b.z, ok = (bx - qb.x) ** 2 + (bz - qb.z) ** 2 < 36;
+  if (ok) { b.x = qb.x + (bx - qb.x) * a; b.y = qb.y + (by - qb.y) * a; b.z = qb.z + (bz - qb.z) * a; }
+  return () => { for (let i = 0, k = 0; i < G.m.P.length; i++, k += 4) { const p = G.m.P[i]; p.x = sv[k]; p.z = sv[k + 1]; p.f = sv[k + 2]; p.y = sv[k + 3]; } if (ok) { b.x = bx; b.y = by; b.z = bz; } };
+}
+
+
 // La simulación y la red van en un temporizador propio: siguen aunque la ventana esté minimizada
 // (requestAnimationFrame se pausa en segundo plano; el dibujo sí puede pausarse, el partido no).
 let last = performance.now(), acc = 0, sendAcc = 0, drawErrs = 0, simLast = performance.now(), simErrs = 0;
@@ -1316,6 +1362,7 @@ function simTick() {
           acc += dt; let n = 0;
           while (acc >= DT && n++ < 70) {
             if (G.me >= 0) Object.assign(m.P[G.me].in, camInput());
+            ipSave();
             step(m, DT);
             if (m.ev.length) { const evs = m.ev.splice(0); for (const e of evs) handleEvent(e); if (G.role === 'host') G.netBuf.push(...evs); }
             acc -= DT;
@@ -1358,7 +1405,8 @@ function frame(now) {
     if (G.rep) { const rm = replayFrame(m, t); if (rm) { draw(rm, dt * G.rep.speed, t, G.me, { smooth: false, showBots: true }); drawErrs = 0; return; } }
     if (m && G.screen === 'match') updateHud();
     if (G.screen === 'match' && m && (G.miniF = (G.miniF | 0) + 1) % 2 === 0) drawMini(m); // minimapa a 30 cuadros: suficiente y ahorra
-    draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null });
+    const undoIp = (m && G.screen === 'match' && (G.role === 'host' || G.role === 'solo') && !G.paused && G.introT <= 0) ? ipApply(acc / DT) : null;
+    try { draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null }); } finally { if (undoIp) undoIp(); }
     drawErrs = 0;
   } catch (e) {
     drawErrs++; window.__log('frame: ' + e.message);

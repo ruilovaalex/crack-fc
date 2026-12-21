@@ -1,6 +1,8 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
 import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint } from './match.js';
+import { TUNE } from './tune.js';
+const smartOn = (t) => TUNE.aiSmart === 1 || (TUNE.aiSmart === 2 && t === 0) || (TUNE.aiSmart === 3 && t === 1);
 
 const goalX = (t) => sgOf(t) * L;
 // estilo de juego del equipo (cada rival juega distinto)
@@ -231,6 +233,8 @@ function shape(m, p, s, ours) {
       tz = clamp(tz, -(WD - 1.5), WD - 1.5); setMove(p, tx, tz, true, 0.6); return;
     }
   }
+  if (ours && smartOn(p.t) && !TUNE.noSup && b.owner >= 0 && m.P[b.owner].t === p.t && m.P[b.owner] !== p && !(p.role !== 'DEF' && Math.abs(m.P[b.owner].z) > WD - 9 && sg * m.P[b.owner].x > L * 0.2)) { smartSupport(m, p, s); return; }
+  if (!ours && smartOn(p.t) && !TUNE.noDef && b.owner >= 0 && m.P[b.owner].t !== p.t && smartDefend(m, p, s)) return;
   if (!ours && p.role === 'DEF') {
     // marcar al atacante más adelantado del rival que no lleva el balón
     let tgt = null, best = 1e9;
@@ -310,8 +314,14 @@ function withBall(m, p, s) {
     if (inBox && r() < 0.25 + 0.35 * Math.min(1, s)) { p.intent = { k: 'pass', long: true, c: r() < 0.4 ? 0.8 : 0.4, cross: true }; return; }
   }
   // 1) tirar
-  const shootRange = 12 + 9 * Math.min(1, s);
+  const shootRange = 12 + 9 * Math.min(1, s) + (smartOn(p.t) ? 4 : 0);
   const lane = front === 0 || dg < 12 || (od < 2.2 && dg < shootRange);
+  let shotBlocked = false;
+  if (smartOn(p.t) && dg < shootRange) for (const o of m.P) if (o.t !== p.t && alive(o) && o.role !== 'POR' && hyp(o.x - p.x, o.z - p.z) < dg && segDist(p.x, p.z, gx, 0, o.x, o.z) < 1.2) { shotBlocked = true; break; }
+  if (shotBlocked && dg > 5) { // tiro tapado: si hay un compañero mejor ubicado, asistirlo
+    const q2 = m.P.filter((q) => q.t === p.t && q !== p && q.role !== 'POR' && q.stun <= 0 && alive(q) && hyp(gx - q.x, q.z) < dg - 1 && !m.P.some((o) => o.t !== p.t && alive(o) && (hyp(o.x - q.x, o.z - q.z) < 2.2 || segDist(p.x, p.z, q.x, q.z, o.x, o.z) < 1.3))).sort((a, z) => hyp(gx - a.x, a.z) - hyp(gx - z.x, z.z))[0];
+    if (q2 && r() < 0.8) { p.intent = { k: 'pass', target: q2.i, long: false, c: 0.5, thru: false }; return; }
+  }
   if (dg < shootRange && Math.abs(p.z) < 14 && lane && r() < 0.75) {
     const kk = keeperOf(m, 1 - p.t);
     const aimZ = (kk.z > 0 ? -1 : 1) * GW * (0.5 + 0.3 * Math.min(1, s));
@@ -329,15 +339,21 @@ function withBall(m, p, s) {
     const thr = pressured ? 0.2 : 2.4 + (dg < 16 ? 1.5 : 0);
     if (callWant || (bp.score > thr && r() < 0.35 + 0.4 * Math.min(1, s))) {
       const fwd = sg * (bp.q.x - p.x) > 4 && sg * bp.q.x < L - 8 && bp.q.role !== 'DEF';
-      p.intent = { k: 'pass', target: bp.q.i, long: bp.d > 18, c: 0.5, thru: fwd && r() < 0.1 + 0.15 * Math.min(1, s) };
+      p.intent = { k: 'pass', target: bp.q.i, long: bp.d > 18, c: 0.5, thru: fwd && r() < (TUNE.xThru && smartOn(p.t) ? 0.3 + 0.2 * Math.min(1, s) : 0.1 + 0.15 * Math.min(1, s)) };
       return;
     }
+  }
+  // 2b) (IA con noción) rodeado por 2 o más: soltarla al mejor compañero libre antes de perderla
+  if (smartOn(p.t) && !TUNE.noPas && front >= 2 && od < 3.2) {
+    const bp2 = bestPass(m, p, s, false);
+    if (bp2 && bp2.score > -0.8) { p.intent = { k: 'pass', target: bp2.q.i, long: bp2.d > 18, c: 0.5 }; return; }
   }
   // 3) regatear hacia la portería
   let dx = gx - p.x, dz = clamp(p.z * 0.5, -6, 6) - p.z;
   if (p.role === 'MED' && Math.abs(p.z) > 6 && sg * p.x > -2 && sg * p.x < L - 6) dz = Math.sign(p.z) * (WD - 3) - p.z; // el volante va por la banda a centrar
   const dn = hyp(dx, dz) || 1; dx /= dn; dz /= dn;
-  for (const o of m.P) {
+  if (smartOn(p.t) && !TUNE.noDrb && !(p.role === 'MED' && Math.abs(p.z) > 6 && sg * p.x > -2 && sg * p.x < L - 6)) { const sa = smartDribbleDir(m, p); if (sa != null) { dx = Math.cos(sa); dz = Math.sin(sa); } }
+  else for (const o of m.P) {
     if (o.t === p.t) continue;
     const ox = o.x - p.x, oz = o.z - p.z, d = hyp(ox, oz);
     if (d > 5 || d < 0.01) continue;
@@ -359,4 +375,80 @@ function withBall(m, p, s) {
   if (sg * p.x < -(L - 9) && od < 2 && !p.intent) {
     p.intent = { k: 'shot', c: 0.8, dir: Math.atan2(-p.z * 0.2, sg) };
   }
+}
+
+/* ---------- IA con noción de fútbol (se enciende con TUNE.aiSmart) ---------- */
+const segDist = (ax, az, bx, bz, px, pz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1); return hyp(ax + dx * t - px, az + dz * t - pz); };
+const alive = (q) => !(q.outT > 0);
+
+// APOYO: sin balón pero con el balón en mi equipo → buscar un espacio libre, a distancia de pase, sin tapar a los demás
+function smartSupport(m, p, s) {
+  const b = m.ball, sg = sgOf(p.t), c = m.P[b.owner];
+  const opp = m.P.filter((q) => q.t !== p.t && alive(q)), mates = m.P.filter((q) => q.t === p.t && q !== p && q !== c && q.role !== 'POR' && alive(q));
+  const [, hz] = homePos(p.t, p.s);
+  const fwd = (TUNE.xRun && p.role === 'DEL') ? 19 : (TUNE.xRun && p.role === 'MED') ? 6 : ({ DEF: -8, MED: 3, DEL: 10 }[p.role] ?? 0);
+  const lim = { DEF: [-(L - 4), L * 0.2], MED: [-(L - 8), L * 0.6], DEL: [-(L * 0.3), L - 4] }[p.role] || [-(L - 4), L - 4];
+  const bx = c.x + sg * fwd, bz = clamp(hz * 1.25 + c.z * 0.25, -(WD - 3), WD - 3);
+  let best = null;
+  for (const dx of [-5, 0, 5, 10]) for (const dz of [-8, -4, 0, 4, 8]) {
+    let tx = sg * clamp(sg * (bx + dx), lim[0], lim[1]), tz = clamp(bz + dz, -(WD - 2), WD - 2);
+    let open = 9; for (const o of opp) open = Math.min(open, hyp(o.x - tx, o.z - tz));
+    let blocked = 0; for (const o of opp) if (segDist(c.x, c.z, tx, tz, o.x, o.z) < 1.5) blocked++;
+    let sp = 8; for (const q of mates) sp = Math.min(sp, hyp(q.x - tx, q.z - tz));
+    const dc = hyp(tx - c.x, tz - c.z), idc = p.role === 'DEF' ? 8 : 10;
+    let sc = Math.min(open, 8) * 0.55 - blocked * 2.2 + Math.min(sp, 7) * 0.3 - (sp < 4 ? (4 - sp) * 0.9 : 0) - Math.abs(dc - idc) * 0.14 - hyp(tx - p.x, tz - p.z) * 0.04;
+    if (p.role !== 'DEF') sc += sg * (tx - c.x) * 0.05;
+    if (p.ai.sup && hyp(tx - p.ai.sup[0], tz - p.ai.sup[1]) < 2) sc += 0.7; // no cambiar de idea cada rato
+    if (!best || sc > best.sc) best = { sc, tx, tz };
+  }
+  p.ai.sup = [best.tx, best.tz];
+  setMove(p, best.tx, best.tz, hyp(best.tx - p.x, best.tz - p.z) > 6, 0.8);
+}
+
+// DEFENSA: marcar al hombre por el lado del arco (tapando el pase) y cubrir al que presiona
+function smartDefend(m, p, s) {
+  const b = m.ball, sg = sgOf(p.t), c = m.P[b.owner], ox = ownX(p.t);
+  if (p.role === 'POR') return false;
+  m._df = m._df || [{ tick: -1 }, { tick: -1 }];
+  let D = m._df[p.t];
+  if (D.tick !== m.tick) {
+    D = m._df[p.t] = { tick: m.tick, mark: new Map(), cover: null };
+    const chaser = ranking(m, p.t)[0] && ranking(m, p.t)[0].q;
+    const mates = m.P.filter((q) => q.t === p.t && q.role !== 'POR' && q !== chaser && alive(q));
+    const atk = m.P.filter((q) => q.t !== p.t && q !== c && q.role !== 'POR' && alive(q) && sg * q.x < 6) // los que están en zona de peligro
+      .sort((a, z) => (sg * a.x + hyp(a.x - c.x, a.z - c.z) * 0.15) - (sg * z.x + hyp(z.x - c.x, z.z - c.z) * 0.15));
+    const free = new Set(mates);
+    for (const o of atk) {
+      let bm = null, bd = 1e9; for (const q of free) { const d = hyp(q.x - o.x, q.z - o.z); if (d < bd) { bd = d; bm = q; } }
+      if (bm && bd < 22) { D.mark.set(bm, o); free.delete(bm); }
+    }
+    let bm = null, bd = 1e9; for (const q of free) { const d = hyp(q.x - c.x, q.z - c.z); if (d < bd) { bd = d; bm = q; } }
+    D.cover = bm;
+  }
+  const o = D.mark.get(p);
+  if (o) { // al hombre, del lado del arco y un poco hacia el balón
+    const gx = ox - o.x, gz = -o.z, gl = hyp(gx, gz) || 1, cx = c.x - o.x, cz = c.z - o.z, cl = hyp(cx, cz) || 1;
+    const tx = o.x + gx / gl * 1.7 + cx / cl * 0.7, tz = o.z + gz / gl * 1.7 * 0.5 + cz / cl * 0.7;
+    setMove(p, tx, clamp(tz, -(WD - 1.5), WD - 1.5), hyp(tx - p.x, tz - p.z) > 5, 0.6); return true;
+  }
+  if (D.cover === p) { // cobertura: detrás del que presiona, en diagonal, para cerrar el pase y recoger el rebote
+    const gx = ox - c.x, gz = -c.z, gl = hyp(gx, gz) || 1;
+    const tx = c.x + gx / gl * 5.5, tz = c.z + gz / gl * 5.5 + (p.z >= c.z ? 2 : -2);
+    setMove(p, tx, clamp(tz, -(WD - 1.5), WD - 1.5), hyp(tx - p.x, tz - p.z) > 5, 0.7); return true;
+  }
+  return false;
+}
+
+// con balón: elegir el rumbo menos poblado hacia adelante (en vez de solo esquivar de a uno)
+function smartDribbleDir(m, p) {
+  const sg = sgOf(p.t), gx = goalX(p.t), opp = m.P.filter((q) => q.t !== p.t && alive(q));
+  let best = null;
+  for (let k = -4; k <= 4; k++) {
+    const a = Math.atan2(clamp(p.z * 0.5, -6, 6) - p.z, gx - p.x) + k * 0.38, ex = p.x + Math.cos(a) * 6, ez = p.z + Math.sin(a) * 6;
+    if (Math.abs(ez) > WD - 1.5 || Math.abs(ex) > L - 1) continue;
+    let sc = sg * Math.cos(a) * 3.2 - Math.abs(k) * 0.12;
+    for (const o of opp) { const d = segDist(p.x, p.z, ex, ez, o.x, o.z); if (d < 3) sc -= (3 - d) * 1.4; }
+    if (!best || sc > best.sc) best = { sc, a };
+  }
+  return best ? best.a : null;
 }
