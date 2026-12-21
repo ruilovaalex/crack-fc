@@ -72,6 +72,8 @@ const REPLY_RIVAL_W = ['Lloren más 😂', 'Cuando ganen algo me avisan 📞', '
 const REPLY_RIVAL_L = ['Ya les toca, esperen nomás 😤', 'Calma, que en la revancha hablamos 🔥', 'Ni ustedes se la creen 🙃'];
 const TAGS = { w: ['#VamosCarajo', '#Imparables', '#OrgulloDelBarrio', '#ModoCampeón', '#NoNosParaNadie', '#FelizBarrio'], d: ['#ParaLaProxima', '#Empate', '#HayQueMejorar', '#UnPuntito'], l: ['#FueraTodos', '#QuéPena', '#AúnCreemos', '#NoPasaNada', '#LaRevanchaVa', '#DuelePeroSeguimos'] };
 
+// textos que ya salieron en los últimos partidos: se evitan para que cada partido se sienta distinto
+const RECENT = []; 
 export function fanWall(c, o) {
   try {
     const r = makeRng(((c.seed >>> 0) ^ Math.imul((c.matchNo | 0) + 13, 2246822519)) >>> 0);
@@ -84,7 +86,7 @@ export function fanWall(c, o) {
     const out = [];
     const used = new Set();
     // elige un texto de la lista que no se haya usado y lo llena con los datos
-    const fresh = (arr, vv) => { const opts = arr.filter((t) => !used.has(t)); const t = pick(r, opts.length ? opts : arr); used.add(t); return fill(t, { ...v, ...(vv || {}) }); };
+    const fresh = (arr, vv) => { let opts = arr.filter((t) => !used.has(t) && !RECENT.includes(t)); if (!opts.length) opts = arr.filter((t) => !used.has(t)); const t = pick(r, opts.length ? opts : arr); used.add(t); return fill(t, { ...v, ...(vv || {}) }); };
     const push = (arr, kind, vv, extra = {}) => { out.push({ u: '@' + user(kind === 'rival'), av: kind === 'rival' ? pick(r, ['😈', '🤡', '😏', '🦹']) : pick(r, AV), txt: fresh(arr, vv), kind, likes: Math.floor((kind === 'hate' ? 8 : 20) + r() * (kind === 'love' ? 900 : 300)), ...extra }); };
     const re = (arr, p, vv) => (r() < p ? { re: { u: '@' + user(false), txt: fresh(arr, vv) } } : {});
     const kindMood = o.win ? 'love' : o.draw ? 'meh' : 'hate';
@@ -122,6 +124,7 @@ export function fanWall(c, o) {
     if ((c.board | 0) > 0 && c.board < 35) push(BOARD_LOW, 'hate'); else if ((c.fame | 0) > 70 && r() < 0.5) push(FAME_HIGH, 'love');
     if (o.res && o.res.wx === 'rain') push(RAIN, 'joke'); else if (o.res && o.res.wx === 'fog') push(FOG, 'joke'); else if (o.res && o.res.night) push(NIGHT, 'joke');
     if (nx && o.outcome !== 'failed') push(NEXT, 'meh', { nx });
+    const storyN = out.length; // lo que pasó de verdad en el partido
     // ánimo general: varios comentarios
     const base = o.win ? WIN : o.draw ? DRAW : LOSE, nGen = 6 + Math.floor(r() * 4);
     for (let i = 0; i < nGen; i++) push(base, kindMood, null, !o.win && r() < 0.35 ? re(REPLY_SUPPORT, 1, v) : o.win && r() < 0.2 ? re(REPLY_LOVE, 1, v) : {});
@@ -130,9 +133,15 @@ export function fanWall(c, o) {
     for (let i = 0; i < nHate; i++) push(HATE_ANY, 'hate', null, re(REPLY_LOVE, 0.7, v));
     const nRiv = 3 + Math.floor(r() * 2);
     for (let i = 0; i < nRiv; i++) push(o.win ? RIVAL_LOSE : RIVAL_WIN, 'rival', null, re(o.win ? REPLY_RIVAL_W : REPLY_RIVAL_L, 0.6, v));
-    // mezclar un poco para que no salga todo por categorías
-    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); if (r() < 0.7) [out[i], out[j]] = [out[j], out[i]]; }
+    // SOLO 6 o 7 comentarios por partido: hasta 4 de lo que pasó y el resto de ánimo/haters/rivales, al azar
+    const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const total = 6 + (r() < 0.5 ? 1 : 0), story = shuf(out.slice(0, storyN)).slice(0, 4), rest = shuf(out.slice(storyN));
+    const hasRiv = rest.find((x) => x.kind === 'rival'), hasHate = rest.find((x) => x.kind === 'hate');
+    const pickd = [...story]; for (const x of [hasRiv, hasHate]) if (x && pickd.length < total && !pickd.includes(x)) pickd.push(x);
+    for (const x of rest) { if (pickd.length >= total) break; if (!pickd.includes(x)) pickd.push(x); }
+    out.length = 0; out.push(...shuf(pickd));
+    for (const x of out) { RECENT.push(x.txt); } while (RECENT.length > 70) RECENT.shift();
     const viewers = 40 + Math.floor(r() * 400) + (c.fame | 0) * 12;
-    return { tag: pick(r, TAGS[res3]), viewers, items: out.slice(0, 34) };
+    return { tag: pick(r, TAGS[res3]), viewers, items: out.slice(0, 7) };
   } catch { return null; }
 }

@@ -67,6 +67,10 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Torneo rápido y prórroga
+- **🏆 Torneo rápido** en el menú de inicio: abre una sala y te da un **código** para pasárselo a tus amigos; armas el torneo (4, 6 u 8 equipos) y juegan juntos. No cambia tu carrera.
+- **Se acabó el gol de oro:** si hay empate en un partido de eliminación se juega una **prórroga de 2 minutos** y, si sigue empatado, **penales**.
+
 ### Más fluidez y bots con noción de juego
 - **Movimiento con peso:** arranque y freno mucho más rápidos y giros más nítidos; el balón va más pegado al pie con toques cortos.
 - **Tiro:** un toque a **Espacio** sale raso y fuerte; **mantenerlo** lo eleva (vaselina, o picadita si el arquero está cerca). Ya no se eleva solo.
@@ -78,7 +82,7 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Roja:** el que la recibe sale 20 segundos (se ve su cuenta atrás arriba) y luego vuelve a entrar por su mitad.
 - **Lesiones:** solo les pasa a los **bots** de tu club (nunca a los humanos). Un suplente juega mientras tanto y el lesionado aparece con muletas en la enfermería de la pestaña Plantilla. La mejora nueva **🩺 Médico** los recupera antes y reduce las lesiones.
 - **Tienda (pestaña 🛍️):** chimpunes de colores, vinchas, guantes, muñequeras y cadena para tu jugador, pagados con la plata del club. Lo que te pones lo ven todos en los partidos.
-- **Muro de la hinchada:** al lado del periódico, después de cada partido, comentarios en vivo con apoyo, haters, rivales burlones y chistes que cambian según cómo jugaron (decenas de textos distintos).
+- **Muro de la hinchada:** al lado del periódico, después de cada partido, comentarios en vivo con apoyo, haters, rivales burlones y chistes que cambian según cómo jugaron (6 o 7 por partido, y en el siguiente cambian).
 - **⚡ Torneo Relámpago (pestaña ⚡):** torneo de una noche con 4, 6 u 8 equipos, 4 dificultades y partidos de 2 a 4 minutos. No toca tu carrera: ni monedas, ni nivel, ni trofeos.
 
 ### Súper mejora: cambio de lado, sala nueva, votos, fotos, copas y gala

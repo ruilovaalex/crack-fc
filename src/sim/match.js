@@ -1404,7 +1404,7 @@ export function step(m, dt) {
   if (m.slowT > 0) { m.slowT = Math.max(0, m.slowT - dt); dt *= 0.4; } // TIEMPO BALA (chilena): el partido va lento un instante
   m.tick++;
   if (m.ph === PH.KICK) { m.kc -= dt; if (m.kc <= 0) { m.ph = PH.PLAY; emit(m, { k: 'whistle' }); variedKickoff(m); } }
-  else if (m.ph === PH.GOAL) { m.gT -= dt; if (m.gf) m.gf.t += dt; if (m.gT <= 0) { m.gf = null; if (m.golden) finish(m); else kickoff(m, m.conceder); } }
+  else if (m.ph === PH.GOAL) { m.gT -= dt; if (m.gf) m.gf.t += dt; if (m.gT <= 0) { m.gf = null; kickoff(m, m.conceder); } }
   else if (m.ph === PH.HALF) { m.hT -= dt; if (m.hT <= 0) { m.half = 2; m.time = m.cfg.half; kickoff(m, 1); emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🔄 ¡CAMBIO DE LADO! Ahora atacan la otra portería', t: -1 }); if (m.rainAt2 && !m.wet) { m.wet = true; emit(m, { k: 'rainstart' }); emit(m, { k: 'msg', s: '🌧️ ¡CAYÓ UN AGUACERO! El balón corre más', t: -1 }); } } }
   else if (m.ph === PH.DOG) dogStep(m, dt);
   if (m.ph === PH.END) return;
@@ -1451,14 +1451,14 @@ export function step(m, dt) {
     watchdog(m, dt);
     if (m.golden) {
       m.goldenT -= dt;
-      if (m.goldenT <= 0) { penalties(m); finish(m); }
+      if (m.goldenT <= 0) { if (m.sc[0] === m.sc[1]) penalties(m); finish(m); }
     } else {
       m.time -= dt;
       if (m.time <= 0) {
         m.time = 0;
         if (m.half === 1) { m.ph = PH.HALF; m.hT = m.cfg.halfBreak || 3; emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: 'MEDIO TIEMPO', t: -1 }); emit(m, { k: 'half' }); }
         else if (m.sc[0] !== m.sc[1] || !m.cfg.knockout) finish(m);
-        else { m.golden = true; m.goldenT = 120; emit(m, { k: 'extra' }); emit(m, { k: 'msg', s: '⏱️ TIEMPO EXTRA: ¡EL QUE META GANA!', t: -1 }); }
+        else { m.golden = true; m.goldenT = 120; emit(m, { k: 'extra' }); emit(m, { k: 'msg', s: '⏱️ PRÓRROGA: 2 MINUTOS · SI SIGUE EMPATADO, PENALES', t: -1 }); }
       }
     }
     if (m.dogAt > 0 && !m.dogDone && m.elapsed >= m.dogAt && m.ph === PH.PLAY && !m.fk && !m.ball.shot && !m.golden && !m.fight) startDog(m);

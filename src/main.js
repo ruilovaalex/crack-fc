@@ -172,6 +172,7 @@ function showMenu() {
       <button id="mHost">🏟️ ${has ? 'CONTINUAR CARRERA (abrir sala)' : 'CREAR CLUB (abrir sala)'}</button>
       <button class="green" id="mJoin">🔗 UNIRME A LA SALA DE UN AMIGO</button>
       <button class="alt" id="mQuick">⚡ Partido rápido vs bots</button>
+      <button class="alt" id="mFlash">🏆 Torneo rápido (con amigos, te da un código)</button>
       <button class="alt" id="mEdit">🎨 Editar mi jugador</button>
       <button class="alt" id="mAlbum">🖼️ Álbum de recuerdos</button>
     </div>
@@ -181,6 +182,7 @@ function showMenu() {
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
   $('mJoin').onclick = () => { audioInit(); showJoin(); };
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
+  $('mFlash').onclick = () => { audioInit(); G.lobTab = 'flash'; if (!loadCareer(store).career) saveCareer(store, newCareer({ name: 'Torneo FC', short: 'TOR', c1: '#e11d48', c2: '#ffffff', pattern: 'liso' }, (Date.now() ^ (Math.random() * 1e9)) >>> 0)); hostCareer(); };
   $('mEdit').onclick = () => showEditor(false);
   $('mAlbum').onclick = () => showAlbum(showMenu);
   controlsToggle('mCtlBtn', 'mCtl');
@@ -870,7 +872,7 @@ let hudLast = '';
 function updateHud() {
   const m = G.m; if (!m) return;
   const t = Math.max(0, Math.ceil(m.golden ? m.goldenT : m.time));
-  const clk = m.golden ? `⚡ GOL DE ORO ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${m.half}T · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  const clk = m.golden ? `⏱️ PRÓRROGA ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${m.half}T · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   const sc = `${m.sc[0]} - ${m.sc[1]}`;
   const me = G.me >= 0 ? m.P[G.me] : null;
   const outs = m.P.filter((p) => p.outT > 0).map((p) => `🟥 ${esc(p.name)} vuelve en ${Math.ceil(p.outT)} s`).join('<br>');
@@ -951,7 +953,7 @@ function handleEvent(e) {
     case 'rainstart': setRainNow(); rainSound(true); break;
     case 'dog': if (e.kind === 'blackout') { crowd(0.3, 3); tone(120, 40, 0.6, 'sawtooth', 0.12); break; } if (e.kind === 'drone') { for (let i = 0; i < 6; i++) setTimeout(() => tone(180, 200, 0.4, 'sawtooth', 0.03), i * 380); crowd(0.2, 3); break; }
     setTimeout(() => { for (let i = 0; i < 4; i++) setTimeout(() => tone(620 + Math.random() * 80, 380, 0.12, 'square', 0.07), i * 260); }, 400); crowd(0.25, 5); break;
-    case 'extra': showBanner('⏱️ TIEMPO EXTRA', '¡GOL DE ORO! El que meta, gana'); whistle(true, 2); crowd(0.35, 3); break;
+    case 'extra': showBanner('⏱️ PRÓRROGA', '2 minutos · si sigue empatado, penales'); whistle(true, 2); crowd(0.35, 3); break;
     case 'half': if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 ¡Llegó el carrito del encebollado! Tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 900); } break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
   }
