@@ -13,6 +13,13 @@ export const AREA_X = 6.5;    // profundidad del área (manos del portero)
 export const AREA_Z = 8;      // medio ancho del área
 export const GRAV = 22;
 
+// CAMBIO DE LADO: en el 2º tiempo los equipos atacan la otra portería (como en el fútbol real).
+let FLIP = false;
+export function setFlip(v) { FLIP = !!v; }
+// +1 si el equipo t ataca hacia +x ahora mismo, -1 si ataca hacia -x
+export const sgOf = (t) => ((t === 0) !== FLIP ? 1 : -1);
+export const sideFlip = (m) => !!m && m.half >= 2;
+
 // 5 vs 5: portero, defensa, dos medios y delantero (rombo 1-2-1).
 export const ROLES = ['POR', 'DEF', 'MED', 'MED', 'DEL'];
 export const ROLE_NAMES = { POR: 'Portero', DEF: 'Defensa', MED: 'Medio', DEL: 'Delantero' };

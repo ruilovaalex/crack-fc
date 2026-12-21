@@ -84,7 +84,11 @@ function fromRecovery(s) { try { const o = JSON.parse(decodeURIComponent(escape(
 /* ================= UI helpers ================= */
 const ui = $('ui');
 function screen(name, html) {
-  G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`; updateMusic(); if (name !== 'match') rainSound(false);
+  // si se vuelve a dibujar la misma pantalla (la sala se refresca cada 3 s), no perder dónde estabas
+  const same = G.screen === name && !G.noKeep; G.noKeep = false;
+  const sc = same ? [...ui.querySelectorAll('.panel, .scrl')].map((e) => e.scrollTop) : null, op = same ? [...ui.querySelectorAll('details')].map((e) => e.open) : null;
+  G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`;
+  if (same) { ui.querySelectorAll('.panel, .scrl').forEach((e, i) => { if (sc[i]) e.scrollTop = sc[i]; }); ui.querySelectorAll('details').forEach((e, i) => { if (op[i]) e.open = true; }); } updateMusic(); if (name !== 'match') rainSound(false);
   $('hud').classList.add('hide');
 }
 function toast(s, team) {
@@ -270,6 +274,8 @@ function hostMsg(key, d) {
     } else p.in = cleanInput(d, p.in);
   } else if (d.t === 'cel') { const p = G.m && G.m.P.find((q) => q.ctl === key); if (p) p.celeb = Math.max(0, Math.min(5, d.c | 0));
   } else if (d.t === 'food') { buyFood(key);
+  } else if (d.t === 'vprop') { if (G.screen === 'lobby') startVote(key, d.kind, d.k);
+  } else if (d.t === 'vote') { castVote(key, d.id, !!d.v);
   } else if (d.t === 'decr') { if (G.dec && G.dec.id === (d.id | 0) && (key === G.dec.who || G.dec.open)) resolveDecision(d.c | 0);
   } else if (d.t === 'prof') {
     const pl = G.lobby.players.get(key); if (!pl) return;
@@ -298,32 +304,83 @@ function lobbyState() {
     gear: GEAR.map((g) => ({ k: g.k, name: g.name, desc: g.desc, cost: g.cost, have: !!(c.gear && c.gear[g.k]) })),
     slots: slots.map((k, s) => { const pl = k && G.lobby.players.get(k); return { s, role: ROLES[s], key: k, name: pl ? pl.prof.name : null, ping: pl ? pl.ping : 0, lvl: k && c.players[k] ? c.players[k].lvl : 0 }; }),
     players: [...G.lobby.players.values()].map((p) => ({ name: p.prof.name, online: p.online, ping: p.ping, host: !!p.host })),
+    vote: voteState(),
+    squad: (() => { const se = (c.season && c.season.st) || {}; const hum = Object.entries(c.players || {}).map(([k, p]) => ({ k, name: p.name, pos: p.pos, num: p.num, lvl: p.lvl, h: 1, t: p.tot || {}, s: se[k] || {} })); const bots = clubSquad(c.club.code || c.club.name).slice(0, 5).map((n, i) => ({ name: n, pos: ROLES[i], h: 0, t: (c.botSt || {})[n] || {}, s: se['bot:' + n] || {} })); return hum.concat(bots); })(),
   };
 }
 function sendLobby() { if (G.role === 'host' && G.net) G.net.broadcast(lobbyState()); }
 function showLobby() { G.screen = 'lobby'; G.m = null; rainSound(false); renderLobby(); }
+// escudo simple con las iniciales y los colores del equipo
+function crest(name, colors, big) {
+  const c0 = esc((colors && colors[0]) || '#64748b'), c1 = esc((colors && colors[1]) || '#1e293b');
+  const ini = String(name || '?').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '?';
+  return `<div class="crest${big ? ' big' : ''}" style="--c0:${c0};--c1:${c1}"><span>${esc(ini)}</span></div>`;
+}
+const HUB_TABS = [['partido', '⚽ Partido'], ['plantilla', '📊 Plantilla'], ['club', '🏗️ Club'], ['vitrina', '🏅 Vitrina'], ['historia', '📜 Historia']];
+function voteHTML(v) {
+  const myName = G.profile.name, voted = v.yes.includes(myName) || v.no.includes(myName);
+  return `<div class="votebar"><div class="vt1">🗳️ VOTACIÓN: <b>${esc(v.label)}</b> por 🪙 ${v.cost | 0} <span class="muted">· propuso ${esc(v.by)}</span></div>
+    <div class="vt2"><span class="vy">👍 ${v.yes.length}</span> ${v.yes.map(esc).join(', ')} &nbsp; <span class="vn">👎 ${v.no.length}</span> ${v.no.map(esc).join(', ')} &nbsp; <span class="muted">⏱️ ${v.left | 0}s · gana la mayoría (son ${v.n | 0})</span></div>
+    ${voted ? '<div class="muted">✅ Ya votaste, esperando a los demás…</div>' : '<div class="row"><button class="green vyes">👍 Sí, comprar</button><button class="red vno">👎 No</button></div>'}</div>`;
+}
 function lobbyHTML(st, isHost) {
-  const lad = st.ladder.map((n, i) => `<div class="${i < st.stage ? 'done' : i === st.stage ? 'now' : ''}">${esc(n)}</div>`).join('');
-  const sl = st.slots.map((s) => `<div class="slot ${s.key ? 'h' : ''}"><b>${s.role}</b><div class="nm">${s.name ? esc(s.name) : '🤖 Bot'}</div>${s.key ? `<div class="pg">Nv ${s.lvl}${s.ping ? ' · ' + s.ping + ' ms' : ''}</div>` : ''}</div>`).join('');
+  const tab = HUB_TABS.some(([k]) => k === G.lobTab) ? G.lobTab : 'partido', me = G.profile.key;
+  const nOn = (st.players || []).filter((p) => p.online).length || 1;
   const fx = st.fixture;
-  const res = st.tour && st.tour.results.length ? `<table class="mini">${st.tour.results.map((r) => `<tr><td>${esc(r.round)}</td><td>${esc(r.rivalName)}</td><td><b>${r.gf}-${r.ga}</b></td></tr>`).join('')}</table>` : '<div class="muted">Aún no juegan en este torneo.</div>';
-  return `<div class="panel" style="width:min(820px,96vw)">
-    <div class="row" style="justify-content:space-between"><div><div class="logo" style="font-size:30px">${esc(st.club.name)}</div>
-    <div class="muted">🪙 ${st.money} · 🏆 ${st.trophies}${st.streak >= 2 ? ' · 🔥 racha ' + st.streak : ''}</div>${st.meters ? `<div class="meters"><span title="Popularidad">📣 ${st.meters.fame}</span><span title="Moral del vestuario">💪 ${st.meters.moral}</span><span title="Directiva">🏢 ${st.meters.board}</span>${st.sponsor ? `<span>🤝 ${esc(st.sponsor.brand)} (${st.sponsor.left})</span>` : ''}</div>` : ''}</div>
-    <div style="text-align:right"><div class="muted">Código de la sala</div><div class="code-box">${esc(st.club.code)}</div></div></div>
+  const vbtn = (kind, k, cost) => `<button class="upb vprop" data-kind="${kind}" data-k="${esc(k || '')}" ${st.money < cost || st.vote ? 'disabled' : ''}>${nOn > 1 ? '🗳️ Proponer' : 'Comprar'} 🪙 ${cost}</button>`;
+  const vs = fx ? `<div class="vscard"><div class="vsm">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · <b class="ko">ELIMINATORIA</b>' : ''}</div>
+      <div class="vsrow"><div class="vst">${crest(st.club.name, st.club.colors, 1)}<b>${esc(st.club.name)}</b></div><div class="vsx">VS</div><div class="vst">${crest(fx.name, fx.colors, 1)}<b style="color:${esc(fx.colors[0])}">${esc(fx.name)}</b></div></div>
+      <div class="vsi">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b>${fx.style ? ' · juega: <b>' + esc(fx.style) + '</b>' : ''}</div>
+      <div class="vsi"><span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span>${fx.revenge ? ' · <b style="color:#fb7185">🔥 ¡REVANCHA PENDIENTE!</b>' : ''}</div></div>` : '<div class="vscard"><div class="vsm">Sin partido por ahora</div></div>';
+  const left = `<div class="hub-l">
+    <div class="clubh">${crest(st.club.name, st.club.colors)}<div><div class="logo" style="font-size:26px;margin:0">${esc(st.club.name)}</div><div class="muted">🪙 ${st.money} · 🏆 ${st.trophies}${st.streak >= 2 ? ' · 🔥 racha ' + st.streak : ''}</div></div></div>
+    <div class="codebar"><span class="muted">Código de la sala</span><span class="code-box">${esc(st.club.code)}</span></div>
     <div class="muted">${esc(st.status || '')}</div>
-    <div class="ladder">${lad}</div>
-    ${fx ? `<div class="fixture"><div class="muted">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · ELIMINATORIA' : ''}</div><div class="vs">${esc(st.club.name)} <span class="muted">vs</span> <span style="color:${esc(fx.colors[0])}">${esc(fx.name)}</span></div><div class="muted">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b>${fx.style ? ' · juega: <b>' + esc(fx.style) + '</b>' : ''} · <span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span></div></div>` : ''}
-    ${st.cal && st.cal.length ? `<h3>📅 Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
-    ${st.nemesis && st.nemesis.length ? `<div class="nem">🔥 <b>Cuentas pendientes:</b> ${st.nemesis.map((n) => `${esc(n.name)} <span class="muted">(nos ganó ${n.lost}, les ganamos ${n.won})</span>`).join(' · ')}</div>` : ''}
-    <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
-    ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
-    ${(st.showcase && st.showcase.length) || (st.trophyList && st.trophyList.length) ? `<h3>🏅 Vitrina del club</h3><div class="vit">${(st.trophyList || []).length ? `<div class="vt">${st.trophyList.map((t) => `<span class="vtr">🏆 ${esc(t)}</span>`).join('')}</div>` : ''}${(st.showcase || []).map((e) => `<div class="vs"><div class="vh"><b>${esc(e.title)}</b> <span>${esc(e.result)}</span></div>${e.awards.length ? e.awards.map((a) => `<div class="va">${esc(a.label)}: <b>${esc(a.name)}</b> <span class="muted">${a.val} ${esc(a.unit || '')}</span></div>`).join('') : '<div class="muted">sin premios esta vez</div>'}</div>`).join('')}</div>` : ''}
-    ${st.up ? `<h3>🏗️ Mejoras del club <span class="muted" style="font-size:13px;text-transform:none">(ganen partidos para juntar 🪙)</span></h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : isHost ? `<button class="upb" data-k="${u.k}" ${st.money < u.cost ? 'disabled' : ''}>Mejorar 🪙 ${u.cost}</button>` : `<span class="muted">🪙 ${u.cost}</span>`}</div>`).join('')}</div>` : ''}
-    ${st.stad ? `<h3>🏟️ Estadio y utilería</h3><div class="ups"><div class="up"><div><b>🏟️ ${esc(st.stad.name)}</b><div class="muted">${st.stad.next ? 'Siguiente: ' + esc(st.stad.next.name) + ' (los partidos en casa se juegan aquí)' : '¡El mejor estadio!'}</div></div>${st.stad.next ? (isHost ? `<button class="stb" ${st.money < st.stad.next.cost ? 'disabled' : ''}>Ampliar 🪙 ${st.stad.next.cost}</button>` : `<span class="muted">🪙 ${st.stad.next.cost}</span>`) : '<span class="muted">MÁX</span>'}</div>${(st.gear || []).map((g) => `<div class="up"><div><b>${esc(g.name)}</b><div class="muted">${esc(g.desc)}</div></div>${g.have ? '<span class="muted">✅ Lo tienen</span>' : isHost ? `<button class="gearb" data-k="${g.k}" ${st.money < g.cost ? 'disabled' : ''}>Comprar 🪙 ${g.cost}</button>` : `<span class="muted">🪙 ${g.cost}</span>`}</div>`).join('')}</div>` : ''}
-    <details><summary class="muted">Resultados del torneo</summary>${res}</details>
-    <div class="row" style="margin-top:12px">${isHost ? '<button id="lPlay" style="font-size:20px">⚽ ¡A JUGAR!</button><button class="alt" id="lAlb">🖼️ Álbum</button><button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : '<div class="muted" style="flex:1">Esperando a que el anfitrión pite el partido…</div>'}<button class="alt" id="lBack">Salir</button></div>
+    ${vs}
+    ${isHost ? '<button id="lPlay" class="bigplay">⚽ ¡A JUGAR!</button>' : '<div class="waitp">⏳ Esperando a que el anfitrión pite el partido…</div>'}
+    <div class="row">${'<button class="alt" id="lAlb">🖼️ Álbum</button>'}${isHost ? '<button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : ''}<button class="alt" id="lBack">Salir</button></div>
     <input type="file" id="lFile" accept=".json" class="hide"><div class="err-txt" id="lErr"></div></div>`;
+  let body = '';
+  if (tab === 'partido') {
+    const lad = st.ladder.map((n, i) => `<div class="${i < st.stage ? 'done' : i === st.stage ? 'now' : ''}">${esc(n)}</div>`).join('');
+    const sl = st.slots.map((s) => `<div class="slot ${s.key ? 'h' : ''} ${s.key === me ? 'mine' : ''}"><b>${s.role}</b><div class="nm">${s.name ? esc(s.name) : '🤖 Bot'}</div>${s.key ? `<div class="pg">Nv ${s.lvl}${s.ping ? ' · ' + s.ping + ' ms' : ''}</div>` : ''}</div>`).join('');
+    body = `<div class="ladder">${lad}</div>
+      ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
+      <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
+      ${st.cal && st.cal.length ? `<h3>📅 Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
+      <h3>👥 En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`;
+  } else if (tab === 'plantilla') {
+    const sq = (st.squad || []).slice().sort((a, b) => (b.h - a.h) || ((b.t.g | 0) - (a.t.g | 0)));
+    const mine = sq.find((x) => x.k && x.k === me);
+    const box = (n, l) => `<div class="sbox"><b>${n | 0}</b><span>${l}</span></div>`;
+    body = (mine ? `<div class="mine-card"><div class="mc-h"><span class="mc-num">#${mine.num | 0}</span><div><div class="mc-n">${esc(mine.name)}</div><div class="muted">${esc(mine.pos || '')} · Nivel ${mine.lvl | 0} · ${mine.t.pj | 0} partidos · ${mine.t.w | 0} ganados</div></div></div>
+        <div class="sboxes">${box(mine.t.g, '⚽ Goles')}${box(mine.t.a, '🅰️ Asistencias')}${box(mine.t.sv, '🧤 Atajadas')}${box(mine.t.tk, '🛡️ Quites')}${box(mine.t.sh, '🎯 Tiros')}${box(mine.t.mvp, '⭐ Figura')}</div>
+        <div class="muted">Esta temporada: ${mine.s.g | 0} goles · ${mine.s.a | 0} asist. · ${mine.s.pj | 0} partidos</div></div>` : '')
+      + `<h3>📊 Números de todo el equipo (también los bots)</h3><table class="stt"><tr><th>Jugador</th><th>PJ</th><th>⚽</th><th>🅰️</th><th>🧤</th><th>🛡️</th><th>⭐</th><th>Temporada</th></tr>
+      ${sq.map((x) => `<tr class="${x.k && x.k === me ? 'me' : ''} ${x.h ? '' : 'bot'}"><td>${x.h ? '' : '🤖 '}<b>${esc(x.name)}</b> <span class="muted">${esc(x.pos || '')}${x.h ? ' · Nv ' + (x.lvl | 0) : ''}</span></td><td>${x.t.pj | 0}</td><td>${x.t.g | 0}</td><td>${x.t.a | 0}</td><td>${x.t.sv | 0}</td><td>${x.t.tk | 0}</td><td>${x.t.mvp | 0}</td><td class="muted">${x.s.g | 0} ⚽ · ${x.s.a | 0} 🅰️</td></tr>`).join('')}</table>
+      <div class="muted">Los quites y tiros se empiezan a contar desde esta versión.</div>`;
+  } else if (tab === 'club') {
+    body = `${st.meters ? `<div class="meters big"><span>📣 Popularidad <b>${st.meters.fame}</b></span><span>💪 Moral <b>${st.meters.moral}</b></span><span>🏢 Directiva <b>${st.meters.board}</b></span>${st.sponsor ? `<span>🤝 ${esc(st.sponsor.brand)} (${st.sponsor.left})</span>` : ''}</div>` : ''}
+      <div class="muted">${nOn > 1 ? '🗳️ Cualquiera puede proponer una compra y todos votan: gana la mayoría (si empatan, decide el anfitrión).' : 'Juntan 🪙 ganando partidos.'}</div>
+      ${st.up ? `<h3>🏗️ Mejoras del club</h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : vbtn('up', u.k, u.cost)}</div>`).join('')}</div>` : ''}
+      ${st.stad ? `<h3>🏟️ Estadio y utilería</h3><div class="ups"><div class="up"><div><b>🏟️ ${esc(st.stad.name)}</b><div class="muted">${st.stad.next ? 'Siguiente: ' + esc(st.stad.next.name) + ' (los partidos en casa se juegan aquí)' : '¡El mejor estadio!'}</div></div>${st.stad.next ? vbtn('stad', '', st.stad.next.cost) : '<span class="muted">MÁX</span>'}</div>${(st.gear || []).map((g) => `<div class="up"><div><b>${esc(g.name)}</b><div class="muted">${esc(g.desc)}</div></div>${g.have ? '<span class="muted">✅ Lo tienen</span>' : vbtn('gear', g.k, g.cost)}</div>`).join('')}</div>` : ''}`;
+  } else if (tab === 'vitrina') {
+    body = (st.trophyList || []).length || (st.showcase || []).length ? `<div class="vit">${(st.trophyList || []).length ? `<div class="vt">${st.trophyList.map((t) => `<span class="vtr">🏆 ${esc(t)}</span>`).join('')}</div>` : ''}${(st.showcase || []).map((e) => `<div class="vs"><div class="vh"><b>${esc(e.title)}</b> <span>${esc(e.result)}</span></div>${e.awards.length ? e.awards.map((a) => `<div class="va">${esc(a.label)}: <b>${a.bot ? '🤖 ' : ''}${esc(a.name)}</b> <span class="muted">${a.val} ${esc(a.unit || '')}</span></div>`).join('') : '<div class="muted">sin premios esta vez</div>'}</div>`).join('')}</div>` : '<div class="muted">Todavía no hay copas. ¡A ganarlas!</div>';
+  } else {
+    const res = st.tour && st.tour.results.length ? `<table class="stt">${st.tour.results.map((r) => `<tr><td>${esc(r.round)}</td><td>${esc(r.rivalName)}</td><td><b>${r.gf}-${r.ga}</b></td></tr>`).join('')}</table>` : '<div class="muted">Aún no juegan en este torneo.</div>';
+    body = `<h3>Resultados del torneo</h3>${res}${st.nemesis && st.nemesis.length ? `<h3>🔥 Cuentas pendientes</h3><div class="nem">${st.nemesis.map((n) => `${esc(n.name)} <span class="muted">(nos ganó ${n.lost}, les ganamos ${n.won})</span>`).join('<br>')}</div>` : ''}`;
+  }
+  const right = `<div class="hub-r">${st.vote ? voteHTML(st.vote) : ''}<div class="tabs">${HUB_TABS.map(([k, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div class="scrl">${body}</div></div>`;
+  return `<div class="panel hubp"><div class="hub">${left}${right}</div></div>`;
+}
+// botones comunes de la sala (anfitrión e invitados)
+function bindHub(isHost) {
+  for (const b of document.querySelectorAll('.tab')) b.onclick = () => { G.lobTab = b.dataset.tab; G.noKeep = true; renderLobby(); };
+  for (const b of document.querySelectorAll('.vprop')) b.onclick = () => { b.disabled = true; if (isHost) startVote(G.profile.key, b.dataset.kind, b.dataset.k); else G.net && G.net.send({ t: 'vprop', kind: b.dataset.kind, k: b.dataset.k }); };
+  const vote = (v) => { const st = isHost ? lobbyState() : G.guestLobby; const id = st && st.vote ? st.vote.id : 0; if (isHost) castVote(G.profile.key, id, v); else G.net && G.net.send({ t: 'vote', id, v: v ? 1 : 0 }); };
+  for (const b of document.querySelectorAll('.vyes')) b.onclick = () => vote(true);
+  for (const b of document.querySelectorAll('.vno')) b.onclick = () => vote(false);
+  const al = $('lAlb'); if (al) al.onclick = () => showAlbum(showLobby);
 }
 function renderLobby() {
   if (G.screen !== 'lobby') return;
@@ -331,20 +388,68 @@ function renderLobby() {
     const st = lobbyState();
     screen('lobby', lobbyHTML(st, true));
     $('lPlay').onclick = () => hostStartMatch();
-    for (const b of document.querySelectorAll('.upb')) b.onclick = () => { const r = buyUpgrade(G.career, b.dataset.k); if (r.ok) { saveCareer(store, G.career); toast('🏗️ ¡Mejora comprada!', 0); sendLobby(); renderLobby(); } else $('lErr').textContent = r.why; };
     $('lExp').onclick = exportSave;
-    $('lAlb').onclick = () => showAlbum(showLobby);
-    const stb = document.querySelector('.stb'); if (stb) stb.onclick = () => { const r = buyStadium(G.career); if (r.ok) { saveCareer(store, G.career); toast('🏟️ ¡Nuevo estadio: ' + r.name + '!', 0); sendLobby(); renderLobby(); } else $('lErr').textContent = r.why; };
-    for (const b of document.querySelectorAll('.gearb')) b.onclick = () => { const r = buyGear(G.career, b.dataset.k); if (r.ok) { saveCareer(store, G.career); toast('✨ ¡' + r.name + '!', 0); sendLobby(); renderLobby(); } else $('lErr').textContent = r.why; };
     $('lImp').onclick = () => $('lFile').click();
     $('lFile').onchange = (e) => importSave(e.target.files[0], $('lErr'));
     $('lBack').onclick = () => { if (confirm('¿Cerrar la sala? Tus compas saldrán.')) showMenu(); };
+    bindHub(true);
   } else if (G.role === 'guest') {
     const st = G.guestLobby;
     if (!st) { screen('lobby', `<div class="panel"><h2>Conectando…</h2><div class="muted">${esc(G.lobby.status)}</div><div class="row"><button class="alt" id="lBack">Cancelar</button></div></div>`); }
-    else screen('lobby', lobbyHTML({ ...st, status: G.lobby.status || st.status }, false));
+    else { screen('lobby', lobbyHTML({ ...st, status: G.lobby.status || st.status }, false)); bindHub(false); }
     $('lBack').onclick = showMenu;
   }
+}
+// ===== VOTACIONES DEL CLUB: cualquiera propone una compra, todos votan, gana la mayoría =====
+function voteItem(kind, k) {
+  const c = G.career;
+  if (kind === 'up') { const u = UPGRADES.find((x) => x.k === k), cost = u ? upCost(c, k) : null; return u && cost != null ? { label: 'Mejorar ' + u.name, cost } : null; }
+  if (kind === 'stad') { const nx = STADIUMS[(c.stadium | 0) + 1]; return nx ? { label: 'Ampliar a ' + nx.name, cost: nx.cost } : null; }
+  if (kind === 'gear') { const g = GEAR.find((x) => x.k === k); return g && !(c.gear && c.gear[k]) ? { label: 'Comprar ' + g.name, cost: g.cost } : null; }
+  return null;
+}
+function doBuy(kind, k) {
+  const c = G.career;
+  const r = kind === 'up' ? buyUpgrade(c, k) : kind === 'stad' ? buyStadium(c) : buyGear(c, k);
+  if (r.ok) {
+    saveCareer(store, c);
+    const msg = kind === 'up' ? '🏗️ ¡Mejora comprada!' : kind === 'stad' ? '🏟️ ¡Nuevo estadio: ' + r.name + '!' : '✨ ¡' + r.name + '!';
+    toast(msg, 0); G.net && G.net.broadcast({ t: 'vres', ok: true, s: msg });
+  } else { const e = $('lErr'); if (e) e.textContent = r.why; }
+  sendLobby(); renderLobby();
+}
+function startVote(byKey, kind, k) {
+  if (G.role !== 'host' || G.vote || !G.career) return;
+  kind = String(kind); k = String(k || '').slice(0, 12);
+  const it = voteItem(kind, k); if (!it || G.career.money < it.cost) { sendLobby(); renderLobby(); return; }
+  if (humansOrdered().length <= 1) { doBuy(kind, k); return; }
+  const id = (G.voteId = (G.voteId | 0) + 1);
+  G.vote = { id, kind, k, label: it.label, cost: it.cost, by: byKey, v: new Map([[byKey, 1]]), end: Date.now() + 20000 };
+  G.vote.tm = setInterval(() => { if (!G.vote || G.vote.id !== id) return; if (Date.now() >= G.vote.end) voteCheck(true); else { sendLobby(); renderLobby(); } }, 1000);
+  tone(520, 780, 0.2, 'triangle', 0.08);
+  voteCheck(false); if (G.vote) { sendLobby(); renderLobby(); }
+}
+function castVote(key, id, v) {
+  const V = G.vote; if (!V || V.id !== (id | 0) || !G.lobby.players.get(key)) return;
+  V.v.set(key, v ? 1 : 0); voteCheck(false); if (G.vote) { sendLobby(); renderLobby(); }
+}
+function voteCheck(timeUp) {
+  const V = G.vote; if (!V) return;
+  const voters = humansOrdered(), n = voters.length; let y = 0, no = 0;
+  for (const h of voters) { const x = V.v.get(h.key); if (x === 1) y++; else if (x === 0) no++; }
+  let ok = null;
+  if (y * 2 > n) ok = true; else if (no * 2 > n) ok = false;
+  else if (timeUp || y + no >= n) ok = y > no ? true : no > y ? false : V.v.get(G.profile.key) === 1; // empate: decide el anfitrión
+  if (ok === null) return;
+  clearInterval(V.tm); G.vote = null;
+  if (ok) doBuy(V.kind, V.k);
+  else { const s = '🗳️ Rechazado: ' + V.label; toast(s, -1); G.net && G.net.broadcast({ t: 'vres', ok: false, s }); sendLobby(); renderLobby(); }
+}
+function voteState() {
+  const V = G.vote; if (!V) return null;
+  const nameOf = (k) => { const p = G.lobby.players.get(k); return p ? p.prof.name : '?'; };
+  const yes = [], no = []; for (const [k, x] of V.v) (x ? yes : no).push(nameOf(k));
+  return { id: V.id, label: V.label, cost: V.cost, by: nameOf(V.by), yes, no, n: humansOrdered().length, left: Math.max(0, Math.ceil((V.end - Date.now()) / 1000)) };
 }
 // refresco periódico del lobby (pings)
 setInterval(() => { if (G.role === 'host' && G.screen === 'lobby') { sendLobby(); renderLobby(); } }, 3000);
@@ -441,6 +546,7 @@ function guestMsg(d) {
   else if (d.t === 'news') { if (G.cupDone) G.cupDone(); showNews(d.news, false); }
   else if (d.t === 'tolobby') { closeNews(); closeDecision(); showLobby(); }
   else if (d.t === 'dec') { showDecision(d, false); }
+  else if (d.t === 'vres') { toast(String(d.s || '').slice(0, 60), d.ok ? 0 : -1); }
   else if (d.t === 'decd') { decisionResult(d); }
 }
 
@@ -648,11 +754,20 @@ function updateHud() {
     const w = m.result.winner;
     const R = m.result, mv = R.recs && R.mvp != null ? R.recs[R.mvp] : null;
     const mvpHTML = mv ? `<div class="mvp"><div class="mvp-l">⭐ MEJOR JUGADOR</div><div class="mvp-n" style="--c:${esc((G.cfg.teams[mv.t] || {}).colors?.[0] || '#facc15')}">${esc(mv.name)}</div><div class="mvp-s"><span>⚽ ${mv.g | 0} goles</span><span>🅰️ ${mv.a | 0} asist.</span><span>🧤 ${mv.sv | 0} atajadas</span><span>🛡️ ${mv.tk | 0} quites</span></div></div>` : '';
-    if (G.endKey !== m.tick) { G.endKey = m.tick; $('hEnd').innerHTML = (w < 0 ? 'EMPATE' : `🏆 GANA ${esc(G.cfg.teams[w].name)}`) + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '') + mvpHTML; }
+    if (G.endKey !== m.tick) { G.endKey = m.tick; $('hEnd').innerHTML = (w < 0 ? 'EMPATE' : `🏆 GANA ${esc(G.cfg.teams[w].name)}`) + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '') + mvpHTML + endStats(R); }
   } else { if (G.endKey) { G.endKey = 0; } $('hEnd').innerHTML = ''; }
   if (m.ph !== PH.END) { const d = (m.sc[0] | 0) - (m.sc[1] | 0); crowdMood(d > 0 ? 1.7 : d < 0 ? 0.65 : 1); }
 }
 
+// tabla con los números de los 10 jugadores (la ven todos, también los invitados)
+function endStats(R) {
+  try {
+    if (!R || !Array.isArray(R.recs)) return '';
+    const col = (t) => esc(((G.cfg && G.cfg.teams[t]) || {}).colors?.[0] || '#fff');
+    const rows = R.recs.map((r, i) => ({ ...r, i })).sort((a, b) => (a.t - b.t) || ((b.g | 0) - (a.g | 0)) || ((b.a | 0) - (a.a | 0)));
+    return `<table class="endst"><tr><th>Jugador</th><th>⚽</th><th>🅰️</th><th>🎯 Tiros</th><th>👟 Pases</th><th>🛡️ Quites</th><th>🧤</th></tr>${rows.map((r) => `<tr class="${r.i === G.me ? 'me' : ''}"><td><span class="dot" style="background:${col(r.t)}"></span>${r.human ? '' : '🤖 '}${esc(r.name)}${r.i === R.mvp ? ' ⭐' : ''}</td><td>${r.g | 0}</td><td>${r.a | 0}</td><td>${r.sh | 0}</td><td>${r.pc | 0}/${r.ps | 0}</td><td>${r.tk | 0}</td><td>${r.sv | 0}</td></tr>`).join('')}</table>`;
+  } catch { return ''; }
+}
 function handleEvent(e) {
   switch (e.k) {
     case 'kick': { const pw = +e.pw || 0; if (!(pw > 0.55 ? sfx(Math.random() < 0.5 ? 'tiro1' : 'tiro2', 0.55 + pw * 0.6, vr()) : sfx(Math.random() < 0.5 ? 'pase1' : 'pase2', 0.45 + pw * 0.6, vr() * 1.08))) tone(130 + pw * 40, 40, 0.12, 'square', 0.12 + pw * 0.2); shake(pw * 0.25); break; }
@@ -706,7 +821,7 @@ function matchOver() {
     const mvp = R.recs[R.mvp];
     const res = {
       gf: R.sc[0], ga: R.sc[1], pens: m.pens ? [m.pens.sc[0], m.pens.sc[1]] : null,
-      recs: R.recs.filter((r) => r.ctl && r.t === 0), mvpCtl: mvp && mvp.ctl, mvpName: mvp ? mvp.name : null, scorers: G.scorers.slice(), dog: !!R.dog, refErr: R.refErr | 0,
+      recs: R.recs.filter((r) => r.ctl && r.t === 0), bots: R.recs.filter((r) => !r.ctl && !r.human && r.t === 0), mvpCtl: mvp && mvp.ctl, mvpName: mvp ? mvp.name : null, scorers: G.scorers.slice(), dog: !!R.dog, refErr: R.refErr | 0,
     };
     out = recordResult(G.career, res);
     saveCareer(store, G.career);
@@ -942,7 +1057,7 @@ function camInput() {
   const inp = readInput();
   try {
     if (G.camMode === 3 && G.m && G.me >= 0 && G.m.P[G.me] && penaltyTaker(G.m) < 0) {
-      const sg = G.m.P[G.me].t === 0 ? 1 : -1, x = inp.x, z = inp.z;
+      const sg = (G.m.P[G.me].t === 0) !== (G.m.half >= 2) ? 1 : -1, x = inp.x, z = inp.z;
       inp.x = -sg * z; inp.z = sg * x;
     }
   } catch { /* si algo falla, controles normales */ }

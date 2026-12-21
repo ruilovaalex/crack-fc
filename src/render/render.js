@@ -720,7 +720,7 @@ export function draw(m, dt, t, me, opts = {}) {
   if (pk >= 0) { penLast = pk; penHold = 1.3; } else if (penHold > 0 && m.ph === 'play') { penHold -= dt; pk = penLast; } // ver entrar el balón
   else penHold = 0;
   if (pk >= 0 && figs[pk]) { // penal: cámara detrás del que patea, mirando al arco (como FIFA)
-    const f = figs[pk], gx = m.P[pk].t === 0 ? L : -L, sg = Math.sign(gx);
+    const f = figs[pk], gx = ((m.P[pk].t === 0) !== (m.half >= 2) ? L : -L), sg = Math.sign(gx);
     const tx = f.rx - sg * 4.2, ty = 2.1, tz = f.rz * 0.6;
     if (!penOn) penCam.copy(camera.position);
     const k2 = Math.min(1, dt * 5);
@@ -733,7 +733,7 @@ export function draw(m, dt, t, me, opts = {}) {
   else if (camMode === 2) { if (penOn) penOn = false; camera.position.set(cx * 0.95 + rnd(), 9 - goalZoom * 1.5 + rnd(), 23 - goalZoom * 3 + rnd()); camera.lookAt(cx * 0.95, 0.6, 0); }
   else if (camMode === 3 && me >= 0 && figs[me]) { // detrás de tu jugador, pero se aleja para que siempre veas el balón
     if (penOn) penOn = false;
-    const f = figs[me], sg = m.P[me].t === 0 ? 1 : -1, bp = ballMesh.position;
+    const f = figs[me], sg = (m.P[me].t === 0) !== (m.half >= 2) ? 1 : -1, bp = ballMesh.position;
     const dB = Math.hypot(bp.x - f.rx, bp.z - f.rz), far = clamp(dB / 18, 0, 1);
     const rear = sg * Math.min(sg * f.rx, sg * bp.x + 2); // lo que esté más atrás: tu jugador o el balón
     let tx = rear - sg * (9 + far * 8), ty = 6.5 + far * 6 + Math.max(0, bp.y - 2) * 0.5; const tz = (f.rz * 0.6 + bp.z * 0.4) * 0.8;

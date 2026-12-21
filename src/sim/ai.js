@@ -1,11 +1,11 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
-import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff } from './const.js';
+import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
 import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint } from './match.js';
 
-const goalX = (t) => (t === 0 ? L : -L);
+const goalX = (t) => sgOf(t) * L;
 // estilo de juego del equipo (cada rival juega distinto)
 const styleOf = (m, t) => (m.cfg && m.cfg.teams && m.cfg.teams[t] && m.cfg.teams[t].style) || '';
-const ownX = (t) => (t === 0 ? -L : L);
+const ownX = (t) => -sgOf(t) * L;
 
 function setMove(p, tx, tz, sprint, stopDist = 0.6) {
   const dx = tx - p.x, dz = tz - p.z, d = hyp(dx, dz);
@@ -34,7 +34,7 @@ function isChaser(m, p) {
   if (list[0].q === p) return true;
   // segundo en llegar ayuda si el primero es humano (y está cerca del balón) o si defendemos en nuestro campo
   if (list[1] && list[1].q === p) {
-    const b = m.ball, sg = p.t === 0 ? 1 : -1;
+    const b = m.ball, sg = sgOf(p.t);
     if (list[0].q.human && list[1].d < 6) return true;
     if (styleOf(m, p.t) === 'presión alta' && list[1].d < 9) return true;
     if (sg * b.x < -L * 0.45 && list[1].d < 5) return true;
@@ -68,7 +68,7 @@ export function botThink(m, p, dt) {
 
 // BALÓN AÉREO: los 1-2 más cercanos de cada equipo van a disputarlo; el resto ataca/marca el área en los centros
 function airPlay(m, p, s) {
-  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  const b = m.ball, r = m.rng, sg = sgOf(p.t);
   if (p.aer) return true;
   if (!(b.y > 1.2 || b.vy > 3)) return false;
   const pl = aerialPlan(m, p, 1.2);
@@ -94,7 +94,7 @@ function airPlay(m, p, s) {
 
 /* ---------- portero ---------- */
 function keeperThink(m, p, s) {
-  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  const b = m.ball, r = m.rng, sg = sgOf(p.t);
   const ox = ownX(p.t);
   if (b.owner === p.i) {
     if (b.hold && b.holdT < 0.7 + (1.1 - s) * 0.6) { p.in.x = p.in.z = 0; return; }
@@ -180,7 +180,7 @@ function keeperThink(m, p, s) {
 
 /* ---------- sin balón ---------- */
 function chase(m, p, s, carrier) {
-  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  const b = m.ball, r = m.rng, sg = sgOf(p.t);
   if (carrier && carrier.t !== p.t) {
     const tx = carrier.x + carrier.vx * 0.25 - sg * 0.5, tz = carrier.z + carrier.vz * 0.25;
     const d = setMove(p, tx, tz, true, 0.3);
@@ -211,7 +211,7 @@ function chase(m, p, s, carrier) {
 }
 
 function shape(m, p, s, ours) {
-  const b = m.ball, sg = p.t === 0 ? 1 : -1;
+  const b = m.ball, sg = sgOf(p.t);
   const [hx, hz] = homePos(p.t, p.s);
   let tx = hx + b.x * 0.5 + (ours ? sg * 6 : -sg * 2);
   let tz = hz * (ours ? 1.1 : 0.8) + b.z * 0.35;
@@ -254,7 +254,7 @@ function shape(m, p, s, ours) {
 
 /* ---------- con balón ---------- */
 function bestPass(m, p, s, keeper) {
-  const sg = p.t === 0 ? 1 : -1;
+  const sg = sgOf(p.t);
   let best = null;
   for (const q of m.P) {
     if (q.t !== p.t || q === p || q.stun > 0) continue;
@@ -277,7 +277,7 @@ function bestPass(m, p, s, keeper) {
 }
 
 function withBall(m, p, s) {
-  const b = m.ball, r = m.rng, sg = p.t === 0 ? 1 : -1;
+  const b = m.ball, r = m.rng, sg = sgOf(p.t);
   const gx = goalX(p.t), dg = hyp(gx - p.x, p.z);
   let od = 1e9, front = 0;
   for (const o of m.P) {

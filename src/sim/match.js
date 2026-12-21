@@ -1,7 +1,7 @@
 // Simulación de un partido 5 vs 5. Pura: no usa DOM, three.js ni Math.random (usa m.rng con semilla).
 import {
   L, WD, GW, GHT, GD, BR, PRD, AREA_X, AREA_Z, GRAV, ROLES, HOME,
-  clamp, hyp, adiff, fin, makeRng, statMul, steer } from './const.js';
+  clamp, hyp, adiff, fin, makeRng, statMul, steer, sgOf, setFlip, sideFlip } from './const.js';
 import { botThink } from './ai.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
@@ -71,14 +71,14 @@ export function createMatch(cfg) {
 
 const emit = (m, e) => { m.ev.push(e); if (m.ev.length > 300) m.ev.splice(0, m.ev.length - 300); };
 const opp = (m, p) => m.P.filter((q) => q.t !== p.t);
-const goalX = (t) => (t === 0 ? L : -L);   // portería que ataca el equipo t
-const ownX = (t) => (t === 0 ? -L : L);
+const goalX = (t) => sgOf(t) * L;   // portería que ataca el equipo t (cambia en el 2º tiempo)
+const ownX = (t) => -sgOf(t) * L;
 export const keeperOf = (m, t) => m.P[t * 5];
 // quién está pateando un penal ahora (-1 si nadie); sirve en anfitrión e invitados
 export const penaltyTaker = (m) => (m.fk && m.fk.pen ? m.fk.i : m.pkView ?? -1);
 
 export function homePos(t, s) {
-  const sg = t === 0 ? 1 : -1;
+  const sg = sgOf(t);
   return [HOME[s][0] * sg, HOME[s][1] * sg];
 }
 
@@ -87,17 +87,18 @@ function resetPlayer(p) {
   for (const k in p.cd) p.cd[k] = 0;
   p.vx = p.vz = 0; p.chg = 0; p.chgT = 0; p.intent = null; p.ai.ch = null; p.sprinting = false;
   p.y = 0; p.vy = 0; p.aer = null; p.buf = null; p.ctrlK = 0; p.jockey = false;
-  p.f = p.t === 0 ? 0 : Math.PI;
+  p.f = sgOf(p.t) > 0 ? 0 : Math.PI;
 }
 
 export function kickoff(m, team) {
+  setFlip(sideFlip(m));
   m.ph = PH.KICK; m.kc = 1.8; m.celeb = -1; m.fk = null; m.wall = null; m.koTeam = team; m.fight = null;
   for (const p of m.P) {
     resetPlayer(p);
     const [hx, hz] = homePos(p.t, p.s);
-    p.x = p.t === 0 ? Math.min(hx, -1.2) : Math.max(hx, 1.2);
+    p.x = sgOf(p.t) > 0 ? Math.min(hx, -1.2) : Math.max(hx, 1.2);
     p.z = hz;
-    if (p.s === 4) { p.z = 0; p.x = p.t === team ? (p.t === 0 ? -0.9 : 0.9) : (p.t === 0 ? -5.5 : 5.5); }
+    if (p.s === 4) { p.z = 0; p.x = -sgOf(p.t) * (p.t === team ? 0.9 : 5.5); }
   }
   const k = m.P[team * 5 + 4];
   const b = m.ball;
@@ -1106,7 +1107,7 @@ function updBall(m, dt) {
   if (Math.abs(b.x) > L) {
     const side = b.x > 0 ? 1 : -1;
     if (Math.abs(b.z) < GW - 0.15 && b.y < GHT - 0.15) {
-      if (play) goal(m, side > 0 ? 0 : 1);
+      if (play) goal(m, side === sgOf(0) ? 0 : 1);
       if (side * b.x > L + GD) { b.x = side * (L + GD); b.vx *= -0.15; b.vy *= 0.5; }
       if (Math.abs(b.z) > GW - 0.35) { b.z = Math.sign(b.z) * (GW - 0.35); b.vz *= -0.2; }
       if (b.y > GHT - 0.3) { b.y = GHT - 0.3; b.vy = -Math.abs(b.vy) * 0.3; }
@@ -1147,7 +1148,7 @@ function updBall(m, dt) {
     if (close && b.shot && !b.shot.rx && d < 2.1 && d > reach && b.y < 2.2 && P[b.shot.by].t !== t) {
       b.shot.rx = true;
       if (r() < 0.16 + k2.at.gk / 300) {
-        const dirx = t === 0 ? 1 : -1;
+        const dirx = sgOf(t);
         b.vx = dirx * Math.max(6, Math.abs(b.vx) * 0.45); b.vz = (b.z - k2.z) * 4 + b.vz * 0.3; b.vy = Math.abs(b.vy) * 0.3 + 2.5;
         b.noPick = 0.15; b.spin = 0; b.lastTouch = k2.i; b.passTo = -1; k2.rec.sv++; b.shot = null;
         emit(m, { k: 'msg', s: '¡REFLEJO!', t: -1 }); emit(m, { k: 'save' });
@@ -1167,7 +1168,7 @@ function updBall(m, dt) {
       if (r() < pMiss) { b.shot.gkMiss = m.elapsed; b.vz += (b.z - k2.z) * 0.6; if (stretch > 0.6) emit(m, { k: 'msg', s: '¡LA ROZÓ!', t: -1 }); continue; }
     }
     if (b.cross && !wasShot && P.filter((o) => o !== k2 && hyp(o.x - k2.x, o.z - k2.z) < 1.7).length >= 2 && r() < 0.65) { // DE PUÑOS: mucha gente
-      const dirx = t === 0 ? 1 : -1;
+      const dirx = sgOf(t);
       b.vx = dirx * (11 + r() * 4); b.vz = (b.z - k2.z) * 2 + (r() - 0.5) * 6; b.vy = 5 + r() * 2;
       b.noPick = 0.2; b.spin = 0; b.top = 0; b.lastTouch = k2.i; b.passTo = -1; b.cross = null; b.shot = null; k2.thrT = 0.35;
       emit(m, { k: 'msg', s: '👊 ¡DE PUÑOS!', t: -1 }); emit(m, { k: 'save' });
@@ -1179,7 +1180,7 @@ function updBall(m, dt) {
       if (wasShot) emit(m, { k: 'msg', s: '¡ATAJADA!', t: -1 });
       emit(m, { k: 'save' });
     } else {
-      const dirx = t === 0 ? 1 : -1;
+      const dirx = sgOf(t);
       const side = b.z - k2.z >= 0 ? 1 : -1;
       b.vx = dirx * Math.max(5, Math.abs(b.vx) * (0.3 + r() * 0.3)); b.vz = side * (4 + r() * 6) + b.vz * 0.2; b.vy = Math.abs(b.vy) * 0.3 + 2 + r() * 2;
       b.noPick = 0.15; b.spin = 0; b.lastTouch = k2.i; b.passTo = -1;
@@ -1372,11 +1373,12 @@ function watchdog(m, dt) {
 /* ---------------- paso principal ---------------- */
 export function step(m, dt) {
   if (m.ph === PH.END) return;
+  setFlip(sideFlip(m));
   if (m.slowT > 0) { m.slowT = Math.max(0, m.slowT - dt); dt *= 0.4; } // TIEMPO BALA (chilena): el partido va lento un instante
   m.tick++;
   if (m.ph === PH.KICK) { m.kc -= dt; if (m.kc <= 0) { m.ph = PH.PLAY; emit(m, { k: 'whistle' }); variedKickoff(m); } }
   else if (m.ph === PH.GOAL) { m.gT -= dt; if (m.gf) m.gf.t += dt; if (m.gT <= 0) { m.gf = null; if (m.golden) finish(m); else kickoff(m, m.conceder); } }
-  else if (m.ph === PH.HALF) { m.hT -= dt; if (m.hT <= 0) { m.half = 2; m.time = m.cfg.half; kickoff(m, 1); emit(m, { k: 'whistle' }); if (m.rainAt2 && !m.wet) { m.wet = true; emit(m, { k: 'rainstart' }); emit(m, { k: 'msg', s: '🌧️ ¡CAYÓ UN AGUACERO! El balón corre más', t: -1 }); } } }
+  else if (m.ph === PH.HALF) { m.hT -= dt; if (m.hT <= 0) { m.half = 2; m.time = m.cfg.half; kickoff(m, 1); emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🔄 ¡CAMBIO DE LADO! Ahora atacan la otra portería', t: -1 }); if (m.rainAt2 && !m.wet) { m.wet = true; emit(m, { k: 'rainstart' }); emit(m, { k: 'msg', s: '🌧️ ¡CAYÓ UN AGUACERO! El balón corre más', t: -1 }); } } }
   else if (m.ph === PH.DOG) dogStep(m, dt);
   if (m.ph === PH.END) return;
   const play = m.ph === PH.PLAY;
@@ -1412,7 +1414,7 @@ export function step(m, dt) {
     else if (!(m.fk.setup > 0)) for (const o of m.P) {
       if (o.t === tk.t) continue;
       const dx = o.x - m.ball.x, dz = o.z - m.ball.z, d = hyp(dx, dz);
-      if (d < 5) { const nx = d > 0.01 ? dx / d : (o.t === 0 ? -1 : 1), nz = d > 0.01 ? dz / d : 0; o.x = m.ball.x + nx * 5; o.z = m.ball.z + nz * 5; confine(o); }
+      if (d < 5) { const nx = d > 0.01 ? dx / d : -sgOf(o.t), nz = d > 0.01 ? dz / d : 0; o.x = m.ball.x + nx * 5; o.z = m.ball.z + nz * 5; confine(o); }
     }
   }
   updBall(m, dt);
@@ -1453,7 +1455,7 @@ export function snapshot(m) {
   return s;
 }
 export function applySnapshot(m, s) {
-  m.ph = s.ph; m.time = s.tm; m.half = s.hf; m.golden = !!s.gd; m.goldenT = s.gdt; m.sc = s.sc; m.kc = s.kc; m.celeb = s.cel;
+  m.ph = s.ph; m.time = s.tm; m.half = s.hf; setFlip(sideFlip(m)); m.golden = !!s.gd; m.goldenT = s.gdt; m.sc = s.sc; m.kc = s.kc; m.celeb = s.cel;
   const b = m.ball, d = s.b;
   b.x = d[0]; b.y = d[1]; b.z = d[2]; b.vx = d[3]; b.vy = d[4]; b.vz = d[5]; b.owner = d[6]; b.hold = !!d[7];
   s.p.forEach((a, i) => {

@@ -204,13 +204,14 @@ export const AWARDS = [
 // premios de la temporada que termina (un torneo, o cada 5 partidos en Leyenda)
 function seasonAwards(c, title, result) {
   const S = c.season && c.season.st; if (!S) return null;
-  const rows = Object.entries(S).filter(([k]) => c.players[k]);
+  const nm = (k) => (c.players[k] ? c.players[k].name : k.startsWith('bot:') ? k.slice(4) : null);
+  const rows = Object.entries(S).filter(([k]) => nm(k));
   if (!rows.length) return null;
   const awards = [];
   for (const a of AWARDS) {
     let best = null;
-    for (const [k, v] of rows) { const val = a.k === 'miss' ? Math.max(0, (v.sh || 0) - (v.g || 0)) : (v[a.k] || 0); if (val > 0 && (!best || val > best.val || (val === best.val && (v.g + v.a) > best.tb))) best = { ctl: k, name: c.players[k].name, val, tb: v.g + v.a }; }
-    if (best) awards.push({ k: a.k, label: a.label, name: best.name, val: best.val, unit: a.unit });
+    for (const [k, v] of rows) { const val = a.k === 'miss' ? Math.max(0, (v.sh || 0) - (v.g || 0)) : (v[a.k] || 0); if (val > 0 && (!best || val > best.val || (val === best.val && (v.g + v.a) > best.tb))) best = { ctl: k, name: nm(k), bot: !c.players[k], val, tb: v.g + v.a }; }
+    if (best) awards.push({ k: a.k, label: a.label, name: best.name, val: best.val, unit: a.unit, bot: !!best.bot, noms: rows.map(([k, v]) => ({ name: nm(k), val: a.k === 'miss' ? Math.max(0, (v.sh || 0) - (v.g || 0)) : (v[a.k] || 0) })).filter((x) => x.val > 0).sort((x, y) => y.val - x.val).slice(0, 3) });
   }
   const entry = { title, result, at: Date.now(), awards };
   c.showcase = (c.showcase || []).concat(entry).slice(-30);
@@ -246,6 +247,8 @@ export function recordResult(c, res) {
     const before = prof.lvl;
     prof.xp += xp; prof.lvl = 1 + Math.floor(prof.xp / XP_LEVEL);
     prof.tot.pj++; prof.tot.g += r.g; prof.tot.a += r.a; prof.tot.sv += r.sv; if (res.mvpCtl === r.ctl) prof.tot.mvp++;
+    prof.tot.tk = (prof.tot.tk | 0) + (r.tk | 0); prof.tot.sh = (prof.tot.sh | 0) + (r.sh | 0); prof.tot.pc = (prof.tot.pc | 0) + (r.pc | 0);
+    if (win) prof.tot.w = (prof.tot.w | 0) + 1;
     xpGain[r.ctl] = { xp, up: prof.lvl > before, lvl: prof.lvl };
   }
   if (!c.season) c.season = { stage: c.stage, attempt: T.attempt, st: {} };
@@ -253,6 +256,14 @@ export function recordResult(c, res) {
     if (!r.ctl || !c.players[r.ctl]) continue;
     const s = c.season.st[r.ctl] || (c.season.st[r.ctl] = { g: 0, a: 0, sv: 0, mvp: 0, pj: 0 });
     s.g += r.g || 0; s.a += r.a || 0; s.sv += r.sv || 0; s.pj++; s.tk = (s.tk || 0) + (r.tk || 0); s.sh = (s.sh || 0) + (r.sh || 0); if (res.mvpCtl === r.ctl) s.mvp++;
+  }
+  c.botSt = c.botSt && typeof c.botSt === 'object' ? c.botSt : {};
+  for (const r of res.bots || []) {
+    const n = sanitizeName(r.name); if (!n) continue;
+    const b = c.botSt[n] || (c.botSt[n] = { pj: 0, g: 0, a: 0, sv: 0, tk: 0, sh: 0, pc: 0, mvp: 0, w: 0 });
+    b.pj++; b.g += r.g | 0; b.a += r.a | 0; b.sv += r.sv | 0; b.tk += r.tk | 0; b.sh += r.sh | 0; b.pc += r.pc | 0; if (res.mvpName === r.name && !res.mvpCtl) b.mvp++; if (win) b.w++;
+    const s = c.season.st['bot:' + n] || (c.season.st['bot:' + n] = { g: 0, a: 0, sv: 0, mvp: 0, pj: 0 });
+    s.g += r.g | 0; s.a += r.a | 0; s.sv += r.sv | 0; s.pj++; s.tk = (s.tk | 0) + (r.tk | 0); s.sh = (s.sh | 0) + (r.sh | 0); if (res.mvpName === r.name && !res.mvpCtl) s.mvp++;
   }
   c.rivalry = c.rivalry || {};
   const rvBefore = rivalryOf(c, rival.id);
@@ -383,6 +394,8 @@ export function validateCareer(o) {
     o.showcase = Array.isArray(o.showcase) ? o.showcase.filter((e) => e && typeof e.title === 'string' && Array.isArray(e.awards)).slice(-30) : [];
     for (const e of o.showcase) e.awards = e.awards.filter((a) => a && typeof a.name === 'string').map((a) => ({ ...a, name: sanitizeName(a.name), label: String(a.label || '').slice(0, 40), val: +a.val || 0 }));
     o.season = o.season && typeof o.season === 'object' && o.season.st && typeof o.season.st === 'object' ? o.season : null;
+    const bs = o.botSt && typeof o.botSt === 'object' ? o.botSt : {}; o.botSt = {};
+    for (const n of Object.keys(bs).slice(0, 40)) { const v = bs[n]; if (!v || typeof v !== 'object') continue; const q = {}; for (const f of ['pj', 'g', 'a', 'sv', 'tk', 'sh', 'pc', 'mvp', 'w']) q[f] = clamp(Math.round(+v[f] || 0), 0, 1e6); o.botSt[sanitizeName(n)] = q; }
     sanitizeExtras(o);
     return o;
   } catch { return null; }
