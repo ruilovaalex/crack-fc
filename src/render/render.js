@@ -216,6 +216,22 @@ function droneFrame(m, t, dt) {
   const vx = (f.rx - px) / Math.max(dt, 1e-3), vz = (f.rz - pz) / Math.max(dt, 1e-3); f.rf = Math.atan2(vz, vx);
   animFig(f, fakeP(97, vx, vz, 0), t, dt); f.armL.rotation.z = -2.7; f.armR.rotation.z = 2.7;
 }
+let fanFig = null, fanGuard = null;
+function fanFrame(m, t, dt) {
+  const on = m && m.dog && m.dog.kind === 'fan';
+  if (!on) { if (fanFig) fanFig.root.visible = false; if (fanGuard) fanGuard.root.visible = false; return; }
+  if (!fanFig) fanFig = personFig({ jersey: '#fde047', jersey2: '#dc2626', shorts: '#1d4ed8', socks: '#ffffff', pattern: 'rayas', num: 12, numCol: '#111', crest: '', look: { skin: '#c68642', hair: 4, hairC: '#1a1a1a', body: 1, height: 0, beard: 0, boots: '#ffffff', acc: 0, sleeve: 0 } });
+  if (!fanGuard) fanGuard = personFig({ jersey: '#111827', jersey2: '#facc15', shorts: '#111827', socks: '#111111', pattern: 'liso', num: 0, numCol: '#facc15', crest: 'SEG', look: { skin: '#8d5524', hair: 0, hairC: '#111', body: 2, height: 1, beard: 3, boots: '#111', acc: 0, sleeve: 1 } });
+  const d = m.dog, f = fanFig, g = fanGuard; f.root.visible = true; g.root.visible = true;
+  const px = f.rx, pz = f.rz, gx0 = g.rx, gz0 = g.rz;
+  if (f._t == null || d.t < 0.1) { f.rx = d.x; f.rz = d.z; g.rx = d.x - 4; g.rz = -d.dir * (WD + 4); }
+  f._t = d.t; f.rx = d.x; f.rz = d.z;
+  const vx = (f.rx - px) / Math.max(dt, 1e-3), vz = (f.rz - pz) / Math.max(dt, 1e-3); if (Math.abs(vx) + Math.abs(vz) > 0.1) f.rf = Math.atan2(vz, vx);
+  animFig(f, fakeP(96, vx, vz, 0), t, dt); f.armL.rotation.z = -2.7; f.armR.rotation.z = 2.7;
+  g.rx += (f.rx - 2.5 - g.rx) * Math.min(1, dt * 1.6); g.rz += (f.rz - d.dir * 3 - g.rz) * Math.min(1, dt * 1.6);
+  const gvx = (g.rx - gx0) / Math.max(dt, 1e-3), gvz = (g.rz - gz0) / Math.max(dt, 1e-3); g.rf = Math.atan2(f.rz - g.rz, f.rx - g.rx);
+  animFig(g, fakeP(95, gvx, gvz, 0), t, dt);
+}
 function grandpaSpot() {
   let best = null;
   for (const c of crowdBase) { if (c[2] > 0) continue; const s = Math.abs(c[0] - 6) + Math.abs(c[2]) * 0.6; if (!best || s < best.s) best = { c, s }; }
@@ -591,7 +607,7 @@ export function draw(m, dt, t, me, opts = {}) {
   // confeti
   try { rainFrame(dt); } catch { /* */ }
   try { dogFrame(m && m.dog && m.dog.kind === 'dog' ? m : null, t); } catch { /* */ }
-  try { gfFrame(m, t, dt); droneFrame(m, t, dt); blackoutFrame(m, t, dt); } catch { /* */ }
+  try { gfFrame(m, t, dt); droneFrame(m, t, dt); fanFrame(m, t, dt); blackoutFrame(m, t, dt); } catch { /* */ }
   if (confLife > 0) {
     confLife -= dt;
     for (let i = 0; i < confPos.length / 3; i++) { confVel[i * 3 + 1] -= 6 * dt; confVel[i * 3] *= 0.99; confVel[i * 3 + 2] *= 0.99; for (let k = 0; k < 3; k++) confPos[i * 3 + k] += confVel[i * 3 + k] * dt; if (confPos[i * 3 + 1] < 0) confPos[i * 3 + 1] = 0; }

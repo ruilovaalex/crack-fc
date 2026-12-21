@@ -60,6 +60,10 @@ const BOT_GOAL = ['El bot {n} metió gol, ya merece contrato 🤖⚽', '{n} anot
 const REF = ['El árbitro estaba pagado, no me cambien de opinión 🙈', '¿Ese juez tiene lentes o es decorativo? 👓', 'Pidan VAR para el árbitro, no para la jugada 📺', 'Árbitro: nota 1/10, y es por pura lástima 📝', 'Pitó al revés y todavía se puso bravo 😡'];
 const DOG = ['El perro que entró a la cancha merece un contrato 🐶', 'Lo mejor del partido: el perrito corriendo 🐕', 'Que el perro firme por {club}, ya ganó el cariño del barrio 🐾'];
 const VUVU = ['Quién fue el de la vuvuzela 😭 tengo los oídos pitando', 'Esa vuvuzela me dejó sordo para toda la semana 📯', 'Vecino de la vuvuzela: te estamos viendo 👁️'];
+const FAN = ['El hincha que se metió a la cancha corrió más que los 10 jugadores juntos 🏃', 'Seguridad: 0 · Hincha: 1. Qué zigzag 😂', 'Quién dejó entrar al hincha? Que lo fichen de extremo ⚡', 'Ese fanático tenía más ritmo que nuestro delantero 🤣'];
+const VAR = ['El VAR revisó 3 minutos y dijo lo que todos vimos 📺', 'VAR: "revisando…" Yo: ¡ya es gol! 😤', 'Con VAR o sin VAR, el gol fue legal y punto ✅', 'Ese VAR se tardó más que mi internet 🐢'];
+const DTC = ['El DT vio amarilla por protestar, ya ni los técnicos se aguantan 🟨', 'Tarjeta para el profe, qué vergüenza 😅', 'El DT se llevó la amarilla y ni jugó 😂'];
+const FIGHT = ['¡Qué bronca! El árbitro tuvo que separarlos 🥊', 'Se armó la pelea y el árbitro de bombero 🧯', 'Amarilla para los dos, así se calman 🟨🟨', 'Eso fue un partido de fútbol o de boxeo? 🥊'];
 const GF = ['La novia de {n} apareció en la cancha y se robó el show 💋', '{n} se quedó mirando a su novia y hasta ahí llegó el partido 😂'];
 const GRANDPA = ['El abuelito festejando el gol, mi favorito de la noche 👴🎉', 'Ese abuelito baila mejor que los jugadores 🕺'];
 // ---- haters / rivales / réplicas ----
@@ -111,6 +115,7 @@ export function fanWall(c, o) {
     if (o.revengeDone) out.push({ u: '@' + user(false), av: '😈', txt: `¡SE LO COBRAMOS A ${String(rv).toUpperCase()}! Deuda saldada 😈`, kind: 'love', likes: 200 + Math.floor(r() * 700) });
     else if (!o.win && !o.draw && o.rvBefore && o.rvBefore.lost >= 1) push(REVENGE_LOST, 'hate');
     if (res.vuvu) push(VUVU, 'joke'); if (res.dog) push(DOG, 'joke'); if (res.grandpa) push(GRANDPA, 'joke');
+    if (res.fan) push(FAN, 'joke'); if (res.varN > 0) push(VAR, 'joke'); if (res.dtCard >= 0) push(DTC, 'joke'); if (res.fightN > 0) push(FIGHT, 'hate');
     if (res.gf_name) push(GF, 'joke', { n: res.gf_name });
     // marcador
     if (res.pens) push(o.win ? PENS_WIN : PENS_LOSE, o.win ? 'love' : 'hate');

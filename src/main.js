@@ -951,7 +951,7 @@ function handleEvent(e) {
     case 'grandpa': setTimeout(() => { grandpaCam(2.4); toast('👴 ¡EL ABUELITO ENLOQUECIÓ EN LA TRIBUNA!', 0); }, 900); break;
     case 'fight': whistle(); crowd(0.3, 2.5); shake(0.5); break;
     case 'rainstart': setRainNow(); rainSound(true); break;
-    case 'dog': if (e.kind === 'blackout') { crowd(0.3, 3); tone(120, 40, 0.6, 'sawtooth', 0.12); break; } if (e.kind === 'drone') { for (let i = 0; i < 6; i++) setTimeout(() => tone(180, 200, 0.4, 'sawtooth', 0.03), i * 380); crowd(0.2, 3); break; }
+    case 'dog': if (e.kind === 'fan') { crowd(0.45, 4); for (let i = 0; i < 5; i++) setTimeout(() => tone(700 + i * 40, 900, 0.18, 'square', 0.04), i * 300); break; } if (e.kind === 'blackout') { crowd(0.3, 3); tone(120, 40, 0.6, 'sawtooth', 0.12); break; } if (e.kind === 'drone') { for (let i = 0; i < 6; i++) setTimeout(() => tone(180, 200, 0.4, 'sawtooth', 0.03), i * 380); crowd(0.2, 3); break; }
     setTimeout(() => { for (let i = 0; i < 4; i++) setTimeout(() => tone(620 + Math.random() * 80, 380, 0.12, 'square', 0.07), i * 260); }, 400); crowd(0.25, 5); break;
     case 'extra': showBanner('⏱️ PRÓRROGA', '2 minutos · si sigue empatado, penales'); whistle(true, 2); crowd(0.35, 3); break;
     case 'half': if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 ¡Llegó el carrito del encebollado! Tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 900); } break;

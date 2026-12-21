@@ -311,7 +311,7 @@ function withBall(m, p, s) {
   // 1b) centrar desde la banda si hay compañeros en el área
   if (Math.abs(p.z) > WD - 9 && sg * p.x > L * 0.25 && dg > 7) {
     const inBox = m.P.filter((q) => q.t === p.t && q !== p && q.role !== 'POR' && Math.abs(q.x - gx) < AREA_X + 6 && Math.abs(q.z) < AREA_Z + 2).length;
-    if (inBox && r() < 0.25 + 0.35 * Math.min(1, s)) { p.intent = { k: 'pass', long: true, c: r() < 0.4 ? 0.8 : 0.4, cross: true }; return; }
+    if (inBox && r() < 0.55 + 0.4 * Math.min(1, s)) { p.intent = { k: 'pass', long: true, c: r() < 0.4 ? 0.8 : 0.4, cross: true }; return; }
   }
   // 1) tirar
   const shootRange = 12 + 9 * Math.min(1, s) + (smartOn(p.t) ? 4 : 0);

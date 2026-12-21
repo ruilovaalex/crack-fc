@@ -59,7 +59,9 @@ export function createMatch(cfg) {
   m.surf = surfOf(m);
   // perrito: 40% de los partidos, en un momento al azar (sin gastar el rng del partido)
   { const h = hsh(seed + 77); m.dogAt = h % 100 < 45 ? m.cfg.half * (0.35 + (hsh(seed + 91) % 100) / 100 * 1.2) : -1;
-    const h2 = hsh(seed + 333) % 100; m.invKind = m.cfg.night && h2 < 40 ? 'blackout' : h2 < 70 ? 'dog' : 'drone'; }
+    const h2 = hsh(seed + 333) % 100; m.invKind = m.cfg.night && h2 < 30 ? 'blackout' : h2 < 52 ? 'dog' : h2 < 74 ? 'drone' : 'fan'; }
+  // VAR de broma (tras un gol) y tarjeta al DT: independientes del perro/dron
+  { const h3 = hsh(seed + 555) % 100, h4 = hsh(seed + 777) % 100; m.dtAt = h3 < 40 ? m.cfg.half * (0.3 + (hsh(seed + 801) % 100) / 100 * 1.3) : -1; m.dtDone = false; m.dtTeam = h4 & 1; m.varN = 0; m.varT = 0; }
   m.vuvu = hsh(seed + 5) % 100 < 15; // vuvuzela loca
   m.wet = m.cfg.weather === 'rain'; m.rainAt2 = m.cfg.weather !== 'rain' && m.cfg.weather !== 'fog' && hsh(seed + 9) % 100 < 18; // aguacero en el 2º tiempo
   m.gf = null; m.gfDone = false; m.fight = null; m.fights = 0; m.gpDone = 0;
@@ -126,7 +128,7 @@ function finish(m) {
     const sc = r.g * 3 + r.a * 2 + r.sv * 1.5 + r.tk * 0.6 + r.pc * 0.12 + (p.t === winner ? 1 : 0) + (p.human ? 0.01 : 0);
     if (sc > best) { best = sc; mvp = p.i; }
   }
-  m.result = { dog: !!m.dogDone && (m.invKind || 'dog') === 'dog', vuvu: !!m.vuvu, grandpa: m.gpDone > 0, gf_name: m.gfName || null, refErr: m.refErr | 0, sc: [...m.sc], pens: m.pens, winner, mvp, recs: m.P.map((p) => ({ name: p.name, t: p.t, human: p.human, ctl: p.ctl, ...p.rec })) };
+  m.result = { dog: !!m.dogDone && (m.invKind || 'dog') === 'dog', fan: !!m.dogDone && m.invKind === 'fan', varN: m.varN | 0, dtCard: m.dtDone ? m.dtTeam : -1, fightN: m.fights | 0, vuvu: !!m.vuvu, grandpa: m.gpDone > 0, gf_name: m.gfName || null, refErr: m.refErr | 0, sc: [...m.sc], pens: m.pens, winner, mvp, recs: m.P.map((p) => ({ name: p.name, t: p.t, human: p.human, ctl: p.ctl, ...p.rec })) };
   emit(m, { k: 'whistle' }); emit(m, { k: 'end', winner });
 }
 
@@ -165,6 +167,7 @@ function goal(m, team) {
   } else own = true;
   const kd = b.shot && b.shot.kd ? b.shot.kd : 'pie'; m.kinds[kd] = (m.kinds[kd] || 0) + 1;
   emit(m, { k: 'goal', team, kd, scorer: scorer ? scorer.i : -1, name: scorer ? scorer.name : 'AUTOGOL', assist: assist ? assist.i : -1, own });
+  if (!own && m.varN < 2 && !m.golden && hsh(m.seed + m.tick * 13 + 7) % 100 < 22) { m.varN++; m.gT += 3.4; m.varT = 2.9; emit(m, { k: 'msg', s: '📺 VAR: revisando el gol…', t: -1 }); }
   if (scorer && scorer.human && !m.gfDone && !m.golden && hsh(m.seed + m.tick * 3 + scorer.i) % 100 < 30) { m.gfDone = true; m.gfName = scorer.name; m.gf = { i: scorer.i, t: 0 }; m.gT += 3; emit(m, { k: 'gf', i: scorer.i }); }
   else if (team === 0 && m.gpDone < 2 && hsh(m.seed + m.tick * 5) % 100 < 30) { m.gpDone++; m.gT += 0.6; emit(m, { k: 'grandpa' }); }
 }
@@ -673,7 +676,7 @@ function foul(m, p, victim) {
     }
   }
   emit(m, { k: 'foul', i: p.i, v: victim.i });
-  if (m.fk && !m.fk.pen && m.fights < 2 && hsh(m.seed + m.tick * 11 + p.i) % 100 < 16) {
+  if (m.fk && !m.fk.pen && m.fights < 2 && hsh(m.seed + m.tick * 11 + p.i) % 100 < 60) {
     m.fights++; m.fight = { a: p.i, b: victim.i, t: 0 }; m.fk.setup = Math.max(m.fk.setup || 0, 3.4); victim.steal = m.fk.t + 3.4;
     emit(m, { k: 'fight', a: p.i, b: victim.i }); emit(m, { k: 'msg', s: '🥊 ¡SE ARMÓ LA BRONCA! ' + p.name + ' y ' + victim.name, t: -1 });
     p.fouls++;
@@ -1350,20 +1353,21 @@ function startDog(m) {
   m.dogDone = true; m.ph = PH.DOG;
   const h = hsh(m.seed + m.tick), dir = h & 1 ? 1 : -1, x0 = ((h >>> 3) % 30) - 15;
   const kind = m.invKind || 'dog';
-  m.dog = { x: x0, z: -dir * (WD + 3), x0, dir, t: 0, dur: kind === 'drone' ? 7 : kind === 'blackout' ? 5 : 6, kind };
+  m.dog = { x: x0, z: -dir * (WD + 3), x0, dir, t: 0, dur: kind === 'drone' ? 7 : kind === 'blackout' ? 5 : kind === 'fan' ? 8 : 6, kind };
   const b = m.ball; b.vx = b.vy = b.vz = 0; b.shot = null; b.passTo = -1; b.spin = 0;
   for (const p of m.P) { p.vx = p.vz = 0; p.slideT = 0; p.dashT = 0; p.chg = 0; }
-  emit(m, { k: 'whistle' }); emit(m, { k: 'dog', kind }); emit(m, { k: 'msg', s: kind === 'drone' ? '🎈 ¡UN DRON EN LA CANCHA! El utilero lo persigue' : kind === 'blackout' ? '💡 ¡APAGÓN! Se fueron las luces del estadio' : '🐕 ¡UN PERRO INVADIÓ LA CANCHA!', t: -1 });
+  emit(m, { k: 'whistle' }); emit(m, { k: 'dog', kind }); emit(m, { k: 'msg', s: kind === 'drone' ? '🎈 ¡UN DRON EN LA CANCHA! El utilero lo persigue' : kind === 'blackout' ? '💡 ¡APAGÓN! Se fueron las luces del estadio' : kind === 'fan' ? '🏃 ¡INVASIÓN DE HINCHA! Un fanático saltó a la cancha' : '🐕 ¡UN PERRO INVADIÓ LA CANCHA!', t: -1 });
 }
 function dogStep(m, dt) {
   const d = m.dog; if (!d) { m.ph = PH.PLAY; return; }
   d.t += dt; const k = Math.min(1, d.t / d.dur);
   if (d.kind === 'drone') { d.z = -d.dir * (WD + 3) + d.dir * k * (2 * WD + 6); d.x = d.x0 + Math.sin(d.t * 1.7) * 7; }
   else if (d.kind === 'blackout') { d.x = 0; d.z = 0; }
+  else if (d.kind === 'fan') { d.z = -d.dir * (WD + 3) + d.dir * k * (2 * WD + 6); d.x = d.x0 + Math.sin(d.t * 1.9) * 9; }
   else { d.z = -d.dir * (WD + 3) + d.dir * k * (2 * WD + 6); d.x = d.x0 + Math.sin(d.t * 2.6) * 4; }
   // el balón se queda quieto mientras tanto
   const b = m.ball; if (b.owner < 0) { b.vx = b.vy = b.vz = 0; }
-  if (k >= 1) { const kd = d.kind; m.dog = null; m.ph = PH.PLAY; emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: kd === 'drone' ? '🎈 ¡Lo atrapó el utilero! Sigue el juego' : kd === 'blackout' ? '💡 ¡Volvió la luz! Sigue el juego' : '🐕 Ya se fue el perrito. ¡Sigue el juego!', t: -1 }); }
+  if (k >= 1) { const kd = d.kind; m.dog = null; m.ph = PH.PLAY; emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: kd === 'drone' ? '🎈 ¡Lo atrapó el utilero! Sigue el juego' : kd === 'blackout' ? '💡 ¡Volvió la luz! Sigue el juego' : kd === 'fan' ? '🚔 Seguridad se llevó al hincha. ¡Sigue el juego!' : '🐕 Ya se fue el perrito. ¡Sigue el juego!', t: -1 }); }
 }
 function watchdog(m, dt) {
   const b = m.ball;
@@ -1404,7 +1408,7 @@ export function step(m, dt) {
   if (m.slowT > 0) { m.slowT = Math.max(0, m.slowT - dt); dt *= 0.4; } // TIEMPO BALA (chilena): el partido va lento un instante
   m.tick++;
   if (m.ph === PH.KICK) { m.kc -= dt; if (m.kc <= 0) { m.ph = PH.PLAY; emit(m, { k: 'whistle' }); variedKickoff(m); } }
-  else if (m.ph === PH.GOAL) { m.gT -= dt; if (m.gf) m.gf.t += dt; if (m.gT <= 0) { m.gf = null; kickoff(m, m.conceder); } }
+  else if (m.ph === PH.GOAL) { m.gT -= dt; if (m.varT > 0) { m.varT -= dt; if (m.varT <= 0) emit(m, { k: 'msg', s: '✅ VAR: ¡GOL VÁLIDO! Sigue el festejo', t: -1 }); } if (m.gf) m.gf.t += dt; if (m.gT <= 0) { m.gf = null; kickoff(m, m.conceder); } }
   else if (m.ph === PH.HALF) { m.hT -= dt; if (m.hT <= 0) { m.half = 2; m.time = m.cfg.half; kickoff(m, 1); emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🔄 ¡CAMBIO DE LADO! Ahora atacan la otra portería', t: -1 }); if (m.rainAt2 && !m.wet) { m.wet = true; emit(m, { k: 'rainstart' }); emit(m, { k: 'msg', s: '🌧️ ¡CAYÓ UN AGUACERO! El balón corre más', t: -1 }); } } }
   else if (m.ph === PH.DOG) dogStep(m, dt);
   if (m.ph === PH.END) return;
@@ -1424,7 +1428,7 @@ export function step(m, dt) {
   collide(m);
   benchOut(m, dt);
   if (m.wall) { m.wall.t -= dt; if (m.wall.t <= 0) m.wall = null; }
-  if (m.fight) { m.fight.t += dt; if (m.fight.t > 2.8 || m.ph !== PH.PLAY) m.fight = null; }
+  if (m.fight) { m.fight.t += dt; if (m.fight.t > 2.8 || m.ph !== PH.PLAY) { if (m.fight.t > 2.8) { const fa = m.P[m.fight.a], fb = m.P[m.fight.b]; if (fa && fb) emit(m, { k: 'msg', s: '🟨 El árbitro separó la bronca: amarilla para ' + fa.name + ' y ' + fb.name, t: -1, card: 'y', i: fa.i }); } m.fight = null; } }
   if (m.fk) {
     const tk = m.P[m.fk.i];
     if (m.fk.setup > 0) { m.fk.setup -= dt; if (m.fk.setup <= 0) { m.fk.tg = null; tk.steal = m.fk.t; if (!tk.human) tk.ai.t = 0.5 + m.rng() * 0.4; } }
@@ -1461,6 +1465,7 @@ export function step(m, dt) {
         else { m.golden = true; m.goldenT = 120; emit(m, { k: 'extra' }); emit(m, { k: 'msg', s: '⏱️ PRÓRROGA: 2 MINUTOS · SI SIGUE EMPATADO, PENALES', t: -1 }); }
       }
     }
+    if (m.dtAt > 0 && !m.dtDone && m.elapsed >= m.dtAt && m.ph === PH.PLAY && !m.fk && !m.dog) { m.dtDone = true; const tn = (m.cfg.teams && m.cfg.teams[m.dtTeam] && m.cfg.teams[m.dtTeam].name) || ''; emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🟨 ¡Tarjeta amarilla al DT de ' + tn + ' por protestar!', t: -1 }); }
     if (m.dogAt > 0 && !m.dogDone && m.elapsed >= m.dogAt && m.ph === PH.PLAY && !m.fk && !m.ball.shot && !m.golden && !m.fight) startDog(m);
     // red de seguridad: ningún partido dura para siempre
     if (m.elapsed > m.cfg.half * 2 + 300 && m.ph === PH.PLAY) { if (m.sc[0] === m.sc[1] && m.cfg.knockout) penalties(m); finish(m); }
@@ -1476,7 +1481,7 @@ export function snapshot(m) {
     b: [r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner, b.hold ? 1 : 0],
     p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0), p.celeb | 0, Math.ceil(p.outT || 0)]),
     ev: m.ev, res: m.result, pens: m.pens, pk: m.fk && m.fk.pen ? m.fk.i : -1,
-    dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, m.dog.kind === 'drone' ? 1 : m.dog.kind === 'blackout' ? 2 : 0] : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0,
+    dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, m.dog.kind === 'drone' ? 1 : m.dog.kind === 'blackout' ? 2 : m.dog.kind === 'fan' ? 3 : 0] : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0,
     bs: [r2(b.spin || 0), r2(b.top || 0)], sl: r2(m.slowT || 0),
     rs: m.ph === PH.HALF ? m.P.map((p) => [p.rec.g, p.rec.a, p.rec.sh, p.rec.pc, p.rec.ps, p.rec.tk, p.rec.sv]) : 0, // números en el medio tiempo
     gfx: m.gf ? [m.gf.i, r2(m.gf.t)] : 0, fg: m.fight ? [m.fight.a, m.fight.b] : 0, wt: m.wet ? 1 : 0,
@@ -1496,7 +1501,7 @@ export function applySnapshot(m, s) {
   m.pkView = s.pk ?? -1; m.fkSetup = !!s.fs;
   if (Array.isArray(s.bs)) { b.spin = +s.bs[0] || 0; b.top = +s.bs[1] || 0; }
   m.slowT = Number.isFinite(s.sl) ? clamp(s.sl, 0, 2) : 0;
-  m.dog = Array.isArray(s.dg) ? { x: +s.dg[0] || 0, z: +s.dg[1] || 0, t: +s.dg[2] || 0, dir: s.dg[3] === -1 ? -1 : 1, kind: s.dg[4] === 1 ? 'drone' : s.dg[4] === 2 ? 'blackout' : 'dog' } : null;
+  m.dog = Array.isArray(s.dg) ? { x: +s.dg[0] || 0, z: +s.dg[1] || 0, t: +s.dg[2] || 0, dir: s.dg[3] === -1 ? -1 : 1, kind: s.dg[4] === 1 ? 'drone' : s.dg[4] === 2 ? 'blackout' : s.dg[4] === 3 ? 'fan' : 'dog' } : null;
   m.gf = Array.isArray(s.gfx) && m.P[s.gfx[0] | 0] ? { i: s.gfx[0] | 0, t: +s.gfx[1] || 0 } : null;
   m.fight = Array.isArray(s.fg) && m.P[s.fg[0] | 0] && m.P[s.fg[1] | 0] ? { a: s.fg[0] | 0, b: s.fg[1] | 0, t: 0 } : null;
   m.wet = !!s.wt;

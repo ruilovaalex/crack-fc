@@ -67,6 +67,13 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Más eventos en el partido
+- **🏃 Invasión de hincha:** a veces un fanático salta a la cancha, corre en zigzag y seguridad lo persigue (junto al perro, el dron y el apagón).
+- **📺 VAR de broma:** tras algunos goles el VAR "revisa" unos segundos y confirma el gol.
+- **🟨 Tarjeta al DT:** a veces el técnico de un equipo ve amarilla por protestar.
+- **🥊 Bronca:** ahora pasa bastante más seguido tras una falta; el árbitro llega, separa y saca **amarilla a los dos**.
+- El muro de hinchas del celular comenta todos estos momentos.
+
 ### Torneo rápido y prórroga
 - **🏆 Torneo rápido** en el menú de inicio: abre una sala y te da un **código** para pasárselo a tus amigos; armas el torneo (4, 6 u 8 equipos) y juegan juntos. No cambia tu carrera.
 - **Se acabó el gol de oro:** si hay empate en un partido de eliminación se juega una **prórroga de 2 minutos** y, si sigue empatado, **penales**.
