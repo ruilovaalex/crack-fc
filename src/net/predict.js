@@ -3,7 +3,7 @@
 import { hyp, statMul, steer } from '../sim/const.js';
 
 // animaciones en las que manda el anfitrión (barrida, caída, estirada, regate con impulso...)
-const SERVER_ANIMS = new Set([3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 19, 20, 21]);
+const SERVER_ANIMS = new Set([3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 19, 20, 21, 23]);
 
 export function newPred() { return { on: false, x: 0, z: 0, vx: 0, vz: 0, sx: 0, sz: 0, svx: 0, svz: 0, dx: 0, dz: 0 }; }
 

@@ -14,6 +14,7 @@ let renderer, scene, camera, sun, hemi, canvas, venue = null, sunOff = [-18, 40,
 let ballMesh, ballShadow, trail, trailPos, crowd, crowdBase = [], conf, confGeo, confPos, confVel, confLife = 0;
 const figs = []; const blobs = []; const rings = [];
 let labelsEl, labelEls = [];
+let ref = null, refCard = null; const refS = { x: 0, z: -7, vx: 0, vz: 0, f: 0, cardT: 0, ci: -1, pointT: 0 };
 // calidad gráfica: baja (PC básica) / media / alta
 let GFX = 'media', skyDome = null, pmrem = null, envRT = null, nets = {}, netHit = {}, prints = null, printI = 0, printOn = false;
 const QUAL = { baja: { pr: 1, sh: 0 }, media: { pr: 1.5, sh: 2048 }, alta: { pr: 2, sh: 4096 } };
@@ -107,6 +108,12 @@ export function initRender(cv, labels) {
   { const pg = new THREE.CircleGeometry(0.14, 7); pg.scale(1.7, 1, 1); pg.rotateX(-Math.PI / 2);
     prints = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: '#2a1806', transparent: true, opacity: 0.38, depthWrite: false }), 360);
     prints.count = 0; prints.frustumCulled = false; prints.renderOrder = 1; scene.add(prints); }
+  try { // ÁRBITRO: corre detrás de la jugada y saca tarjetas
+    ref = buildFigure({ jersey: '#141414', jersey2: '#f5c542', shorts: '#111111', socks: '#111111', pattern: 'hombros', num: 0, crest: '', look: { skin: '#a86b3c', hair: 1, hairC: '#111111', body: 1, height: 1, boots: '#111111' } });
+    ref.root.visible = false; ref.rx = 0; ref.rz = -7; ref.rf = 0; scene.add(ref.root);
+    refCard = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.15, 0.01), new THREE.MeshBasicMaterial({ color: '#ffd400' })); refCard.position.set(0, -0.38, 0); refCard.visible = false;
+    (ref.armR.fore || ref.armR).add(refCard);
+  } catch (er) { console.warn('arbitro', er); ref = null; }
   initFx(scene);
   initAim(scene);
   setVenue({ type: 'grande', seed: 7 });
@@ -401,7 +408,19 @@ function animFig(f, p, t, dt) {
       if (f.accS < -14 && v > 2) { lL = 0.55; lR = 0.2; kL = -0.15; kR = -0.6; f.tilt.position.y -= 0.06; } // frenazo: planta el pie adelante y flexiona
     }
   }
-  if (st === 1) { const c = Math.min(1, (p.chgT || 0) * 3); lL = 0.25; kL = -0.35; lR = -0.9 * c - 0.2; kR = -1.5 * c - 0.2; f.tilt.rotation.z = -0.2; aL = 0.7; aR = -0.6; eL = eR = 0.4; f.tilt.position.y = -0.05; }
+  if (st === 22) { // protegiendo de espaldas: agachado, culo atrás, brazos abiertos
+    f.tilt.rotation.z = 0.14; f.tilt.position.y = -0.09; kL += -0.35; kR += -0.35; aL = -0.35; aR = -0.35; eL = eR = 0.5;
+    f.armL.rotation.x = 0.85; f.armR.rotation.x = -0.85;
+  }
+  else if (st === 23) { // bicicleta: la pierna pasa por encima del balón
+    const q = clamp(at / 0.45, 0, 1), w = Math.sin(q * Math.PI * 2);
+    lL = 0.1; lR = 0.55 * Math.max(0, w); kR = -0.9 * Math.max(0, w); lL = 0.55 * Math.max(0, -w); kL = -0.9 * Math.max(0, -w);
+    f.tilt.rotation.x = w * 0.32; f.tilt.position.y = -0.07; aL = aR = 0; f.armL.rotation.x = 0.5 + w * 0.3; f.armR.rotation.x = -0.5 + w * 0.3;
+  }
+  else if (st === 24) { // toquecito: caño o sombrerito
+    const q = clamp(at / 0.3, 0, 1); lR = -0.3 + 1.1 * Math.min(1, q * 2.5); kR = -1.1 * (1 - q); lL = 0.2; kL = -0.3; f.tilt.rotation.z = 0.08; aL = 0.6; aR = -0.5;
+  }
+  else if (st === 1) { const c = Math.min(1, (p.chgT || 0) * 3); lL = 0.25; kL = -0.35; lR = -0.9 * c - 0.2; kR = -1.5 * c - 0.2; f.tilt.rotation.z = -0.2; aL = 0.7; aR = -0.6; eL = eR = 0.4; f.tilt.position.y = -0.05; }
   else if (st === 2) { // patada: echa la pierna atrás con la rodilla doblada, golpea con la pierna estirada y sigue
     const q = clamp(at / 0.3, 0, 1), s1 = Math.min(1, q * 2.2);
     lR = -0.9 + 2.4 * s1; kR = -1.5 * (1 - s1) - 0.05; lL = 0.25; kL = -0.35; f.tilt.rotation.z = 0.12 + 0.12 * s1; aL = 0.9; aR = -0.7; eL = eR = 0.35; f.tilt.position.y = -0.05; }
@@ -492,6 +511,7 @@ function animFig(f, p, t, dt) {
   if (bK > 0.02) { f.armL.rotation.x = f.armL.rotation.x * (1 - bK) + 0.95 * bK; f.armR.rotation.x = f.armR.rotation.x * (1 - bK) - 0.95 * bK; f.armL.rotation.z *= 1 - bK * 0.7; f.armR.rotation.z *= 1 - bK * 0.7; f.tilt.position.y -= 0.08 * bK; }
 }
 
+export function refEvent(kind, i) { if (kind === 'foul') { refS.pointT = 1.3; return; } refS.cardT = 3.0; refS.ci = i; if (refCard) refCard.material.color.set(kind === 'r' ? '#e11d2e' : '#ffd400'); }
 export function shake(v) { shakeAmt = Math.max(shakeAmt, v); }
 let bulletK = 0; const bQ = new THREE.Quaternion(), bV = new THREE.Vector3(), camLook3 = new THREE.Vector3();
 // presentación antes del partido: la cámara da una vuelta por el estadio
@@ -570,7 +590,7 @@ export function draw(m, dt, t, me, opts = {}) {
   if (!m) { // menú: cámara orbitando
     for (const f of figs) f.root.visible = false;
     for (const b of blobs) b.visible = false; for (const r of rings) r.visible = false;
-    ballMesh.visible = false; ballShadow.visible = false; trail.visible = false;
+    ballMesh.visible = false; ballShadow.visible = false; trail.visible = false; if (ref) ref.root.visible = false;
     for (const l of labelEls) l.style.display = 'none';
     if (preview) {
       preview.root.visible = true; preview.root.position.set(0, 0, 0); preview.root.rotation.y = t * 0.6;
@@ -613,6 +633,22 @@ export function draw(m, dt, t, me, opts = {}) {
     rings[i].material.color.set(i === me ? '#ffd62e' : p.human ? '#7dd3fc' : '#ff9d00');
     if (p.star && !p.human) { rings[i].material.opacity = 0.55 + Math.sin(t * 6) * 0.35; rings[i].scale.setScalar(1.1 + Math.sin(t * 6) * 0.12); } else { rings[i].material.opacity = 0.9; rings[i].scale.setScalar(1); }
   });
+  if (ref) { // árbitro: diagonal a unos metros del balón; con tarjeta va hacia el jugador
+    const bp = ballMesh.position; let tx, tz;
+    refS.cardT = Math.max(0, refS.cardT - dt); refS.pointT = Math.max(0, refS.pointT - dt);
+    if (refS.cardT > 0 && figs[refS.ci]) { const cf = figs[refS.ci]; tx = cf.rx - 1.3; tz = cf.rz + (cf.rz > 0 ? -1.3 : 1.3); }
+    else { tx = bp.x * 0.82; tz = bp.z + (bp.z > 0 ? -6.5 : 6.5); }
+    tx = clamp(tx, -(L - 2), L - 2); tz = clamp(tz, -(WD - 1), WD - 1);
+    const dx = tx - refS.x, dz = tz - refS.z, dd = Math.hypot(dx, dz), want = dd < 0.6 ? 0 : Math.min(7.2, dd * 1.4);
+    const ax = (dd ? dx / dd * want : 0) - refS.vx, az = (dd ? dz / dd * want : 0) - refS.vz, kk = Math.min(1, dt * 3.5);
+    refS.vx += ax * kk; refS.vz += az * kk; refS.x += refS.vx * dt; refS.z += refS.vz * dt;
+    const fa = refS.cardT > 0 && figs[refS.ci] ? Math.atan2(figs[refS.ci].rz - refS.z, figs[refS.ci].rx - refS.x) : Math.atan2(bp.z - refS.z, bp.x - refS.x);
+    let df = fa - refS.f; df = Math.atan2(Math.sin(df), Math.cos(df)); refS.f += df * Math.min(1, dt * 6);
+    ref.rx = refS.x; ref.rz = refS.z; ref.rf = refS.f; ref.root.visible = true;
+    animFig(ref, { i: 77, vx: refS.vx, vz: refS.vz, anim: 0, chgT: 0, runPh: 0, celeb: 0, role: 'ARB', y: 0 }, t, dt);
+    if (refS.cardT > 0 && refS.cardT < 2.0) { ref.armR.rotation.z = 2.9; if (ref.armR.fore) ref.armR.fore.rotation.z = 0.1; refCard.visible = true; }
+    else { refCard.visible = false; if (refS.pointT > 0) { ref.armR.rotation.z = 1.5; ref.armR.rotation.x = -0.3; } }
+  }
   // balón (los invitados extrapolan un poco con la velocidad)
   const b = m.ball;
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);

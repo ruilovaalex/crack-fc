@@ -351,9 +351,9 @@ function withBall(m, p, s) {
   const n = hyp(dx, dz) || 1;
   p.in.x = dx / n; p.in.z = dz / n;
   p.in.sp = front === 0 && p.stam > 0.3 ? 1 : 0;
-  if (od < 2.6 && r() < 0.12 + 0.3 * Math.min(1, s)) {
+  if (od < 2.6 && r() < 0.11 + 0.28 * Math.min(1, s)) {
     const k = r();
-    p.intent = { k: 'drib', type: k < 0.4 ? 'fake' : k < 0.75 ? 'elas' : 'spin' };
+    p.intent = { k: 'drib', type: k < 0.3 ? 'fake' : k < 0.4 ? 'bici' : k < 0.66 ? 'elas' : k < 0.8 ? 'front' : 'spin' };
   }
   // despejar si está presionado cerca de su portería
   if (sg * p.x < -(L - 9) && od < 2 && !p.intent) {

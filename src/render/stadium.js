@@ -284,7 +284,7 @@ export function buildVenue(spec) {
     case 'grande': {
       surface = 'cespedOsc';
       Object.assign(env, { sky: '#060b18', fog: [90, 200], hemi: ['#b5ccff', '#14301c', 1.3], sun: ['#ffffff', 2.4], sunPos: [-12, 45, 20], outer: '#1d222b' });
-      for (const s of ['n', 's']) stand(g, crowd, { side: s, d0: 3.4, rows: 14, len: 2 * L + 12, seat: s === 'n' ? hc : shade(hc, 0.6), base: '#20252f', fill: 0.93, roof: spec.detail === false ? null : '#2b3240' });
+      for (const s of ['n', 's']) stand(g, crowd, { side: s, d0: 3.4, rows: 14, len: 2 * L + 12, seat: s === 'n' ? hc : shade(hc, 0.6), base: '#20252f', fill: 0.93, roof: spec.detail === false || s === 's' ? null : '#2b3240' }); // sin techo del lado de la cámara
       for (const s of ['w', 'e']) stand(g, crowd, { side: s, d0: 4.5, rows: 11, len: 2 * WD + 6, seat: shade(hc, 0.8), base: '#20252f', fill: 0.9 });
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) lightTower(g, sx * (L + 18), sz * (WD + 19), 30);
       screen(g, -(L + 17), 0, Math.PI / 2, home, away);

@@ -67,6 +67,14 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Toque de balón, regates y árbitro
+- **Conducción con toques:** el balón ya no va pegado. Corriendo normal lo vas tocando 1 a 1.5 m delante; con **Shift** (sprint) los toques son más largos. Ojo: un toque largo se lo puede llevar el rival.
+- **Proteger el balón:** si un rival te presiona por detrás y no vas esprintando, tu jugador se cubre solo. Cuesta más quitártela, pero vas más lento y con presión se puede robar.
+- **Regate (tecla de regate):** sin flecha hace la **bicicleta**; hacia adelante con un rival parado enfrente, **caño**; si el rival viene encima, **sombrerito**; sin nadie enfrente, **freno y arranque**. Hacia atrás sigue la ruleta y de costado el elástico.
+- **Minimapa** transparente abajo al centro: la tecla **M** lo oculta o lo muestra.
+- **Árbitro** en la cancha: sigue la jugada, señala las faltas y saca la amarilla o la roja.
+- **Festejo con un clic:** cuando metes gol salen los festejos para que elijas uno.
+
 ### Se ve como transmisión de TV
 - Luces con color de cine, cielo con degradado y reflectores que brillan de noche.
 - Estadios con techos, torres de luz, bancas con suplentes y DT, y cámaras de TV. En el barrio hay postes con cables.

@@ -6,7 +6,7 @@ import { botThink } from './ai.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
 const hsh = (n) => { n = (n ^ 0x5bd1e995) >>> 0; n = Math.imul(n ^ (n >>> 15), 2246822519) >>> 0; n = Math.imul(n ^ (n >>> 13), 3266489917) >>> 0; return (n ^ (n >>> 16)) >>> 0; };
-const TIMERS = ['stun', 'slow', 'dodge', 'shield', 'kcd', 'steal', 'fakeT', 'dashT', 'spinT', 'slideT', 'recT', 'kickT', 'chilT', 'diveT', 'press', 'call', 'tackleT', 'hdT', 'dhT', 'ctrlT', 'scT', 'stbT', 'thrT'];
+const TIMERS = ['biciT', 'flkT', 'goT', 'stun', 'slow', 'dodge', 'shield', 'kcd', 'steal', 'fakeT', 'dashT', 'spinT', 'slideT', 'recT', 'kickT', 'chilT', 'diveT', 'press', 'call', 'tackleT', 'hdT', 'dhT', 'ctrlT', 'scT', 'stbT', 'thrT'];
 // CANCHAS: cómo pica y rueda el balón en cada una (tierra y arena frenan y pican raro; la sintética y el cemento corren)
 const SURFS = {
   tierra: { rest: 0.5, fric: 1.22, air: 0.06, bump: 0.45 }, barrio: { rest: 0.68, fric: 0.95, air: 0.06, bump: 0 },
@@ -33,7 +33,7 @@ function mkPlayer(i, t, s, info, teamLv) {
     name: [...String(info.name || 'BOT')].slice(0, 20).join(''), num: info.num ?? [1, 4, 8, 10, 9][s], look: info.look || null,
     at: info.stats ? { ...botStats(lv), ...info.stats } : botStats(lv), lv,
     x: 0, z: 0, vx: 0, vz: 0, f: t === 0 ? 0 : Math.PI,
-    stam: 1, cd: { fake: 0, elas: 0, spin: 0, slide: 0, tackle: 0, shoulder: 0 },
+    stam: 1, cd: { fake: 0, elas: 0, spin: 0, slide: 0, tackle: 0, shoulder: 0, cano: 0, som: 0, stop: 0 }, biciT: 0, flkT: 0, goT: 0, shAuto: false,
     stun: 0, slow: 0, dodge: 0, shield: 0, kcd: 0, steal: 0, fakeT: 0, dashT: 0, dx: 0, dz: 0, spinT: 0,
     slideT: 0, recT: 0, kickT: 0, chilT: 0, diveT: 0, press: 0, call: 0, tackleT: 0, tkDone: false,
     y: 0, vy: 0, hdT: 0, dhT: 0, ctrlT: 0, ctrlK: 0, scT: 0, stbT: 0, thrT: 0, aer: null, buf: null, lag: 0, fw: 0, hist: [], jockey: false,
@@ -493,17 +493,35 @@ export function passAssist(m, p) {
   return doPass(m, p, long, 0.5, q);
 }
 
+// velocidad del toque para que el balón se adelante 'want' metros antes de que el jugador lo alcance
+const TOUCH_FR = 1.05;
+function touchSpeed(sp, want, a) {
+  let lo = sp, hi = sp + 14;
+  for (let i = 0; i < 18; i++) { const v = (lo + hi) / 2, g = (v - sp) / a - sp * Math.log(v / sp) / a; if (g < want) lo = v; else hi = v; }
+  return (lo + hi) / 2;
+}
 export function doDribble(m, p, type) {
   if (!type) {
     const ix = p.in.x, iz = p.in.z, mm = hyp(ix, iz);
     const dot = mm > 0.2 ? (ix * Math.cos(p.f) + iz * Math.sin(p.f)) / mm : 1;
-    type = mm < 0.2 || dot > 0.55 ? 'fake' : dot < -0.45 ? 'spin' : 'elas';
+    type = mm < 0.2 ? 'bici' : dot > 0.55 ? 'front' : dot < -0.45 ? 'spin' : 'elas';
   }
-  if (p.cd[type] > 0 || p.stam < 0.05) return false;
+  if (type === 'front') { // ¿hay un rival justo delante?
+    let o = null, od = 2.0;
+    for (const q of opp(m, p)) {
+      if (q.stun > 0) continue;
+      const dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz), fx = dx * Math.cos(p.f) + dz * Math.sin(p.f), lat = Math.abs(-dx * Math.sin(p.f) + dz * Math.cos(p.f));
+      if (fx > 0.3 && lat < 0.95 && d < od) { od = d; o = q; }
+    }
+    const ov = o ? hyp(o.vx, o.vz) : 0;
+    type = !o ? 'stop' : (ov < 1.2 || o.slideT > 0) ? 'cano' : ov > 2.6 ? 'som' : 'stop'; // parado: caño · viene encima: sombrerito
+    p.dribO = o;
+  }
+  if (p.cd[type === 'bici' ? 'fake' : type] > 0 || p.stam < 0.05) return false;
   p.stam = Math.max(0, p.stam - 0.06);
   const os = opp(m, p);
-  if (type === 'fake') {
-    p.fakeT = 0.4; p.cd.fake = 0.9;
+  if (type === 'fake' || type === 'bici') {
+    p.fakeT = 0.4; p.cd.fake = 0.9; if (type === 'bici') p.biciT = 0.45;
     let hit = false; const fd = m.rng() < 0.5 ? -1 : 1; // hacia dónde amaga el cuerpo
     for (const o of os) {
       const d = hyp(o.x - p.x, o.z - p.z);
@@ -511,7 +529,28 @@ export function doDribble(m, p, type) {
       if (o.slideT > 0) { o.stun = 1.3; o.slideT = 0; emit(m, { k: 'fall', i: o.i }); emit(m, { k: 'msg', s: '¡AMAGUE! 😈', t: p.t }); hit = true; }
       else if (d < 2.6) { o.slow = 0.8; hit = true; const lean = (1.6 + (60 - Math.min(90, o.at.def)) / 40) * (o.human ? 0.5 : 1); o.vx += -Math.sin(p.f) * fd * lean; o.vz += Math.cos(p.f) * fd * lean; } // el defensa se va para el lado del amague
     }
-    if (hit) emit(m, { k: 'msg', s: '¡AMAGUE!', t: p.t });
+    if (hit || (type === 'bici' && p.human)) emit(m, { k: 'msg', s: type === 'bici' ? '🌀 ¡BICICLETA!' : '¡AMAGUE!', t: p.t });
+  } else if (type === 'cano' || type === 'som') {
+    const o = p.dribO, b = m.ball; p.dribO = null; p.cd[type] = type === 'cano' ? 2.2 : 2.6; p.flkT = 0.3;
+    if (!o || b.owner !== p.i) return true;
+    const c = Math.cos(p.f), s = Math.sin(p.f);
+    const ch = clamp(0.42 + (p.at.drib - o.at.def) / 110 + (type === 'cano' && hyp(o.vx, o.vz) < 1 ? 0.12 : 0.04) - (o.human ? 0.05 : 0), 0.18, 0.85);
+    if (m.rng() < ch) {
+      b.owner = -1; b.hold = false; b.lastTouch = p.i; b.passTo = p.i; b.passT = 0.8; b.shot = null; b.noPick = 0; b.spin = 0; b.top = 0;
+      if (type === 'cano') { b.vx = c * 7.5; b.vz = s * 7.5; b.vy = 0; o.stun = 0.5; emit(m, { k: 'msg', s: '🥜 ¡CAÑO!', t: p.t }); }
+      else { b.vx = c * 5.2; b.vz = s * 5.2; b.vy = 5.0; o.slow = 0.8; emit(m, { k: 'msg', s: '🎩 ¡SOMBRERITO!', t: p.t }); }
+      const sd = m.rng() < 0.5 ? -1 : 1; let dx = c * 0.8 - s * sd * 0.6, dz = s * 0.8 + c * sd * 0.6; const n = hyp(dx, dz); p.dx = dx / n; p.dz = dz / n;
+      p.dashT = 0.26; p.dodge = 0.35; emit(m, { k: 'dash' });
+    } else { // el defensa la tapa
+      b.owner = -1; b.hold = false; b.vx = -c * 2.2 + o.vx * 0.3; b.vz = -s * 2.2 + o.vz * 0.3; b.vy = type === 'som' ? 1.6 : 0.3;
+      b.lastTouch = o.i; b.passTo = o.i; b.passT = 0.5; b.noPick = 0.1; b.shot = null; p.recT = 0.3;
+      emit(m, { k: 'msg', s: type === 'cano' ? '¡LE CERRÓ LAS PIERNAS!' : '¡SE LA TAPÓ!', t: o.t });
+    }
+  } else if (type === 'stop') { // frena en seco y arranca: el que venía corriendo se pasa de largo
+    p.cd.stop = 1.4; p.vx *= 0.15; p.vz *= 0.15; p.goT = 0.2;
+    let hit = false;
+    for (const o of os) { const d = hyp(o.x - p.x, o.z - p.z); if (d < 3.2 && o.stun <= 0 && hyp(o.vx, o.vz) > 2.5) { o.slow = 0.7; hit = true; } }
+    if (hit) emit(m, { k: 'msg', s: '¡FRENO Y ARRANQUE!', t: p.t });
   } else if (type === 'elas') {
     const ix = p.in.x, iz = p.in.z;
     const lat = -ix * Math.sin(p.f) + iz * Math.cos(p.f);
@@ -706,6 +745,7 @@ function applyIntent(m, p) {
   if (!free) return;
   if (m.fk && m.fk.setup > 0) return; // reposición del tiro libre
   const b = m.ball;
+  if ((it.k === 'shot' || it.k === 'pass') && b.owner === p.i && !b.hold && !m.fk && hyp(b.x - p.x, b.z - p.z) > 1.15 && (it.wait = (it.wait || 0) + 1 / 60) < 0.8 && p.human) { p.intent = it; return; } // llegar al balón para pegarle
   if (it.k === 'shot' && m.fk && m.fk.pen && m.fk.i === p.i && p.human) {
     // penal visto desde la espalda: ← / → apuntan a las esquinas tal como se ven en pantalla
     const gx = goalX(p.t), sg = Math.sign(gx), side = clamp(p.in.x, -1, 1);
@@ -727,9 +767,11 @@ function applyIntent(m, p) {
 function updPlayer(m, p, dt) {
   const b = m.ball, play = m.ph === PH.PLAY;
   for (const k in p.cd) p.cd[k] = Math.max(0, p.cd[k] - dt);
-  const prevSlide = p.slideT, prevDive = p.diveT, prevTk = p.tackleT, prevDh = p.dhT;
+  const prevSlide = p.slideT, prevDive = p.diveT, prevTk = p.tackleT, prevDh = p.dhT, prevGo = p.goT;
   for (const k of TIMERS) p[k] = Math.max(0, p[k] - dt);
   if (prevDh > 0 && p.dhT <= 0) p.recT = Math.max(p.recT, 0.5); // tras la palomita queda en el suelo
+  if (prevGo > 0 && p.goT <= 0 && b.owner === p.i) { p.dx = Math.cos(p.f); p.dz = Math.sin(p.f); p.dashT = 0.22; emit(m, { k: 'dash' }); }
+  if (b.owner !== p.i) p.shAuto = false;
   if (p.buf) { p.buf.t -= dt; if (p.buf.t <= 0 || b.owner === p.i) p.buf = null; }
   // salto: sube y baja con gravedad
   if (p.y > 0 || p.vy > 0) { p.vy -= PGRAV * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
@@ -738,6 +780,7 @@ function updPlayer(m, p, dt) {
   if (prevDive > 0 && p.diveT <= 0) p.recT = 0.45;
   if (prevTk > 0 && p.tackleT <= 0 && !p.tkDone && p.stun <= 0) p.recT = Math.max(p.recT, 0.25); // estirón al aire
   let ix = p.in.x, iz = p.in.z; let mm = hyp(ix, iz);
+  if (false && b.owner === p.i && !p.human && !b.hold && play) { const dbx = b.x + b.vx * 0.12 - p.x, dbz = b.z + b.vz * 0.12 - p.z, dbm = hyp(dbx, dbz); if (dbm > 0.85) { ix = dbx / dbm; iz = dbz / dbm; mm = 1; } } // el bot va detrás de su balón
   if (!fin(mm)) { ix = iz = 0; mm = 0; }
   if (mm > 1) { ix /= mm; iz /= mm; mm = 1; }
   if (!play) { ix = iz = 0; mm = 0; }
@@ -817,6 +860,8 @@ function updPlayer(m, p, dt) {
   let speed = (p.sprinting ? 8.4 : 6.0) * pace * (0.9 + 0.1 * p.stam);
   if (p.jockey) speed *= 0.88;
   if (p.stbT > 0) speed *= 0.4;
+  if (p.goT > 0) speed *= 0.1;
+  if (p.shAuto) speed *= 0.8; // protegiendo de espaldas: más lento
   if (p.press > 0 && !p.sprinting) speed *= 1.12;
   if (p.chg) speed *= 0.7;
   if (b.owner === p.i) speed *= b.hold ? 0.75 : 0.95;
@@ -855,7 +900,7 @@ function updPlayer(m, p, dt) {
   const celebrate = m.celeb === p.t && (m.ph === PH.GOAL || m.ph === PH.END);
   const car = b.owner >= 0 ? m.P[b.owner] : null;
   const gkSet = p.role === 'POR' && !(b.hold && b.owner === p.i) && ((car && car.t !== p.t && hyp(car.x - ownX(p.t), car.z) < 22) || (b.shot && m.P[b.shot.by] && m.P[b.shot.by].t !== p.t));
-  p.anim = fighting ? 14 : celebrate ? 8 : p.stun > 0 ? 7 : p.diveT > 0 ? 11 : p.dhT > 0 ? 16 : p.slideT > 0 ? 3 : p.recT > 0 ? 10 : p.chilT > 0 ? 9 : p.scT > 0 ? 19 : (p.hdT > 0 || p.y > 0.05) ? (p.role === 'POR' && p.hdT <= 0 ? 20 : 15) : p.stbT > 0 ? 21 : p.thrT > 0 ? 20 : p.spinT > 0 ? 6 : p.dashT > 0 ? 5 : p.fakeT > 0 ? 4 : p.kickT > 0 ? 2 : (p.ctrlT > 0 && p.ctrlK) ? 16 + p.ctrlK : (b.hold && b.owner === p.i) ? 12 : p.chg ? 1 : gkSet ? 13 : 0;
+  p.anim = fighting ? 14 : celebrate ? 8 : p.stun > 0 ? 7 : p.diveT > 0 ? 11 : p.dhT > 0 ? 16 : p.slideT > 0 ? 3 : p.recT > 0 ? 10 : p.chilT > 0 ? 9 : p.scT > 0 ? 19 : (p.hdT > 0 || p.y > 0.05) ? (p.role === 'POR' && p.hdT <= 0 ? 20 : 15) : p.stbT > 0 ? 21 : p.thrT > 0 ? 20 : p.spinT > 0 ? 6 : p.dashT > 0 ? 5 : p.fakeT > 0 ? (p.biciT > 0 ? 23 : 4) : p.flkT > 0 ? 24 : p.kickT > 0 ? 2 : (p.ctrlT > 0 && p.ctrlK) ? 16 + p.ctrlK : (b.hold && b.owner === p.i) ? 12 : p.chg ? 1 : gkSet ? 13 : p.shAuto ? 22 : 0;
   // quite de pie: se resuelve al alcanzar el balón
   if (p.tackleT > 0 && play && !p.tkDone && b.owner >= 0 && !b.hold) {
     const c = m.P[b.owner];
@@ -954,21 +999,55 @@ function updBall(m, dt) {
       if (p.stun > 0) { b.hold = false; b.owner = -1; b.y = 0.6; }
       return;
     }
-    let ahead = p.spinT > 0 ? 0.5 : p.fakeT > 0 ? 0.75 : p.sprinting ? 1.2 : 0.8;
-    if (p.sprinting) ahead += 0.5 * (0.5 + 0.5 * Math.sin(p.runPh * 2.3));
-    const tx = p.x + Math.cos(p.f) * ahead, tz = p.z + Math.sin(p.f) * ahead;
-    b.vx = p.vx + (tx - b.x) * 16; b.vz = p.vz + (tz - b.z) * 16;
+    const sp = hyp(p.vx, p.vz), d0 = hyp(b.x - p.x, b.z - p.z);
+    const glued = !p.human || !play || m.fk || p.chg || p.spinT > 0 || p.fakeT > 0 || p.shAuto || p.goT > 0 || p.dashT > 0 || p.ctrlT > 0 || (sp < 1.3 && d0 < 1.3);
+    p.touchT = Math.max(0, (p.touchT || 0) - dt);
+    if (glued) { // pegado al pie: parado, protegiendo, amagando o en jugada a balón parado
+      let ahead = p.spinT > 0 ? 0.5 : p.fakeT > 0 ? 0.75 : p.shAuto ? 0.55 : p.human ? 0.62 : p.sprinting ? 1.2 : 0.8;
+      if (!p.human && p.sprinting) ahead += 0.5 * (0.5 + 0.5 * Math.sin(p.runPh * 2.3));
+      const tx = p.x + Math.cos(p.f) * ahead, tz = p.z + Math.sin(p.f) * ahead;
+      b.vx = p.vx + (tx - b.x) * (p.human ? 14 : 16); b.vz = p.vz + (tz - b.z) * (p.human ? 14 : 16);
+    } else { // rueda libre y se frena con el roce de la cancha
+      const fr = Math.exp(-TOUCH_FR * (m.surf ? m.surf.fric / 1.05 : 1) * dt); b.vx *= fr; b.vz *= fr;
+      // a dónde quiere ir: la flecha (humanos y bots), si no, hacia donde corre
+      let wx = p.in.x, wz = p.in.z, wm = hyp(wx, wz);
+      if (wm < 0.3) { wx = p.vx; wz = p.vz; wm = sp; }
+      wx /= wm || 1; wz /= wm || 1;
+      const bvm = hyp(b.vx, b.vz), turn = bvm > 0.5 ? Math.acos(clamp((b.vx * wx + b.vz * wz) / bvm, -1, 1)) : 0;
+      if (d0 < 2.6 && bvm > 0.4 && turn > 0.02) { // ayuda: el balón se abre hacia donde quieres ir (como acomodarlo con el cuerpo)
+        const rot = Math.min(turn, 1.6 * dt) * Math.sign(b.vx * wz - b.vz * wx), cr = Math.cos(rot), sr = Math.sin(rot); const nvx = b.vx * cr - b.vz * sr; b.vz = b.vx * sr + b.vz * cr; b.vx = nvx;
+      }
+      const rx = b.x - p.x, rz = b.z - p.z, along = rx * Math.cos(p.f) + rz * Math.sin(p.f);
+      const reach = turn > 0.5 ? 1.05 : 0.62; // si cambia de dirección estira la pierna para acomodarla
+      if (p.touchT <= 0 && d0 < reach && along > -0.35) {
+        // largo del toque: caminando corto, corriendo medio, esprintando largo; mejor regate = toques más cortos
+        const nearG = hyp(goalX(p.t) - p.x, p.z) < 14; // cerca del arco: toques cortos
+        const want = (p.sprinting && !nearG ? 1.4 : sp > 4 && !nearG ? 0.85 : 0.45) * clamp(1.25 - p.at.drib / 200, 0.75, 1.15);
+        const v = touchSpeed(Math.max(1.5, sp * (0.55 + 0.45 * Math.max(0, wx * p.vx + wz * p.vz) / Math.max(0.1, sp))), want, TOUCH_FR);
+        b.vx = wx * v; b.vz = wz * v; p.touchT = 0.16;
+        b.x = p.x + wx * 0.42 + (b.x - p.x) * 0.25; b.z = p.z + wz * 0.42 + (b.z - p.z) * 0.25; // el pie la acomoda delante
+        p.touchK = (p.touchK || 0) + 1; p.flkT = Math.max(p.flkT, 0.16); // toquecito con el pie
+      }
+    }
     b.x += b.vx * dt; b.z += b.vz * dt; b.y = BR; b.vy = 0; b.spin = 0; b.top = 0; b.cross = null;
     const dist = hyp(b.x - p.x, b.z - p.z);
-    if (dist > 2.2 || p.stun > 0) { b.owner = -1; b.noPick = 0.2; }
+    { // PROTEGER DE ESPALDAS (automático): un rival pegado por detrás y no voy esprintando
+      let sh = false;
+      if (play && !p.sprinting && p.role !== 'POR' && !b.hold) for (const d of P) {
+        if (d.t === p.t || d.stun > 0) continue; const dd = hyp(d.x - p.x, d.z - p.z);
+        if (dd < 1.35 && (d.x - p.x) * Math.cos(p.f) + (d.z - p.z) * Math.sin(p.f) < -0.25 * dd) { sh = true; break; }
+      }
+      p.shAuto = sh;
+    }
+    if (dist > (!p.human ? 2.2 : p.sprinting ? 4.0 : 2.8) || p.stun > 0 || ((b.x - p.x) * Math.cos(p.f) + (b.z - p.z) * Math.sin(p.f) < -1.4)) { b.owner = -1; b.noPick = 0.2; }
     else if (play && p.shield <= 0 && p.dodge <= 0 && p.steal <= 0 && p.stun <= 0) {
       for (const d of P) {
         if (d.t === p.t || d.stun > 0 || d.slideT > 0 || d.steal > 0) continue;
         const db = hyp(d.x - b.x, d.z - b.z);
         const fx = (d.x - p.x) * Math.cos(p.f) + (d.z - p.z) * Math.sin(p.f); // >0: el defensor está delante
-        let take = db < 0.85 && dist > 0.95 && fx > -0.2; // toque largo: el balón quedó lejos del pie
+        let take = db < (p.human ? 0.8 : 0.85) && dist > (p.human ? 1.45 : 0.95) && fx > -0.2; // toque largo: el balón quedó lejos del pie
         if (!take && d.human && d.press > 0 && hyp(d.x - p.x, d.z - p.z) < 1.3) { // PRESIÓN con Shift: encima del rival
-          const rate = 0.45 * clamp(d.at.def / Math.max(20, p.at.drib), 0.6, 1.6) * (fx > 0 ? 1 : 0.45);
+          const rate = 0.45 * clamp(d.at.def / Math.max(20, p.at.drib), 0.6, 1.6) * (fx > 0 ? 1 : p.shAuto ? 0.3 : 0.45) * (p.shAuto ? clamp(1.15 - (p.at.phys - d.at.phys) / 100, 0.7, 1.4) : 1); // protegiendo: cuesta más, pero se puede
           take = r() < rate * dt;
         }
         if (!take && d.human && d.press > 0 && d.cd.shoulder <= 0 && hyp(d.x - p.x, d.z - p.z) < 1.05 && hyp(d.vx, d.vz) > 3) {
@@ -1354,7 +1433,7 @@ export function snapshot(m) {
   const s = {
     t: 's', ph: m.ph, tm: r2(m.time), hf: m.half, gd: m.golden ? 1 : 0, gdt: r2(m.goldenT), sc: m.sc, kc: r2(m.kc), cel: m.celeb,
     b: [r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner, b.hold ? 1 : 0],
-    p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0)]),
+    p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0), p.celeb | 0]),
     ev: m.ev, res: m.result, pens: m.pens, pk: m.fk && m.fk.pen ? m.fk.i : -1,
     dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, m.dog.kind === 'drone' ? 1 : m.dog.kind === 'blackout' ? 2 : 0] : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0,
     bs: [r2(b.spin || 0), r2(b.top || 0)], sl: r2(m.slowT || 0),
@@ -1370,7 +1449,7 @@ export function applySnapshot(m, s) {
   s.p.forEach((a, i) => {
     const p = m.P[i]; if (!p) return;
     p.x = a[0]; p.z = a[1]; p.vx = a[2]; p.vz = a[3]; p.f = a[4]; p.anim = a[5]; p.stam = a[6]; p.chgT = a[7]; p.chg = a[8];
-    p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17]; p.y = Number.isFinite(a[18]) ? clamp(a[18], 0, 4) : 0;
+    p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17]; p.y = Number.isFinite(a[18]) ? clamp(a[18], 0, 4) : 0; if (Number.isInteger(a[19])) p.celeb = clamp(a[19], 0, 5);
   });
   m.pkView = s.pk ?? -1; m.fkSetup = !!s.fs;
   if (Array.isArray(s.bs)) { b.spin = +s.bs[0] || 0; b.top = +s.bs[1] || 0; }

@@ -1,5 +1,5 @@
 // CRACK FC Carrera — juego principal (navegador). Anfitrión = autoridad; invitados = teclas + dibujo.
-import { VERSION, makeRng, clamp, ROLES } from './sim/const.js';
+import { VERSION, makeRng, clamp, ROLES, L, WD } from './sim/const.js';
 import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, SLIDE_CD, penaltyTaker } from './sim/match.js';
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { STAGES, teamById, squadOf, clubSquad, STYLE_LBL } from './data/teams.js';
@@ -8,7 +8,7 @@ import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS,
   playerStats, sanitizeName, sanitizeLook, STYLES, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
-import { setQuality, getQuality } from './render/render.js';
+import { setQuality, getQuality, refEvent } from './render/render.js';
 import { initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
@@ -268,6 +268,7 @@ function hostMsg(key, d) {
       p.in = cleanInput(d, { shN: +d.shN || 0, paN: +d.paN || 0, drN: +d.drN || 0 });
       p.prev.shN = p.in.shN; p.prev.paN = p.in.paN; p.prev.drN = p.in.drN; pl.fresh = false;
     } else p.in = cleanInput(d, p.in);
+  } else if (d.t === 'cel') { const p = G.m && G.m.P.find((q) => q.ctl === key); if (p) p.celeb = Math.max(0, Math.min(5, d.c | 0));
   } else if (d.t === 'food') { buyFood(key);
   } else if (d.t === 'decr') { if (G.dec && G.dec.id === (d.id | 0) && (key === G.dec.who || G.dec.open)) resolveDecision(d.c | 0);
   } else if (d.t === 'prof') {
@@ -578,11 +579,43 @@ function controlsToggle(btnId, boxId) {
   btn.onclick = (e) => { e.stopPropagation(); box.classList.toggle('hide'); btn.blur(); };
   box.onclick = () => box.classList.add('hide'); // tocar el panel lo cierra
 }
+// MINIMAPA transparente (tecla M lo oculta)
+G.mini = (() => { try { return localStorage.getItem('crackfc.minimap') !== '0'; } catch { return true; } })();
+function drawMini(m) {
+  const cv = $('hMini'); if (!cv) return;
+  cv.style.display = G.mini ? '' : 'none'; if (!G.mini) return;
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, pad = 8, sx = (W - pad * 2) / (2 * L), sz = (H - pad * 2) / (2 * WD);
+  const X = (x) => pad + (x + L) * sx, Z = (z) => pad + (z + WD) * sz;
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = 'rgba(10,40,20,.38)'; c.fillRect(pad, pad, W - pad * 2, H - pad * 2);
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.2; c.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+  c.beginPath(); c.moveTo(X(0), Z(-WD)); c.lineTo(X(0), Z(WD)); c.stroke();
+  c.beginPath(); c.arc(X(0), Z(0), 5 * sx, 0, 7); c.stroke();
+  for (const s of [-1, 1]) { c.strokeRect(s < 0 ? X(-L) : X(L - 6.5), Z(-8), 6.5 * sx, 16 * sz); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(s < 0 ? X(-L) - 3 : X(L), Z(-3.4), 3, 6.8 * sz); }
+  const cols = G.miniCols || ['#e11d48', '#2563eb'];
+  m.P.forEach((p, i) => {
+    if (i === G.me) return;
+    c.beginPath(); c.arc(X(p.x), Z(p.z), p.role === 'POR' ? 3.6 : 4.2, 0, 7); c.fillStyle = cols[p.t] || '#fff'; c.fill();
+    c.lineWidth = 1.2; c.strokeStyle = p.human ? '#7dd3fc' : 'rgba(0,0,0,.6)'; c.stroke();
+  });
+  const me = m.P[G.me];
+  if (me) { c.beginPath(); c.arc(X(me.x), Z(me.z), 6, 0, 7); c.fillStyle = cols[me.t] || '#fff'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#ffd62e'; c.stroke(); }
+  const b = m.ball; c.beginPath(); c.arc(X(b.x), Z(b.z), 2.6 + Math.min(2.5, (b.y || 0) * 0.8), 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 1; c.strokeStyle = '#000'; c.stroke();
+}
+// CELEBRACIÓN con un clic: al meter gol salen los festejos para elegir
+function showCelebPick() {
+  const box = $('celPick'); if (!box) return;
+  box.innerHTML = '<div class="ct">Elige tu festejo</div>' + CELEBS.map((n, i) => `<button data-c="${i}" tabindex="-1">${esc(n)}</button>`).join('');
+  box.classList.remove('hide'); clearTimeout(G.celTO);
+  box.querySelectorAll('button').forEach((bt) => { bt.onclick = (ev) => { ev.stopPropagation(); const c = bt.dataset.c | 0; if (G.role === 'guest') G.net && G.net.send({ t: 'cel', c }); else { const p = G.m && G.m.P[G.me]; if (p) p.celeb = c; } box.classList.add('hide'); bt.blur(); }; });
+  G.celTO = setTimeout(() => box.classList.add('hide'), 3000);
+}
 function buildHud(cfg) {
-  const [a, b] = cfg.teams;
+  const [a, b] = cfg.teams; G.miniCols = [a.colors[0], b.colors[0]];
   $('hud').innerHTML = `<div class="score"><div class="tm" style="background:${esc(a.colors[0])}">${esc(a.short || a.name)}</div><div class="sc" id="hSc">0 - 0</div><div class="tm" style="background:${esc(b.colors[0])}">${esc(b.short || b.name)}</div><div class="clk" id="hClk">2:00</div></div>
     <div class="ping" id="hPing"></div><div class="count" id="hCount"></div><div class="endbox" id="hEnd"></div>
     <div class="bars"><div class="lbl" id="hMe"></div><div class="lbl">STAMINA <span class="slidecd" id="hSlide">BARRIDA</span></div><div class="bar"><i id="hSta"></i></div><div class="lbl">FUERZA <span class="slidecd" id="hPowL"></span></div><div class="bar pow"><i id="hPow"></i></div></div>
+    <canvas id="hMini" class="minimap" width="264" height="166"></canvas><div id="celPick" class="celpick hide"></div>
     <div class="keys"><button class="ctlbtn" id="hCtlBtn" tabindex="-1">🎮 Controles</button><div class="ctlbox hide" id="hCtl">${CONTROLS_HTML()}</div></div>`;
   controlsToggle('hCtlBtn', 'hCtl');
 }
@@ -631,11 +664,11 @@ function handleEvent(e) {
     case 'bounce': if (!sfx('bote', 0.15 + Math.min(1, +e.v || 0) * 0.35, vr())) tone(180, 90, 0.08, 'sine', 0.04 + (e.v || 0) * 0.1); break;
     case 'post': if (!sfx('palo', 0.9, vr())) tone(900, 500, 0.25, 'triangle', 0.3); setTimeout(() => sfx('uy', 0.8, vr()), 150); crowd(0.2, 2); shake(0.4); toast('¡AL PALO!', -1); break;
     case 'save': if (!sfx('quite', 0.7, 0.85)) tone(250, 60, 0.2, 'sawtooth', 0.14); sfx('uy', 0.6, vr()); crowd(0.13, 1.5); break;
-    case 'msg': toast(e.s, e.t); if (!/PARADÓN|ATAJADA/.test(e.s)) tone(500, 900, 0.12, 'triangle', 0.08); break;
+    case 'msg': if (e.card) refEvent(e.card, e.i); toast(e.s, e.t); if (!/PARADÓN|ATAJADA/.test(e.s)) tone(500, 900, 0.12, 'triangle', 0.08); break;
     case 'fall': if (!sfx('caida', 0.7, vr())) tone(200, 50, 0.35, 'sawtooth', 0.1); break;
     case 'slide': if (!sfx('barrida', 0.9, vr() * 0.8)) tone(500, 150, 0.3, 'sawtooth', 0.07); break;
     case 'steal': if (!sfx('quite', 0.55, vr())) tone(700, 350, 0.1, 'square', 0.07); break;
-    case 'foul': whistle(); break;
+    case 'foul': whistle(); refEvent('foul'); break;
     case 'penalty': whistle(); if (e.i === G.me) setTimeout(() => toast('🎯 PENAL: ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear', 0), 900); break;
     case 'freekick': if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con las flechas · ' + keysOf('shoot') + ' patear · ' + keysOf('pass') + ' pasar', 0), 900); break;
     case 'call': tone(900, 1200, 0.08, 'sine', 0.06); if (e.i === G.me) toast('🙋 ¡DÁMELA!', 0); else if (G.m && e.by === G.me) toast('🙋 ' + G.m.P[e.i].name + ' PIDE EL PASE (S)', 0); break;
@@ -643,6 +676,7 @@ function handleEvent(e) {
     case 'goal':
       { const KD = { cabeza: '¡DE CABEZA! ', chilena: '🚲 ¡DE CHILENA! ', palomita: '¡DE PALOMITA! ', tijera: '✂️ ¡DE TIJERA! ', volea: '¡DE VOLEA! ', picadita: '¡PICADITA! ' }; toast(e.own ? '¡AUTOGOL!' : (KD[e.kd] || '') + '¡GOOOOL! ' + e.name, e.team); } crowd(0.3, 4); shake(1.2); confetti(e.team);
       if (!sfx('gol', 1.1)) [0, 0.15, 0.3, 0.5].forEach((d, i) => setTimeout(() => tone(400 + i * 120, 420 + i * 120, 0.3, 'triangle', 0.16), d * 1000));
+      if (!e.own && e.scorer >= 0 && e.scorer === G.me) showCelebPick();
       if (e.team === 0 && !e.own) G.scorers.push(e.name); else if (e.team === 0 && e.own) G.scorers.push('autogol rival');
       break;
     case 'end': whistle(true, 3); crowd(0.25, 3); break;
@@ -918,6 +952,7 @@ setKeyHandler((code, e, act) => {
   if (act === 'food' && G.screen === 'match' && G.m && G.m.ph === PH.HALF && G.cfg && G.cfg.career) { if (G.role === 'host') buyFood(G.profile.key); else if (G.net) G.net.send({ t: 'food' }); }
   if (act === 'cam' && G.screen === 'match') { const cm = toggleCam(); G.camMode = cm; toast(CAM_NAMES[cm] || '🎥', -1); }
   if (code === 'Escape' && G.role === 'solo' && G.screen === 'match') G.paused = !G.paused;
+  else if (code === 'KeyM' && !G.paused && G.screen === 'match') { G.mini = !G.mini; try { localStorage.setItem('crackfc.minimap', G.mini ? '1' : '0'); } catch { /* */ } }
   else if (code === 'KeyM' && G.paused && G.role === 'solo' && G.screen === 'match') { G.paused = false; $('hud').classList.add('hide'); showMenu(); }
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
 });
@@ -978,6 +1013,7 @@ function frame(now) {
   const m = G.m;
   try {
     if (m && G.screen === 'match') updateHud();
+    if (G.screen === 'match' && m) drawMini(m);
     draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null });
     drawErrs = 0;
   } catch (e) {
