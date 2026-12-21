@@ -74,7 +74,8 @@ function airPlay(m, p, s) {
   const pl = aerialPlan(m, p, 1.2);
   if (pl) {
     const closer = m.P.filter((q) => q.t === p.t && q !== p && q.role !== 'POR' && hyp(q.x - pl.x, q.z - pl.z) < hyp(p.x - pl.x, p.z - pl.z) - 0.5).length;
-    if (closer < 1 && r() < 0.35 + 0.6 * Math.min(1, s)) {
+    const rival = m.P.some((q) => q.t !== p.t && q.role !== 'POR' && hyp(q.x - pl.x, q.z - pl.z) < 3); // hay un rival bajo la pelota: a pelearla arriba
+    if (closer < 1 && (rival || r() < 0.35 + 0.6 * Math.min(1, s))) {
       const att = sg * pl.x > L * 0.3, def = sg * pl.x < -L * 0.2;
       p.aer = { mode: att ? 'shot' : def ? 'clear' : 'pass', exp: m.elapsed + 1.5, err: (r() - 0.5) * 2 * (1.1 - Math.min(1, s)) * 0.12 };
       return true;

@@ -595,8 +595,8 @@ export function draw(m, dt, t, me, opts = {}) {
     let df = p.f - f.rf; df = Math.atan2(Math.sin(df), Math.cos(df)); f.rf += df * Math.min(1, dt * 18);
     { // contacto con el rival más cercano (forcejeo) y arquero achicando el mano a mano
       let best = null, bd = 0.95;
-      for (const q of m.P) { if (q.t === p.t) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && (m.ball.owner === p.i || m.ball.owner === q.i)) { bd = d; best = q; } }
-      const tgt = best && p.role !== 'POR' && (p.anim === 0 || p.anim === 12) ? Math.sign(-(best.x - p.x) * Math.sin(f.rf) + (best.z - p.z) * Math.cos(f.rf)) || 1 : 0;
+      for (const q of m.P) { if (q.t === p.t) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); const air = (p.y || 0) > 0.04 && (q.y || 0) > 0.04 && d < 1.4; if ((d < bd || air) && (m.ball.owner === p.i || m.ball.owner === q.i || air)) { bd = d; best = q; } }
+      const tgt = best && p.role !== 'POR' && (p.anim === 0 || p.anim === 12 || p.anim === 15) ? Math.sign(-(best.x - p.x) * Math.sin(f.rf) + (best.z - p.z) * Math.cos(f.rf)) || 1 : 0;
       f.contact = (f.contact || 0) + (tgt - (f.contact || 0)) * Math.min(1, dt * 10);
       const car = m.ball.owner >= 0 ? m.P[m.ball.owner] : null;
       const blk = p.role === 'POR' && p.anim === 13 && car && car.t !== p.t && Math.hypot(car.x - p.x, car.z - p.z) < 4.5 ? 1 : 0;
@@ -683,10 +683,11 @@ export function draw(m, dt, t, me, opts = {}) {
     const f = figs[me], sg = m.P[me].t === 0 ? 1 : -1, bp = ballMesh.position;
     const dB = Math.hypot(bp.x - f.rx, bp.z - f.rz), far = clamp(dB / 18, 0, 1);
     const rear = sg * Math.min(sg * f.rx, sg * bp.x + 2); // lo que esté más atrás: tu jugador o el balón
-    const tx = rear - sg * (9 + far * 8), ty = 6.5 + far * 6 + Math.max(0, bp.y - 2) * 0.5, tz = (f.rz * 0.6 + bp.z * 0.4) * 0.8;
+    let tx = rear - sg * (9 + far * 8), ty = 6.5 + far * 6 + Math.max(0, bp.y - 2) * 0.5; const tz = (f.rz * 0.6 + bp.z * 0.4) * 0.8;
+    const lim = L + 2.5, over = Math.abs(tx) - lim; if (over > 0) { tx = Math.sign(tx) * lim; ty += over * 0.9; } // no entrar a la tribuna
     const k3 = Math.min(1, dt * 3.5);
     penCam.x += (tx - penCam.x) * k3; penCam.y += (ty - penCam.y) * k3; penCam.z += (tz - penCam.z) * k3;
-    camLook3.lerp(tmpV.set((f.rx + bp.x) * 0.5 + sg * (4 - far * 2.5), 0.5, (f.rz + bp.z) * 0.5 * 0.75), Math.min(1, dt * 4));
+    camLook3.lerp(tmpV.set((f.rx + bp.x) * 0.5 + sg * (4 - far * 2.5 - Math.min(6, Math.max(0, over) * 1.4)), 0.5, (f.rz + bp.z) * 0.5 * 0.75), Math.min(1, dt * 4));
     camera.position.set(penCam.x + rnd(), penCam.y + rnd(), penCam.z + rnd()); camera.lookAt(camLook3);
   }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }

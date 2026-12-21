@@ -734,7 +734,7 @@ function updPlayer(m, p, dt) {
   // salto: sube y baja con gravedad
   if (p.y > 0 || p.vy > 0) { p.vy -= PGRAV * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
   if (!fin(p.y) || p.y > 4) { p.y = 0; p.vy = 0; }
-  if (prevSlide > 0 && p.slideT <= 0 && p.stun <= 0) p.recT = p.slideBall || p.slideHit ? 0.45 : 1.0; // fallar cuesta caro
+  if (prevSlide > 0 && p.slideT <= 0 && p.stun <= 0) p.recT = p.slideBall || p.slideHit ? 0.3 : 0.65; // fallar cuesta, pero se levanta rápido
   if (prevDive > 0 && p.diveT <= 0) p.recT = 0.45;
   if (prevTk > 0 && p.tackleT <= 0 && !p.tkDone && p.stun <= 0) p.recT = Math.max(p.recT, 0.25); // estirón al aire
   let ix = p.in.x, iz = p.in.z; let mm = hyp(ix, iz);
@@ -1177,14 +1177,17 @@ function aerialContacts(m) {
   if (!cand.length) return false;
   for (const c of cand) c.sc = -c.d + (c.p.y || 0) * 1.5 + c.p.at.phys / 150 + r() * 0.35 + (c.dive ? 0.2 : 0);
   cand.sort((a1, a2) => a2.sc - a1.sc);
-  const w = cand[0].p, duel = cand.some((c) => c.p.t !== w.t);
+  const w = cand[0].p;
+  const rivals = P.filter((q) => q.t !== w.t && q.role !== 'POR' && q.stun <= 0 && hyp(q.x - w.x, q.z - w.z) < 1.5 && (q.aer || (q.y || 0) > 0.04 || cand.some((c) => c.p === q)));
+  const duel = rivals.length > 0;
   if (duel) {
-    for (const c of cand) {
-      const o = c.p; if (o === w || o.t === w.t) continue;
+    w.y = Math.max(w.y || 0, 0.05); w.vy = Math.max(w.vy || 0, 1.5);
+    for (const o of rivals) {
       o.aer = null;
       if (hyp(o.x - w.x, o.z - w.z) < 1.2 && (o.y > 0.05 || w.y > 0.05)) {
         if (r() < 0.04 && Math.abs(w.x) < L - AREA_X - 1) { emit(m, { k: 'fall', i: w.i }); foul(m, o, w); return true; }
         o.stbT = 0.35; emit(m, { k: 'bump', i: o.i });
+        const dx = o.x - w.x, dz = o.z - w.z, dd = hyp(dx, dz) || 1, pw = 2.2 + (w.at.phys - o.at.phys) / 40; o.vx += dx / dd * pw; o.vz += dz / dd * pw; // el que pierde sale empujado
       }
     }
     emit(m, { k: 'msg', s: '¡LA GANÓ ARRIBA!', t: w.t });
