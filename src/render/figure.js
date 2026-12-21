@@ -95,11 +95,11 @@ export function buildFigure(o) {
     const p = new THREE.Group(); p.position.set(0, 0.92, z);
     add(p, prism(0.085, 0.07, 0.36, 6), shorts, 0, -0.1, 0);           // muslo (bajo el short)
     add(p, prism(0.066, 0.058, 0.14, 6), skin, 0, -0.33, 0);          // rodilla
-    add(p, prism(0.068, 0.05, 0.36, 6), socks, 0, -0.56, 0);          // media larga
-    add(p, prism(0.07, 0.07, 0.04, 6), sockBand, 0, -0.39, 0);        // franja de la media
-    const boot = add(p, g(new THREE.BoxGeometry(0.26, 0.08, 0.1)), boots, 0.05, -0.79, 0);
-    boot.geometry.translate(0, 0, 0);
-    add(p, g(new THREE.BoxGeometry(0.06, 0.012, 0.09)), flat('#ffffff'), 0.13, -0.835, 0); // suela
+    const sh = new THREE.Group(); sh.position.set(0, -0.4, 0); p.add(sh); p.shin = sh; // rodilla
+    add(sh, prism(0.068, 0.05, 0.36, 6), socks, 0, -0.16, 0);          // media larga
+    add(sh, prism(0.07, 0.07, 0.04, 6), sockBand, 0, 0.01, 0);         // franja de la media
+    add(sh, g(new THREE.BoxGeometry(0.26, 0.08, 0.1)), boots, 0.05, -0.39, 0);
+    add(sh, g(new THREE.BoxGeometry(0.06, 0.012, 0.09)), flat('#ffffff'), 0.13, -0.435, 0); // suela
     tilt.add(p); return p;
   };
   const legL = mkLeg(-0.1), legR = mkLeg(0.1);
@@ -115,10 +115,11 @@ export function buildFigure(o) {
   const mkArm = (z) => {
     const p = new THREE.Group(); p.position.set(0, 1.56, z);
     add(p, prism(0.065, 0.055, 0.28, 6), sleeveM, 0, -0.13, 0);                 // manga
-    add(p, prism(0.05, 0.04, 0.26, 6), longSleeve ? sleeveM : skin, 0, -0.39, 0); // antebrazo
+    const fo = new THREE.Group(); fo.position.set(0, -0.27, 0); p.add(fo); p.fore = fo; // codo
+    add(fo, prism(0.05, 0.04, 0.26, 6), longSleeve ? sleeveM : skin, 0, -0.12, 0); // antebrazo
     const gloves = o.keeper || look.acc === 4; const hand = gloves ? flat(o.gloveC || '#ffffff') : skin;
-    add(p, g(new THREE.BoxGeometry(gloves ? 0.09 : 0.06, gloves ? 0.12 : 0.1, gloves ? 0.07 : 0.05)), hand, 0, -0.57, 0);
-    if (o.keeper) add(p, prism(0.052, 0.052, 0.03, 6), flat(o.jersey2 || '#222222'), 0, -0.5, 0);
+    add(fo, g(new THREE.BoxGeometry(gloves ? 0.09 : 0.06, gloves ? 0.12 : 0.1, gloves ? 0.07 : 0.05)), hand, 0, -0.30, 0);
+    if (o.keeper) add(fo, prism(0.052, 0.052, 0.03, 6), flat(o.jersey2 || '#222222'), 0, -0.23, 0);
     tilt.add(p); return p;
   };
   const armL = mkArm(-0.27), armR = mkArm(0.27);

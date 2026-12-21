@@ -326,9 +326,15 @@ function animFig(f, p, t, dt) {
   f.root.rotation.y = -f.rf; f.root.position.set(f.rx, py, f.rz);
   f.tilt.rotation.set(0, 0, 0); f.tilt.position.set(0, 0, 0);
   let lL = Math.sin(ph * 1.3) * amp, lR = -lL, aL = -lL * 0.8, aR = -aL;
+  const cph = Math.cos(ph * 1.3), kRun = Math.min(1, v / 4);
+  let kL = -(0.08 + 1.15 * Math.max(0, cph)) * kRun, kR = -(0.08 + 1.15 * Math.max(0, -cph)) * kRun; // rodillas: se doblan al llevar la pierna adelante
+  let eL = 0.2 + 1.05 * Math.min(1, v / 5), eR = eL; // codos doblados al correr
   const st = p.anim, at = f.animT;
-  if (st === 0 && v < 0.3) { lL = lR = 0; aL = aR = 0; f.tilt.position.y = Math.sin(t * 3 + p.i) * 0.012; }
-  if (st === 0) f.tilt.rotation.z = -0.12 * k;
+  if (st === 0 && v < 0.3) { lL = lR = 0; aL = aR = 0; kL = kR = -0.06; eL = eR = 0.15; f.tilt.position.y = Math.sin(t * 3 + p.i) * 0.012; }
+  if (st === 0) {
+    f.tilt.rotation.z = -0.1 * k - 0.12 * clamp((v - 6) / 2.4, 0, 1); // esprintando va más inclinado
+    if (v > 0.6) { f.tilt.rotation.x = Math.sin(ph * 1.3) * 0.035 * k; f.tilt.position.y = -0.03 * clamp((v - 6) / 2.4, 0, 1); } // balanceo de cada paso
+  }
   if (st === 0 && v > 0.6) { // de espaldas (jockey) o de lado: pasos cortos
     const fw = p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf), lat = -p.vx * Math.sin(f.rf) + p.vz * Math.cos(f.rf);
     if (fw < -0.35 * v) { lL *= 0.6; lR *= 0.6; aL = -0.35; aR = 0.35; f.tilt.rotation.z = 0.1; f.back = 1; }
@@ -341,15 +347,17 @@ function animFig(f, p, t, dt) {
     f.turnS = (f.turnS || 0) + (clamp(dfa / id, -9, 9) - (f.turnS || 0)) * Math.min(1, dt * 9);
     if (st === 0 || st === 12 || st === 1) {
       if (!f.back) f.tilt.rotation.z += -clamp(f.accS * 0.009, -0.22, 0.2);
-      if (!f.side) f.tilt.rotation.x = clamp(f.turnS * Math.min(1, v / 4) * 0.055, -0.32, 0.32);
+      if (!f.side) f.tilt.rotation.x += clamp(f.turnS * Math.min(1, v / 4) * 0.055, -0.32, 0.32);
       f.back = 0; f.side = 0;
       if (st === 0 && v > 0.3) f.tilt.position.y += Math.abs(Math.sin(ph * 1.3)) * 0.06 * k;
-      if (f.accS < -14 && v > 2) { lL = -0.55; lR = -0.25; } // frenazo: planta los pies adelante
+      if (f.accS < -14 && v > 2) { lL = 0.55; lR = 0.2; kL = -0.15; kR = -0.6; f.tilt.position.y -= 0.06; } // frenazo: planta el pie adelante y flexiona
     }
   }
-  if (st === 1) { lL = 0.2; lR = -1.1 * Math.min(1, (p.chgT || 0) * 3) - 0.2; f.tilt.rotation.z = -0.2; aL = -0.6; aR = 0.6; }
-  else if (st === 2) { const q = clamp(at / 0.3, 0, 1); lR = -1.0 + 2.6 * Math.min(1, q * 2.2); f.tilt.rotation.z = 0.18; aL = -1; aR = 1; }
-  else if (st === 3) { f.tilt.rotation.z = 1.25; f.tilt.position.set(-0.1, -0.34, 0); lL = -0.2; lR = 0.1; aL = -2.2; aR = -2.0; }
+  if (st === 1) { const c = Math.min(1, (p.chgT || 0) * 3); lL = 0.25; kL = -0.35; lR = -0.9 * c - 0.2; kR = -1.5 * c - 0.2; f.tilt.rotation.z = -0.2; aL = 0.7; aR = -0.6; eL = eR = 0.4; f.tilt.position.y = -0.05; }
+  else if (st === 2) { // patada: echa la pierna atrás con la rodilla doblada, golpea con la pierna estirada y sigue
+    const q = clamp(at / 0.3, 0, 1), s1 = Math.min(1, q * 2.2);
+    lR = -0.9 + 2.4 * s1; kR = -1.5 * (1 - s1) - 0.05; lL = 0.25; kL = -0.35; f.tilt.rotation.z = 0.12 + 0.12 * s1; aL = 0.9; aR = -0.7; eL = eR = 0.35; f.tilt.position.y = -0.05; }
+  else if (st === 3) { f.tilt.rotation.z = 1.25; f.tilt.position.set(-0.1, -0.34, 0); lL = -0.2; lR = 0.1; kL = -1.3; kR = -0.05; aL = -2.2; aR = -2.0; }
   else if (st === 4) { const s = Math.sin(t * 34); lR = 0.2 + s; lL = -0.4; f.tilt.rotation.x = Math.sin(t * 17) * 0.3; f.tilt.rotation.z = 0.15; aL = 0.7; aR = -0.7; }
   else if (st === 5) { f.tilt.rotation.x = 0.45; lL = 0.6; lR = -0.6; f.tilt.rotation.z = -0.1; }
   else if (st === 6) { f.tilt.rotation.y = clamp(at / 0.55, 0, 1) * Math.PI * 2; lL = Math.sin(ph * 2) * 0.9; lR = -lL; f.tilt.rotation.z = -0.1; }
@@ -373,7 +381,7 @@ function animFig(f, p, t, dt) {
     const air = py > 0.04, hit = at < 0.35 && f.prevAnim !== 15 ? 0 : 1;
     const lean = air ? (vyR > 0.3 ? 0.32 : -0.42) : -0.35 * clamp(1 - at / 0.3, 0, 1);
     f.tilt.rotation.z = lean * (hit ? 1 : 1); aL = -1.15; aR = 1.15; f.armL.rotation.x = -0.55; f.armR.rotation.x = 0.55;
-    lL = air ? 0.75 : 0.15; lR = air ? -0.35 : -0.1;
+    lL = air ? 0.75 : 0.15; lR = air ? -0.35 : -0.1; kL = air ? -1.2 : -0.2; kR = air ? -0.5 : -0.1;
   }
   else if (st === 16) { // PALOMITA: vuela de cabeza, horizontal, y cae
     const q = clamp(at / 0.5, 0, 1);
@@ -387,7 +395,7 @@ function animFig(f, p, t, dt) {
     f.tilt.rotation.x = 1.15 * Math.min(1, at / 0.12); f.tilt.position.set(0, 0.2 + Math.sin(q * Math.PI) * 0.3, 0.2);
     lL = 1.3 - q * 2.1; lR = -0.6 + q * 2.3; aL = -1.7; aR = 1.7;
   }
-  else if (st === 20) { aL = -2.9; aR = 2.9; f.tilt.rotation.z = 0.1; lL = py > 0.04 ? 0.6 : 0.05; lR = py > 0.04 ? -0.25 : -0.05; f.armL.rotation.x = -0.2; f.armR.rotation.x = 0.2; } // arquero arriba / saque
+  else if (st === 20) { aL = aR = 2.75; eL = eR = 0.2; f.tilt.rotation.z = 0.1; kL = py > 0.04 ? -0.9 : -0.1; lL = py > 0.04 ? 0.6 : 0.05; lR = py > 0.04 ? -0.25 : -0.05; f.armL.rotation.x = -0.2; f.armR.rotation.x = 0.2; } // arquero arriba / saque
   else if (st === 21) { const w = Math.sin(at * 20); f.tilt.rotation.z = -0.55 + w * 0.1; aL = -1.2 + w * 0.8; aR = 1.2 - w * 0.8; lL = 0.6; lR = -0.5; } // trastabilla
   else if (st === 10 && f.prevAnim === 9) { // tras la chilena: de espaldas en el piso y se levanta
     const q = clamp(at / 0.45, 0, 1); f.tilt.rotation.z = 1.45 * (1 - q * q); f.tilt.position.set(-0.1, -0.34 * (1 - q), 0); aL = -2.2 * (1 - q); aR = 2.2 * (1 - q); lL = 0.4 * (1 - q); lR = 0.3 * (1 - q);
@@ -401,33 +409,38 @@ function animFig(f, p, t, dt) {
     const roll = Math.min(1, at / 0.12) * (f.diveHigh ? 1.25 : 1.45);
     const lift = Math.sin(q * Math.PI) * (f.diveHigh ? 0.75 : 0.35);
     f.tilt.rotation.x = side * roll; f.tilt.position.set(0, lift + 0.15 * (1 - q), side * 0.45 * Math.min(1, at / 0.12));
-    aL = -3.0; aR = -3.0; f.armL.rotation.x = side * 0.25; f.armR.rotation.x = side * 0.25;
-    lL = 0.35; lR = -0.25;
+    aL = aR = at < 0.05 ? 0.6 : 2.9; eL = eR = 0.15; f.armL.rotation.x = side * 0.25; f.armR.rotation.x = side * 0.25;
+    lL = 0.35; lR = -0.25; kL = -0.25; kR = -0.85; if (at < 0.05) { f.tilt.position.y -= 0.15; kL = kR = -0.9; } // impulso y vuelo
   }
   else if (st === 10 && f.prevAnim === 11) { // queda tirado en el pasto y se levanta
     const side = f.diveSide || 1, q = clamp(at / 0.45, 0, 1);
     f.tilt.rotation.x = side * 1.45 * (1 - q * q); f.tilt.position.set(0, 0.05, side * 0.45 * (1 - q));
-    aL = -2.6 * (1 - q); aR = -2.6 * (1 - q); lL = 0.3; lR = -0.2;
+    aL = aR = 2.6 * (1 - q); lL = 0.3; lR = -0.2; kL = kR = -0.5 * (1 - q);
   }
-  else if (st === 13) { // postura de arquero: rodillas flexionadas, brazos abiertos, saltitos
-    f.tilt.position.y = -0.1 + Math.abs(Math.sin(t * 6 + p.i)) * 0.03; f.tilt.rotation.z = 0.12;
-    aL = -0.5; aR = -0.5; f.armL.rotation.x = 0.75; f.armR.rotation.x = -0.75;
-    if (v > 0.3) { lL = Math.sin(ph * 1.6) * 0.45; lR = -lL; } else { lL = 0.25; lR = 0.25; }
+  else if (st === 13) { // postura de arquero: agachado, rodillas dobladas, manos adelante, saltitos de lado
+    const lat = Math.abs(-p.vx * Math.sin(f.rf) + p.vz * Math.cos(f.rf));
+    f.tilt.position.y = -0.17 + Math.abs(Math.sin(t * 7 + p.i)) * 0.025; f.tilt.rotation.z = -0.28;
+    lL = lR = 0.55; kL = kR = -1.0; aL = aR = 0.45; eL = eR = 0.75; f.armL.rotation.x = 0.5; f.armR.rotation.x = -0.5;
+    if (v > 0.3 && lat > 0.6 * v) { const s2 = Math.sin(ph * 2.2); lL = 0.55 + s2 * 0.18; lR = 0.55 - s2 * 0.18; f.tilt.position.y += Math.abs(s2) * 0.05; f.tilt.rotation.x = s2 * 0.06; } // pasos laterales
+    else if (v > 0.3) { lL = 0.4 + Math.sin(ph * 1.6) * 0.35; lR = 0.4 - Math.sin(ph * 1.6) * 0.35; }
   }
-  else if (st === 12) { aL = -1.3; aR = -1.3; lL = Math.sin(ph * 1.3) * 0.5 * k; lR = -lL; }
+  else if (st === 12) { aL = aR = 0.95; eL = eR = 1.25; f.armL.rotation.x = -0.25; f.armR.rotation.x = 0.25; f.tilt.rotation.z = 0.05; } // balón abrazado al pecho
   if (f.landT > 0) f.tilt.position.y -= 0.14 * (f.landT / 0.18); // flexiona al caer
-  const pose = [lL, lR, aL, aR, f.tilt.rotation.x, f.tilt.rotation.y, f.tilt.rotation.z, f.tilt.position.x, f.tilt.position.y, f.tilt.position.z, f.armL.rotation.x, f.armR.rotation.x];
+  const pose = [lL, lR, aL, aR, f.tilt.rotation.x, f.tilt.rotation.y, f.tilt.rotation.z, f.tilt.position.x, f.tilt.position.y, f.tilt.position.z, f.armL.rotation.x, f.armR.rotation.x, kL, kR, eL, eR];
   if (f.blendT > 0 && f.fromPose) { // mezcla con la pose anterior
     f.blendT -= dt; const w = 1 - Math.max(0, f.blendT) / f.blendDur, e = w * w * (3 - 2 * w);
-    for (let i = 0; i < pose.length; i++) if (i !== 5) pose[i] = f.fromPose[i] + (pose[i] - f.fromPose[i]) * e;
+    for (let i = 0; i < pose.length; i++) if (i !== 5 && f.fromPose[i] != null) pose[i] = f.fromPose[i] + (pose[i] - f.fromPose[i]) * e;
   }
   f.lastPose = pose;
   f.legL.rotation.z = pose[0]; f.legR.rotation.z = pose[1]; f.armL.rotation.z = pose[2]; f.armR.rotation.z = pose[3];
   f.tilt.rotation.set(pose[4], pose[5], pose[6]); f.tilt.position.set(pose[7], pose[8], pose[9]); f.armL.rotation.x = pose[10]; f.armR.rotation.x = pose[11];
+  if (f.legL.shin) { f.legL.shin.rotation.z = pose[12]; f.legR.shin.rotation.z = pose[13]; }
+  if (f.armL.fore) { f.armL.fore.rotation.z = pose[14]; f.armR.fore.rotation.z = pose[15]; }
+  if (f.head) f.head.rotation.z = (st === 0 || st === 13 || st === 12) ? -pose[6] * 0.45 : 0; // la cabeza mira al frente
 }
 
 export function shake(v) { shakeAmt = Math.max(shakeAmt, v); }
-let bulletK = 0; const bQ = new THREE.Quaternion(), bV = new THREE.Vector3();
+let bulletK = 0; const bQ = new THREE.Quaternion(), bV = new THREE.Vector3(), camLook3 = new THREE.Vector3();
 // presentación antes del partido: la cámara da una vuelta por el estadio
 let introT = 0, introDur = 1;
 // CINEMÁTICA DE CAMPEONES: copa dorada que sube en el centro, cámara girando y confeti
@@ -587,7 +600,17 @@ export function draw(m, dt, t, me, opts = {}) {
   else if (introT > 0 || cupT > 0) { /* presentación / copa */ }
   else if (grandpaFrame(m, t, dt)) { /* el abuelito festeja */ }
   else if (camMode === 2) { if (penOn) penOn = false; camera.position.set(cx * 0.95 + rnd(), 9 - goalZoom * 1.5 + rnd(), 23 - goalZoom * 3 + rnd()); camera.lookAt(cx * 0.95, 0.6, 0); }
-  else if (camMode === 3 && me >= 0 && figs[me]) { if (penOn) penOn = false; const f = figs[me], sg = m.P[me].t === 0 ? 1 : -1; const tx = f.rx - sg * 10, tz = f.rz * 0.8; penCam.x += (tx - penCam.x) * Math.min(1, dt * 4); penCam.y += (7 - penCam.y) * Math.min(1, dt * 4); penCam.z += (tz - penCam.z) * Math.min(1, dt * 4); camera.position.set(penCam.x + rnd(), penCam.y + rnd(), penCam.z + rnd()); camera.lookAt(f.rx + sg * 7, 0.5, f.rz * 0.5); }
+  else if (camMode === 3 && me >= 0 && figs[me]) { // detrás de tu jugador, pero se aleja para que siempre veas el balón
+    if (penOn) penOn = false;
+    const f = figs[me], sg = m.P[me].t === 0 ? 1 : -1, bp = ballMesh.position;
+    const dB = Math.hypot(bp.x - f.rx, bp.z - f.rz), far = clamp(dB / 18, 0, 1);
+    const rear = sg * Math.min(sg * f.rx, sg * bp.x + 2); // lo que esté más atrás: tu jugador o el balón
+    const tx = rear - sg * (9 + far * 8), ty = 6.5 + far * 6 + Math.max(0, bp.y - 2) * 0.5, tz = (f.rz * 0.6 + bp.z * 0.4) * 0.8;
+    const k3 = Math.min(1, dt * 3.5);
+    penCam.x += (tx - penCam.x) * k3; penCam.y += (ty - penCam.y) * k3; penCam.z += (tz - penCam.z) * k3;
+    camLook3.lerp(tmpV.set((f.rx + bp.x) * 0.5 + sg * (4 - far * 2.5), 0.5, (f.rz + bp.z) * 0.5 * 0.75), Math.min(1, dt * 4));
+    camera.position.set(penCam.x + rnd(), penCam.y + rnd(), penCam.z + rnd()); camera.lookAt(camLook3);
+  }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
   bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));

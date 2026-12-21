@@ -132,8 +132,11 @@ function keeperThink(m, p, s) {
   const react = 0.07 + (1.1 - Math.min(1.1, s)) * 0.12;
   const fresh = b.shot && m.elapsed - b.shot.t < react;
   const toward = b.vx * -sg > 4 && hyp(b.vx, b.vz) > 9 && !carrier && !fresh;
-  let tz = clamp(b.z * 0.45, -(GW - 0.4), GW - 0.4);
-  let tx = ox + sg * 1.2;
+  // ubicarse en el ángulo: sobre la línea entre el balón y el centro del arco; más adelante cuanto más cerca está el balón
+  const gbx = b.x - ox, gbz = b.z, gbl = Math.hypot(gbx, gbz) || 1;
+  const out0 = clamp(1.0 + (1 - Math.min(1, gbl / 30)) * 1.3, 1.0, 2.3);
+  let tz = clamp(b.z * 0.22 + gbz / gbl * out0 * 0.55, -(GW - 0.4), GW - 0.4);
+  let tx = ox + sg * Math.max(1.0, Math.abs(gbx) / gbl * out0 * 0.85);
   if (toward) {
     // la curva se lee tarde: al principio el portero ve casi solo la línea recta
     const readK = b.shot ? clamp((m.elapsed - b.shot.t - 0.12) / 0.45, 0, 1) : 1;

@@ -842,6 +842,7 @@ function updPlayer(m, p, dt) {
     p.z = clamp(p.z, -AREA_Z + 0.2, AREA_Z - 0.2);
   }
   const f0 = p.f;
+  if (p.role === 'POR' && play && b.owner !== p.i && p.diveT <= 0 && p.faceTo == null && inOwnArea(p) && p.y <= 0.02) p.faceTo = Math.atan2(b.z - p.z, b.x - p.x); // arquero: de frente al balón, se mueve de lado
   if (p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && p.dhT <= 0 && play) {
     if (p.faceTo != null) p.f += adiff(p.f, p.faceTo) * Math.min(1, dt * 15); // contener mirando al rival
     else if (mm > 0.1) p.f += adiff(p.f, Math.atan2(iz, ix)) * Math.min(1, dt * (p.chg ? 8 : 15));
@@ -1073,7 +1074,7 @@ function updBall(m, dt) {
     if (wasShot) {
       if (b.shot.gkMiss && m.elapsed - b.shot.gkMiss < 0.3) continue;
       const corner = clamp((Math.abs(b.z) - 1.2) / (GW - 1.2), 0, 1), stretch = clamp(d / reach, 0, 1);
-      const pMiss = clamp((b.shot.kd === 'cabeza' || b.shot.kd === 'palomita' ? 0.25 : 0) + 0.04 + corner * 0.2 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.1 : 0) + Math.max(0, spd - 22) * 0.01 - (k2.at.gk - 60) / 250, 0.02, 0.6);
+      const pMiss = clamp((b.shot.kd === 'cabeza' || b.shot.kd === 'palomita' ? 0.25 : 0) + 0.075 + corner * 0.3 * (0.5 + stretch) + (Math.abs(b.spin) > 0.3 ? 0.1 : 0) + Math.max(0, spd - 22) * 0.01 - (k2.at.gk - 60) / 250, 0.02, 0.6);
       if (r() < pMiss) { b.shot.gkMiss = m.elapsed; b.vz += (b.z - k2.z) * 0.6; if (stretch > 0.6) emit(m, { k: 'msg', s: '¡LA ROZÓ!', t: -1 }); continue; }
     }
     if (b.cross && !wasShot && P.filter((o) => o !== k2 && hyp(o.x - k2.x, o.z - k2.z) < 1.7).length >= 2 && r() < 0.65) { // DE PUÑOS: mucha gente
