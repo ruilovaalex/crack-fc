@@ -897,13 +897,17 @@ function playGala(season, done, looks) {
 }
 // ===== FOTOS Y ÁLBUM (se guarda en esta PC, aparte de la carrera) =====
 const ALBUM = 'crackfc.album';
-function albumList() { try { const a = JSON.parse(store.getItem(ALBUM) || '[]'); return Array.isArray(a) ? a.filter((x) => x && typeof x.img === 'string' && x.img.startsWith('data:image/')) : []; } catch { return []; } }
+function albumList() { try { const a = JSON.parse(store.getItem(ALBUM) || '[]'); if (!Array.isArray(a)) return []; const seen = new Set(); return a.filter((x) => { if (!x || typeof x.img !== 'string' || !x.img.startsWith('data:image/')) return false; const k = albumKey(x.title, x.kind); if (seen.has(k)) return false; seen.add(k); return true; }); } catch { return []; } }
+// cada recuerdo se guarda UNA vez: si vuelve a pasar lo mismo, no se repite (las copas sí, cada título es un logro distinto)
+function albumKey(title, kind) { return kind === 'copa' ? 'copa:' + Math.random() : String(title).slice(0, 80); }
+function albumHas(title, kind) { if (kind === 'copa') return false; const k = albumKey(title, kind); return albumList().some((x) => albumKey(x.title, x.kind) === k); }
 function albumAdd(title, kind, url) {
   const img = new Image();
   img.onload = () => {
     try {
       const c = document.createElement('canvas'); c.width = 480; c.height = 270; const x = c.getContext('2d');
       const s = Math.max(480 / img.width, 270 / img.height); x.drawImage(img, (480 - img.width * s) / 2, (270 - img.height * s) / 2, img.width * s, img.height * s);
+      if (albumHas(title, kind)) return;
       let list = albumList(); list.push({ title: String(title).slice(0, 80), kind, at: Date.now(), img: c.toDataURL('image/jpeg', 0.72) }); list = list.slice(-30);
       for (let k = 0; k < 5; k++) { try { store.setItem(ALBUM, JSON.stringify(list)); break; } catch { list = list.slice(Math.ceil(list.length / 3)); } }
     } catch (e) { window.__log('álbum: ' + e.message); }
@@ -911,6 +915,7 @@ function albumAdd(title, kind, url) {
   img.src = url;
 }
 function takePhoto(caption, kind) {
+  if (albumHas(caption, kind)) return; // ya está en el álbum: no se repite la foto
   const url = snapshotJPG(); if (!url) return;
   const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 600);
   tone(1800, 600, 0.08, 'square', 0.05);
