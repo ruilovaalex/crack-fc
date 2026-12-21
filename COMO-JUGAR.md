@@ -1,10 +1,10 @@
 # CRACK FC Carrera — cómo jugar esta noche
 
-## 1. Instalar (Axel y cada compa)
-- Ejecuta `CRACK-FC-Instalador-1.0.0.exe`, que está en `C:\Users\USER\CrackFCApp\listo\`. Pásaselo a tus compas por WhatsApp o Drive.
-- Es de un clic: se instala solo, crea un acceso directo en el escritorio y se abre.
-- Windows puede mostrar **"Windows protegió su PC"** porque el instalador no tiene firma. Dale a **Más información → Ejecutar de todas formas**.
-- Sin instalar también se puede: `node tools/serve.mjs` y abrir http://127.0.0.1:8123 en el navegador.
+## 1. Entrar al juego (Axel y cada compa)
+- Abre https://ruilovaalex.github.io/crack-fc/ en Chrome o Edge. No hay que instalar nada.
+- Pasa ese link a tus compas por WhatsApp.
+- Tu carrera se guarda en ese navegador: juega siempre desde el mismo navegador y la misma PC.
+- Si no ves lo último, recarga con **Ctrl+F5**.
 
 ## 2. La primera vez
 1. **Crea tu jugador**: nombre, dorsal, posición, estilo y look. Es la primera pantalla.
