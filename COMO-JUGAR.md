@@ -68,7 +68,7 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 ## Novedades
 
 ### Toque de balón, regates y árbitro
-- **Conducción con toques:** el balón ya no va pegado. Corriendo lo llevas cerca del pie con toques cortos (menos de 1 m); con **Shift** (sprint) los toques son un poco más largos.
+- **Conducción con toques:** el balón ya no va pegado. Corriendo lo llevas cerca del pie con toques cortos (menos de 1 m); con **Shift** (sprint) los toques son un poco más largos. Tu jugador acompaña al balón entre toque y toque: no se pasa de largo ni lo deja escapar al girar.
 - **Proteger el balón:** si un rival te presiona por detrás y no vas esprintando, tu jugador se cubre solo. Cuesta más quitártela, pero vas más lento y con presión se puede robar.
 - **Regate (tecla de regate):** sin flecha hace la **bicicleta**; hacia adelante con un rival parado enfrente, **caño**; si el rival viene encima, **sombrerito**; sin nadie enfrente, **freno y arranque**. Hacia atrás sigue la ruleta y de costado el elástico.
 - **Minimapa** transparente abajo al centro: la tecla **M** lo oculta o lo muestra.

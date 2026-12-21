@@ -1017,6 +1017,16 @@ function updBall(m, dt) {
       if (d0 < 2.6 && bvm > 0.4 && turn > 0.02) { // ayuda: el balón se abre hacia donde quieres ir (como acomodarlo con el cuerpo)
         const rot = Math.min(turn, 1.6 * dt) * Math.sign(b.vx * wz - b.vz * wx), cr = Math.cos(rot), sr = Math.sin(rot); const nvx = b.vx * cr - b.vz * sr; b.vz = b.vx * sr + b.vz * cr; b.vx = nvx;
       }
+      { // AYUDA DE CONDUCCIÓN: el jugador acompaña al balón entre toque y toque (no se pasa de largo ni lo deja irse)
+        const ax = b.x - p.x, az = b.z - p.z, al = ax * wx + az * wz, lat = -ax * wz + az * wx;
+        const rvx = b.vx - p.vx, rvz = b.vz - p.vz, rAl = rvx * wx + rvz * wz, rLat = -rvx * wz + rvz * wx;
+        const lead = p.sprinting ? 1.15 : 0.85, k = Math.min(1, 9 * dt);
+        let dAl = 0;
+        if (al < 0.5) dAl = Math.max(0, (0.5 - al) * 5 - rAl) * k;            // me estoy pasando: el balón sigue delante de mí
+        else if (al > lead) dAl = Math.min(0, -(al - lead) * 3 - rAl) * k;    // se está yendo lejos: se frena hasta que llego
+        const dLat = (-lat * 4 - rLat) * k * 0.8;                              // se abre de costado: vuelve a mi línea
+        b.vx += wx * dAl - wz * dLat; b.vz += wz * dAl + wx * dLat;
+      }
       const rx = b.x - p.x, rz = b.z - p.z, along = rx * Math.cos(p.f) + rz * Math.sin(p.f);
       const reach = turn > 0.5 ? 1.05 : 0.62; // si cambia de dirección estira la pierna para acomodarla
       if (p.touchT <= 0 && d0 < reach && along > -0.35) {
