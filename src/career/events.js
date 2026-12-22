@@ -144,6 +144,7 @@ export function sanitizeExtras(o) {
   const p = o.promise; o.promise = p && typeof p === 'object' && (p.type === null || ['win', 'winby2'].includes(p.type)) ? { type: p.type, who: String(p.who || '').slice(0, 20), taunt: !!p.taunt } : null;
   const s = o.sponsor; o.sponsor = s && typeof s === 'object' && ['win', 'winby2', 'nolose'].includes(s.need) && Number.isFinite(+s.pay) && Number.isFinite(+s.left)
     ? { brand: String(s.brand || 'Patrocinador').slice(0, 30), need: s.need, pay: clamp(Math.round(+s.pay), 0, 100000), left: clamp(Math.round(+s.left), 0, 3) } : null;
+  { const s = o.scn && typeof o.scn === 'object' ? o.scn : {}; o.scn = {}; for (const k of ['pre', 'post', 'promo']) o.scn[k] = [...new Set((Array.isArray(s[k]) ? s[k] : []).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))]; } // escenas y avisos que ya vieron en cada categoría
   sanitizeStory(o);
   return o;
 }

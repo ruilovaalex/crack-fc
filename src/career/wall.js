@@ -76,6 +76,22 @@ const REPLY_RIVAL_W = ['Lloren más 😂', 'Cuando ganen algo me avisan 📞', '
 const REPLY_RIVAL_L = ['Ya les toca, esperen nomás 😤', 'Calma, que en la revancha hablamos 🔥', 'Ni ustedes se la creen 🙃'];
 const TAGS = { w: ['#VamosCarajo', '#Imparables', '#OrgulloDelBarrio', '#ModoCampeón', '#NoNosParaNadie', '#FelizBarrio'], d: ['#ParaLaProxima', '#Empate', '#HayQueMejorar', '#UnPuntito'], l: ['#FueraTodos', '#QuéPena', '#AúnCreemos', '#NoPasaNada', '#LaRevanchaVa', '#DuelePeroSeguimos'] };
 
+// ---- según la categoría: del grupo del barrio a la conversación mundial ----
+const LV_BARRIO = [
+  'Yo lo grabé todo con mi celular, ya lo subo cuando compre megas 📱', 'Perdón que se mueva el video, estaba con el guagua en brazos 😅', 'Mi primo hizo la entrevista con el celular prestado jajaja 🎤', 'La cancha tenía un hueco y ahí se tropezaron todos 🕳️',
+  'Vecinos, ¿quién se llevó el balón? Era prestado ⚽', 'El árbitro era el tío de la tienda, por eso pitaba así 😂', 'Después del partido hubo empanadas, gracias doña Rosa 🥟', 'Se me acabó la batería justo en el gol 😭🔋', 'Éramos 40 personas y sonábamos como 4 mil 🥁',
+  'Mañana hay minga para arreglar el arco, vayan 🔨', 'Alguien dejó un zapato en la cancha, está en la tienda 👟', 'Nadie nos conoce todavía… todavía 😏', 'Se escuchaba más el perro que el narrador 🐕', 'Hoy vi el partido desde el techo de mi casa 🏠', 'De esta canchita de tierra salen los grandes ⭐',
+];
+const LV_NAC = [
+  'Ya nos pasan por la radio, qué emoción 📻', 'Salimos en Canguil TV, mi mamá grabó la pantalla 📺', 'La entrada ya cuesta 5 dólares, se nota que subimos 🎟️', 'Vine en bus cuatro horas y valió la pena 🚌', 'Vi a dos niños con la camiseta del equipo en el centro 🥹', 'Ya hay camisetas piratas en el mercado, somos famosos 👕',
+  'En la tabla ya nos miran con respeto 📊', 'Los de la capital recién se enteran que existimos 😎', 'El comentarista dijo mal el nombre otra vez 🙃', 'Esta categoría ya es otra cosa, aquí nadie regala nada 😤', 'El estadio tiene baño y todo, qué nivel 🚽', 'Mi jefe me dejó salir temprano por ver esto 🙌',
+];
+const LV_INT = [
+  'Desde Buenos Aires: estos juegan en serio 🇦🇷', 'Aquí en Madrid son las 3 a.m. y sigo despierto 🇪🇸', 'Who are these guys?! Amazing team 🤯', 'Que time é esse? Joga muito! 🇧🇷', 'Tendencia mundial, y yo los vi en la cancha de tierra 🥹', 'El dron de la tele hizo una toma de película 🎬', 'Los analistas europeos ya hicieron un hilo de 40 mensajes 🧵', 'Hay ojeadores en la tribuna, cuiden a los nuestros 👀',
+  'Mi hijo ya no pide camisetas de otros equipos ❤️', 'El himno, las luces, la gente… se me puso la piel de gallina 🎆', 'De la canchita al mundo. Que nadie olvide de dónde salieron 🌎', 'Compré la entrada hace tres meses y no me arrepiento 🎟️',
+];
+const APP = [['Grupo «Vecinos del barrio»', 14, 60], ['Radio Barrio en vivo', 60, 300], ['Hinchada nacional', 900, 4000], ['Copa en vivo', 9000, 30000], ['Copa en vivo', 20000, 80000], ['Tendencia mundial', 200000, 900000], ['Tendencia mundial', 500000, 2000000]];
+
 // textos que ya salieron en los últimos partidos: se evitan para que cada partido se sienta distinto
 const RECENT = []; 
 export function fanWall(c, o) {
@@ -133,20 +149,21 @@ export function fanWall(c, o) {
     // ánimo general: varios comentarios
     const base = o.win ? WIN : o.draw ? DRAW : LOSE, nGen = 6 + Math.floor(r() * 4);
     for (let i = 0; i < nGen; i++) push(base, kindMood, null, !o.win && r() < 0.35 ? re(REPLY_SUPPORT, 1, v) : o.win && r() < 0.2 ? re(REPLY_LOVE, 1, v) : {});
+    const lv = o.fx && o.fx.stage ? Math.max(0, Math.min(6, o.fx.stage.id | 0)) : 0, local = []; { const n0 = out.length; for (let i = 0; i < 3; i++) push(lv === 0 ? LV_BARRIO : lv < 3 ? LV_NAC : LV_INT, 'joke'); local.push(...out.splice(n0)); }
     // haters y rivales
     const nHate = 3 + Math.floor(r() * 3);
     for (let i = 0; i < nHate; i++) push(HATE_ANY, 'hate', null, re(REPLY_LOVE, 0.7, v));
     const nRiv = 3 + Math.floor(r() * 2);
     for (let i = 0; i < nRiv; i++) push(o.win ? RIVAL_LOSE : RIVAL_WIN, 'rival', null, re(o.win ? REPLY_RIVAL_W : REPLY_RIVAL_L, 0.6, v));
-    // SOLO 6 o 7 comentarios por partido: hasta 4 de lo que pasó y el resto de ánimo/haters/rivales, al azar
+    // 10 a 12 comentarios por partido: hasta 5 de lo que pasó, 3 de la categoría y el resto de ánimo/haters/rivales, al azar
     const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const total = 6 + (r() < 0.5 ? 1 : 0), story = shuf(out.slice(0, storyN)).slice(0, 4), rest = shuf(out.slice(storyN));
+    const total = 10 + Math.floor(r() * 3), story = shuf(out.slice(0, storyN)).slice(0, 5), rest = shuf(out.slice(storyN));
     const hasRiv = rest.find((x) => x.kind === 'rival'), hasHate = rest.find((x) => x.kind === 'hate');
-    const pickd = [...story]; for (const x of [hasRiv, hasHate]) if (x && pickd.length < total && !pickd.includes(x)) pickd.push(x);
+    const pickd = [...story, ...local]; for (const x of [hasRiv, hasHate]) if (x && pickd.length < total && !pickd.includes(x)) pickd.push(x);
     for (const x of rest) { if (pickd.length >= total) break; if (!pickd.includes(x)) pickd.push(x); }
     out.length = 0; out.push(...shuf(pickd));
-    for (const x of out) { RECENT.push(x.txt); } while (RECENT.length > 70) RECENT.shift();
-    const viewers = 40 + Math.floor(r() * 400) + (c.fame | 0) * 12;
-    return { tag: pick(r, TAGS[res3]), viewers, items: out.slice(0, 7) };
+    for (const x of out) { RECENT.push(x.txt); } while (RECENT.length > 90) RECENT.shift();
+    const viewers = Math.floor((APP[lv][1] + r() * (APP[lv][2] - APP[lv][1])) * (0.7 + (c.fame | 0) / 150)); // cuánta gente mira depende de la categoría
+    return { tag: pick(r, TAGS[res3]), viewers, app: APP[lv][0], items: out.slice(0, 12) };
   } catch { return null; }
 }

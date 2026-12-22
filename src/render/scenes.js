@@ -58,7 +58,7 @@ function fight(C, T) {
   E.cap = '🥊 ¡BRONCA! ' + P[F.a].name + ' vs ' + P[F.b].name; return true;
 }
 
-function watchers(C, x, z, kinds, T) { C.m.P.forEach((p, i) => { const f = C.figs[i]; if (p.outT > 0) return; turn(f, x, z, C.dt); play(f, kinds[i % kinds.length], T, i, C.dt); }); }
+function watchers(C, x, z, kinds, T) { C.m.P.forEach((p, i) => { const f = C.figs[i]; if (p.outT > 0 || Math.hypot(p.vx || 0, p.vz || 0) > 0.6) return; turn(f, x, z, C.dt); play(f, kinds[i % kinds.length], T, i, C.dt); }); }
 function invader(C, T) {
   const d = C.m.dog, k = clamp(T / (d.dur || 9), 0, 1), x = d.x, z = d.z, s = side(z);
   if (d.kind === 'dog') {
@@ -131,11 +131,31 @@ function final(C, S) {
   return false;
 }
 
+// EL GOLEADOR: la cámara corre a su lado, lo rodea de frente mientras festeja y termina bajita, con los compañeros y la gente detrás
+function scorer(C, T) {
+  const f = C.figs[E.goal.i], p = C.m.P[E.goal.i]; if (!f || !p) return false;
+  const v = Math.hypot(p.vx || 0, p.vz || 0), y = 1.28 + clamp((f.tilt.position.y || 0) * 0.75, -0.55, 0.6), sd = f.rz >= 0 ? 1 : -1;
+  if (E.goal.still == null && T > 1 && v < 1) E.goal.still = T;
+  const q = E.goal.still == null ? -1 : T - E.goal.still;
+  if (q < 0) { const h = v > 1 ? Math.atan2(p.vz, p.vx) : f.rf, a = h + 0.75 * (Math.cos(h) * sd > 0 ? -1 : 1); shot(C, 'o1', f.rx + Math.cos(a) * 4.2, 1.15, f.rz + Math.sin(a) * 4.2, f.rx, y, f.rz, 42, 5); }
+  else if (q < 2.1) { const a = -PI / 2 * sd - 0.75 + q * 0.6, r = 3.5 - q * 0.45; shot(C, 'o2', f.rx + Math.cos(a) * r, 1.35 + q * 0.08, f.rz + Math.sin(a) * r, f.rx, y, f.rz, 36, 7); }
+  else { const a = -PI / 2 * sd + 0.5 - (q - 2.1) * 0.3; shot(C, 'o3', f.rx + Math.cos(a) * (3.9 + (q - 2.1) * 0.6), 0.75 + (q - 2.1) * 0.35, f.rz + Math.sin(a) * (3.9 + (q - 2.1) * 0.6), f.rx, y + 0.1, f.rz, 46, 6); }
+  return true;
+}
+// EXPULSADO: se va con la cabeza abajo y la cámara lo acompaña
+function sentOff(C, T) {
+  const f = C.figs[E.card.i], p = C.m.P[E.card.i]; if (!f || !p) return false;
+  const h = Math.hypot(p.vx || 0, p.vz || 0) > 0.3 ? Math.atan2(p.vz, p.vx) : f.rf; E.cap = '🟥 ' + String(p.name).toUpperCase() + ' SE VA EXPULSADO';
+  if (C.ref) { C.refCard.material.color.set('#e11d2e'); C.refCard.visible = T < 0.8; }
+  if (T < 2.1) shot(C, 'x1', f.rx + Math.cos(h + 0.45) * 3.1, 1.25, f.rz + Math.sin(h + 0.45) * 3.1, f.rx, 1.3, f.rz, 38, 5);
+  else shot(C, 'x2', f.rx - Math.cos(h - 0.35) * 4.2, 1.9, f.rz - Math.sin(h - 0.35) * 4.2, f.rx + Math.cos(h) * 1.5, 1.2, f.rz + Math.sin(h) * 1.5, 42, 4);
+  return true;
+}
 // se llama en cada cuadro, después de dibujar a todos. Devuelve true si la escena manda la cámara
 export function sceneFrame(C) {
   const m = C.m; let kind = null, T = 0, ok = false;
   if (C.off) { if (E.kind) stop(C); if (E.goal) E.goal = null; settle(C.all); return false; }
-  if (E.card && (E.card.t += C.dt) > 2.3) E.card = null; if (E.goal && (E.goal.t += C.dt) > 2.7) E.goal = null;
+  if (E.card && (E.card.t += C.dt) > (E.card.kind === 'r' ? 6 : 2.3)) E.card = null; if (E.goal && (E.goal.t += C.dt) > 6) E.goal = null;
   if (C.introT > 0) kind = 'himno';
   else if (m.drill) kind = null;
   else if (m.ph === 'end') kind = C.endS ? 'final' : null;
@@ -143,7 +163,7 @@ export function sceneFrame(C) {
   else if (m.dog) { kind = m.dog.kind; T = m.dog.t; }
   else if (m.ph === 'goal' && m.varT > 0 && !(E.goal && E.goal.t < 1.2)) { kind = 'var'; T = 2.9 - m.varT; }
   else if (m.ph === 'goal' && m.gf) { kind = 'novia'; T = m.gf.t; }
-  else if (m.ph === 'goal' && E.goal && E.goal.t > 0.45) { kind = 'gol'; T = E.goal.t; }
+  else if (m.ph === 'goal' && m.gs !== 'back' && m.gs !== 'rep' && E.goal && E.goal.t > 0.45) { kind = 'gol'; T = E.goal.t; }
   else if (E.card && E.card.t > 0.35 && ((m.fk && !m.fk.pen && m.fk.setup > 0.25) || m.fkSetup)) { kind = 'tarjeta'; T = E.card.t; }
   if (kind !== E.last) { E.last = kind; E.T = T; E.shot = ''; } else { E.T += C.dt * (m.slowT > 0 ? 0.4 : 1); const df = T - E.T; if (Math.abs(df) > 0.35) E.T = T; else E.T += df * Math.min(1, C.dt * 5); }
   T = Math.max(0, E.T); E.cap = '';
@@ -152,7 +172,8 @@ export function sceneFrame(C) {
   else if (kind === 'bronca') ok = fight(C, T);
   else if (kind === 'novia') ok = girlfriend(C, T);
   else if (kind === 'var') { const r = C.ref; if (r) { if (E.shot !== 'v1') E.vh = r.rf; const h = E.vh, x = r.root.position.x, z = r.root.position.z; r.root.rotation.y = -h; r.evF = h; play(r, 32, T, 7, C.dt); C.refCard.visible = false; shot(C, 'v1', x + Math.cos(h + 0.3) * 2.9, 1.65, z + Math.sin(h + 0.3) * 2.9, x, 1.5, z, 36, 16); E.cap = '📺 REVISIÓN DEL VAR'; ok = true; } }
-  else if (kind === 'gol') { const f = C.figs[E.goal.i]; if (f) { const h = f.rf + 0.5; shot(C, 'o1', f.rx + Math.cos(h) * 4.4, 1.3, f.rz + Math.sin(h) * 4.4, f.rx, 1.25, f.rz, 40, 2.6); ok = true; } }
+  else if (kind === 'gol') ok = scorer(C, E.goal.t);
+  else if (kind === 'tarjeta' && E.card.kind === 'r' && E.card.t > 2) ok = sentOff(C, E.card.t - 2);
   else if (kind === 'tarjeta') { const f = C.figs[E.card.i], r = C.ref; if (f && r) { const x = r.root.position.x, z = r.root.position.z, dx = x - f.rx, dz = z - f.rz, d = Math.hypot(dx, dz) || 1; if (d < 4) { shot(C, 't1', f.rx - dx / d * 1.5 + dz / d * 1.1, 1.85, f.rz - dz / d * 1.5 - dx / d * 1.1, x, 1.6, z, 44); E.cap = (E.card.kind === 'r' ? '🟥 ¡ROJA PARA ' : '🟨 AMARILLA PARA ') + String(m.P[E.card.i].name).toUpperCase(); ok = true; } } }
   else if (kind) ok = invader(C, T);
   settle(C.all);

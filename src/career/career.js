@@ -4,7 +4,8 @@ import { sanitizeExtras, settleAfterMatch } from './events.js';
 import { fanWall } from './wall.js';
 import { sanitizeBadge } from './crest.js';
 import { makeRng, clamp } from '../sim/const.js';
-import { POOLS, ALL_TEAMS, STAGES, PAPERS, teamById } from '../data/teams.js';
+import { POOLS, ALL_TEAMS, STAGES, STAGES_14, PAPERS, teamById } from '../data/teams.js';
+import { ME, fixtureList, rivalOf, simDay, table } from './liga.js';
 
 export const SAVE_VERSION = 1;
 export const STYLES = {
@@ -193,26 +194,48 @@ export function startTour(c) {
   const st = STAGES[c.stage];
   const attempt = c.tour && c.tour.stage === c.stage ? c.tour.attempt + 1 : 1;
   const nGroup = st.legend ? 1 : st.group;
-  const rivals = drawRivals(c, c.stage, nGroup + st.ko.length);
+  const nR = st.legend ? 1 : st.size - 1, nKo = st.legend ? 0 : st.size === 7 ? 0 : st.ko.length; // en la liga la final es contra el otro de los 2 primeros
+  const rivals = drawRivals(c, c.stage, nR + nKo);
   const pool = st.pool === 'all' ? ALL_TEAMS : POOLS[st.pool];
   const owed = Object.keys(c.rivalry || {}).filter((id) => { const v = c.rivalry[id]; return v.lost > v.won && pool.some((t) => t.id === id) && !rivals.includes(id); })
     .sort((a, b) => (c.rivalry[b].lost - c.rivalry[b].won) - (c.rivalry[a].lost - c.rivalry[a].won));
-  if (owed.length && rivals.length) rivals[Math.min(rivals.length - 1, nGroup > 0 ? nGroup - 1 : rivals.length - 1)] = owed[0];
+  if (owed.length && rivals.length) rivals[Math.min(rivals.length - 1, nR - 1)] = owed[0];
   // el rival de toda la vida vuelve en cada torneo con fase de grupos: EL CLÁSICO
   if (c.classic && nGroup >= 2 && nGroup < 99 && teamById(c.classic) && !rivals.includes(c.classic)) rivals[0] = c.classic;
   c.season = c.season && c.season.stage === c.stage && c.season.attempt === attempt ? c.season : { stage: c.stage, attempt, st: {} };
   // en la eliminatoria, los rivales más fuertes del sorteo al final
-  const g = rivals.slice(0, nGroup);
-  const k = rivals.slice(nGroup).sort((a, b) => (teamById(a)?.lv || 0) - (teamById(b)?.lv || 0));
-  c.tour = { stage: c.stage, attempt, rivals: [...g, ...k], idx: 0, results: [], pts: 0, phase: nGroup > 0 ? 'group' : 'ko' };
+  const g = rivals.slice(0, nR);
+  const k = rivals.slice(nR).sort((a, b) => (teamById(a)?.lv || 0) - (teamById(b)?.lv || 0));
+  c.tour = { stage: c.stage, attempt, rivals: [...g, ...k], idx: 0, results: [], pts: 0, phase: 'group' };
+  if (!st.legend) { const T = c.tour; T.fmt = 2; T.teams = g; T.koIds = k; T.sim = []; T.rivals = fixtureList(g, st.legs).map(rivalOf); } // rivals: con quién jugamos cada fecha (la eliminatoria se suma al clasificar)
   return c.tour;
 }
 
 export function stageDef(c) { return STAGES[c.stage]; }
+// reglas del torneo en curso (uno empezado en la 1.4 termina con las de antes)
+function rules(c) {
+  const st = STAGES[c.stage], T = c.tour; if (st.legend || !T || T.fmt === 2) return st;
+  const o = STAGES_14[c.stage]; return { ...st, group: o[0], need: o[1], ko: o[2], old: true };
+}
+// TABLA DE POSICIONES (null si el torneo no tiene)
+export function standings(c) {
+  const st = rules(c), T = c.tour; if (!T || T.fmt !== 2) return null;
+  const mine = T.results.slice(0, st.group).map((r) => [ME, r.rival, r.gf, r.ga]);
+  return table([ME, ...T.teams], [...mine, ...T.sim.flat()]).map((x) => { const t = x.id === ME ? { name: c.club.name, short: c.club.short, colors: c.club.colors } : teamById(x.id) || { name: '?', short: '?', colors: ['#64748b', '#334155'] }; return { ...x, name: t.name, short: t.short, colors: t.colors, me: x.id === ME, in: x.pos <= st.pass }; });
+}
 
 // Calendario del torneo actual: cada fecha con su rival y cómo terminó
+// todas las fechas con los partidos de los demás: { d, games: [[local, visita, gl, gv, nuestro], …] }
+export function matchdays(c) {
+  const st = rules(c), T = c.tour; if (!T || T.fmt !== 2) return null;
+  const nm = (id) => (id === ME ? c.club.name : teamById(id)?.name || '?');
+  return fixtureList(T.teams, st.legs).map((G, d) => {
+    const R = T.results[d], S = T.sim[d];
+    return { d: d + 1, now: d === T.idx, games: G.map(([a, b]) => { const me = a === ME || b === ME, s = me ? null : (S || []).find((x) => x[0] === a && x[1] === b); return [nm(a), nm(b), me ? (R ? (a === ME ? R.gf : R.ga) : null) : s ? s[2] : null, me ? (R ? (a === ME ? R.ga : R.gf) : null) : s ? s[3] : null, me]; }) };
+  });
+}
 export function calendar(c) {
-  const st = STAGES[c.stage], T = c.tour;
+  const st = rules(c), T = c.tour;
   if (!T) return [];
   if (st.legend) {
     const past = T.results.slice(-4).map((r) => calRow(r.round, teamById(r.rival), r));
@@ -238,7 +261,7 @@ function calRow(round, rv, r) {
 }
 
 export function nextFixture(c) {
-  const st = STAGES[c.stage], T = c.tour;
+  const st = rules(c), T = c.tour;
   if (!T) return null;
   if (st.legend && T.idx >= T.rivals.length) { T.rivals.push(...drawRivals(c, c.stage, 1)); }
   const rival = teamById(T.rivals[T.idx]);
@@ -289,9 +312,9 @@ function seasonAwards(c, title, result) {
   return entry;
 }
 export function tourSummary(c) {
-  const st = STAGES[c.stage], T = c.tour;
+  const st = rules(c), T = c.tour;
   return {
-    stage: st.name, attempt: T.attempt, pts: T.pts, need: st.need, group: st.group, played: T.results.length,
+    stage: st.name, attempt: T.attempt, pts: T.pts, need: st.need, group: st.group, pass: st.pass || 0, final: (st.ko || [])[0] || '', table: standings(c), played: T.results.length,
     results: T.results.map((r) => ({ ...r, rivalName: teamById(r.rival)?.name || '?' })),
     upcoming: T.rivals.slice(T.idx).map((id) => teamById(id)?.name || '?'),
   };
@@ -317,7 +340,7 @@ export function injuryTick(c, botNames) {
 }
 
 export function recordResult(c, res) {
-  const st = STAGES[c.stage], T = c.tour;
+  const st = rules(c), T = c.tour;
   const fx = nextFixture(c);
   if (!fx) return { kind: 'error' };
   const rival = fx.rival;
@@ -327,13 +350,14 @@ export function recordResult(c, res) {
   T.results.push({ rival: rival.id, gf: res.gf, ga: res.ga, pens: res.pens || null, ko: fx.knockout, round: fx.round });
   T.idx++;
   // XP para cada humano
-  const xpGain = {};
+  const xpGain = {}, hitos = []; // hitos: números redondos que salen en el periódico
   for (const r of res.recs || []) {
     if (!r.ctl || !c.players[r.ctl]) continue;
     const prof = c.players[r.ctl];
     const xp = 25 + r.g * 30 + r.a * 20 + r.sv * 10 + (r.tk || 0) * 3 + (r.pc || 0) + (win ? 40 : draw ? 15 : 0) + (res.mvpCtl === r.ctl ? 30 : 0);
     const before = prof.lvl;
     prof.xp += xp; prof.lvl = 1 + Math.floor(prof.xp / XP_LEVEL);
+    for (const [v, k, ic, un] of [[prof.tot.g, r.g, '⚽', 'goles'], [prof.tot.pj, 1, '🎽', 'partidos'], [prof.tot.a, r.a, '🅰️', 'asistencias'], [prof.tot.sv, r.sv, '🧤', 'atajadas']]) for (const M of [10, 25, 50, 100, 200, 300, 500]) if ((v | 0) < M && (v | 0) + (k | 0) >= M) hitos.push(`${ic} ¡${prof.name} llegó a ${M} ${un} con el club!`);
     prof.tot.pj++; prof.tot.g += r.g; prof.tot.a += r.a; prof.tot.sv += r.sv; if (res.mvpCtl === r.ctl) prof.tot.mvp++;
     prof.tot.tk = (prof.tot.tk | 0) + (r.tk | 0); prof.tot.sh = (prof.tot.sh | 0) + (r.sh | 0); prof.tot.pc = (prof.tot.pc | 0) + (r.pc | 0);
     if (win) prof.tot.w = (prof.tot.w | 0) + 1;
@@ -364,12 +388,21 @@ export function recordResult(c, res) {
   let settle = null;
   try { settle = settleAfterMatch(c, res, win, draw); } catch { settle = null; }
   try { const il = injuryTick(c, (res.bots || []).map((b) => sanitizeName(b.name))); if (il.length) { settle = settle || { lines: [] }; settle.lines = il.concat(Array.isArray(settle.lines) ? settle.lines : []); } } catch { /* */ }
+  if (win && res.ga === 0 && res.gf >= 4) hitos.push(`💪 ¡PALIZA! ${res.gf}-0 y el arco en cero.`);
+  if (hitos.length) { settle = settle || { lines: [] }; settle.lines = hitos.slice(0, 3).concat(Array.isArray(settle.lines) ? settle.lines : []); }
   let outcome = 'continue';
   if (st.legend) {
     c.legend.played++;
     if (win) { c.legend.streak++; c.legend.best = Math.max(c.legend.best, c.legend.streak); } else c.legend.streak = 0;
   } else if (!fx.knockout) {
     T.pts += win ? 3 : draw ? 1 : 0;
+    if (T.fmt === 2) { // se juegan los otros partidos de la fecha y se mira la tabla
+      const L = fixtureList(T.teams, st.legs), d = T.idx - 1; T.sim[d] = simDay(L[d], (id) => (teamById(id) || rival).lv, c.seed ^ Math.imul(c.stage * 100 + T.attempt * 10 + d + 1, 2654435761));
+      const tb = standings(c), me = tb.find((x) => x.me);
+      if (T.idx >= st.group) {
+        if (me.in) { T.phase = 'ko'; T.rivals.push(...(st.size === 7 ? [tb.find((x) => x.in && !x.me).id] : T.koIds)); } else outcome = 'failed';
+      } else if (tb.filter((x) => !x.me && x.pts > me.pts + (st.group - T.idx) * 3).length >= st.pass) outcome = 'failed'; // ya no alcanza ni ganando todo
+    } else
     if (T.idx >= st.group) {
       if (T.pts >= st.need) T.phase = 'ko';
       else outcome = 'failed';
@@ -388,7 +421,7 @@ export function recordResult(c, res) {
   let season = null;
   if (outcome === 'promoted' || outcome === 'failed') { season = seasonAwards(c, st.name + (T.attempt > 1 ? ' · intento ' + T.attempt : ''), outcome === 'promoted' ? '🏆 Campeones' : '❌ Eliminados'); c.season = null; }
   else if (st.legend && c.legend.played % 5 === 0) { season = seasonAwards(c, 'Leyenda · partidos ' + (c.legend.played - 4) + '-' + c.legend.played, 'Racha ' + c.legend.streak); c.season = { stage: c.stage, attempt: T.attempt, st: {} }; }
-  let trophy = null;
+  let trophy = null; const tabla = tourSummary(c); // la tabla de ESTE torneo (antes de sortear el siguiente)
   if (outcome === 'promoted') {
     trophy = { stage: st.name, reward: st.reward, at: Date.now() };
     c.trophies.push(trophy);
@@ -399,7 +432,7 @@ export function recordResult(c, res) {
     startTour(c); // se repite el torneo con otro sorteo
   }
   const next = nextFixture(c);
-  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, rival, money, revengeDone, rvBefore, season, settle });
+  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, tabla, rival, money, revengeDone, rvBefore, season, settle });
   return { kind: outcome, win, draw, xpGain, money, trophy, news, next, season, revengeDone, settle };
 }
 
@@ -446,7 +479,7 @@ export function makeNews(c, o) {
     wall: fanWall(c, o),
     home: club, away: rv, scorers: o.res.scorers || [], mvp: o.res.mvpName || null, curio, money: o.money,
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
-    table: tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
+    table: o.tabla || tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
     season: o.season || null, revenge: !!o.revengeDone, polemica,
     extra: o.settle && Array.isArray(o.settle.lines) ? o.settle.lines.slice(0, 6) : [],
     meters: { fame: c.fame, moral: c.moral, board: c.board }, streak: c.streak | 0,
@@ -482,6 +515,7 @@ export function validateCareer(o) {
     o.legend = o.legend || { streak: 0, best: 0, played: 0 };
     const up = o.up && typeof o.up === 'object' ? o.up : {}; o.up = {};
     for (const u of UPGRADES) o.up[u.k] = clamp(Math.round(+up[u.k] || 0), 0, UP_MAX);
+    if (o.tour.fmt === 2 && !(Array.isArray(o.tour.teams) && Array.isArray(o.tour.sim) && Array.isArray(o.tour.koIds) && Array.isArray(o.tour.results) && o.tour.teams.concat(o.tour.koIds).every((id) => teamById(id)) && o.tour.sim.every((d) => Array.isArray(d) && d.every((g) => Array.isArray(g) && g.length === 4)))) startTour(o); // tabla dañada: se vuelve a sortear
     if (o.tour.idx > o.tour.rivals.length) o.tour.idx = 0;
     const rv = o.rivalry && typeof o.rivalry === 'object' ? o.rivalry : {}; o.rivalry = {};
     for (const id in rv) if (teamById(id) && rv[id]) o.rivalry[id] = { lost: clamp(Math.round(+rv[id].lost || 0), 0, 999), won: clamp(Math.round(+rv[id].won || 0), 0, 999) };

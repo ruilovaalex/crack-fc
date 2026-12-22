@@ -1,5 +1,5 @@
 // Música del menú: una cumbia alegre hecha por código (sin archivos). Suena en menús y sala; se apaga en el partido.
-import { audioCtx } from './audio.js';
+import { audioCtx, getVol } from './audio.js';
 
 const BPM = 102, STEP = 60 / BPM / 4; // semicorcheas
 // La menor · Re menor · Sol · Do  /  La menor · Fa · Mi · La menor
@@ -14,6 +14,7 @@ const MEL = [
 ];
 const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+let musG = null; export function musicVol() { if (musG) musG.gain.value = getVol('m'); }
 let out = null, timer = null, step = 0, nextT = 0, on = false, noiseBuf = null;
 function ctx() { const a = audioCtx(); return a && a.AC ? a : null; }
 
@@ -68,7 +69,7 @@ export function musicOn(want) {
   const a = ctx(); if (!a) return;
   const { AC, master } = a;
   if (!out) {
-    out = AC.createGain(); out.gain.value = 0.0001; out.connect(master);
+    out = AC.createGain(); out.gain.value = 0.0001; const mv = musG = AC.createGain(); mv.gain.value = getVol('m'); out.connect(mv).connect(master);
     noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   if (want === on) return;

@@ -48,17 +48,17 @@ export function pickFall(f, p) { const v = Math.hypot(p.vx, p.vz), fw = v > 0.5 
 // arco del cuerpo en el aire cuando le barren las piernas (se suma aparte: la altura en el piso la corrige floorFix)
 export const fallAir = (f, at) => { const T = 0.34, q = at / T; return f.fallA > 0 && q < 1 ? f.fallA * 4 * q * (1 - q) : 0; };
 export function fallPose(f, at, t) {
-  const q = ss(at / 0.26), m = Math.sin(t * 7) * 0.12 * clamp((at - 0.3) * 4, 0, 1), roll = f.fall === 0 && f.fallV > 5 ? ss((at - 0.18) / 0.5) * Math.PI * 2 * f.fallS : 0;
-  if (f.fall === 3) { // le barren las piernas corriendo: vuela de frente, cae de hombro, rueda y se agarra la canilla
-    const fly = ss(at / 0.3), r3 = ss((at - 0.26) / 0.42), g = ss((at - 0.6) / 0.25), s = f.fallS;
-    return { tz: -1.5 * fly + 0.1 * g, px: 0.4 * fly, py: -0.5 * fly, tx: 0.25 * s * fly * (1 - r3), ty: r3 * Math.PI * 1.5 * s, lL: 0.75 * fly - 0.3 * r3 + 0.6 * g + m, lR: -0.65 * fly + 0.6 * r3 + 0.9 * g - m, kL: -0.7 * fly - 0.7 * g, kR: -1.0 * fly - 0.6 * g, aL: 2.5 * fly - 1.1 * g, aR: 2.2 * fly - 1.0 * g, eL: 0.4 + 0.8 * g, eR: 0.6 + 0.7 * g };
+  const q = ss(at / 0.26), m = Math.sin(t * 7) * 0.12 * clamp((at - 0.3) * 4, 0, 1), ro = f.fall === 0 && f.fallV > 5 ? 0.75 * f.fallS * ss((at - 0.16) / 0.22) * (1 - ss((at - 0.45) / 0.35)) : 0; // se ladea al deslizarse y se acomoda (nada de trompos)
+  if (f.fall === 3) { // le barren las piernas corriendo: vuela de frente, cae de hombro, queda de costado y se agarra la canilla
+    const fly = ss(at / 0.3), r3 = ss((at - 0.26) / 0.3), g = ss((at - 0.6) / 0.25), s = f.fallS;
+    return { tz: -1.5 * fly + 0.1 * g, px: 0.4 * fly, py: -0.5 * fly, tx: 0.25 * s * fly * (1 - r3), ty: 0, ro: 1.25 * s * r3 * (1 - 0.45 * g), lL: 0.75 * fly - 0.3 * r3 + 0.6 * g + m, lR: -0.65 * fly + 0.6 * r3 + 0.9 * g - m, kL: -0.7 * fly - 0.7 * g, kR: -1.0 * fly - 0.6 * g, aL: 2.5 * fly - 1.1 * g, aR: 2.2 * fly - 1.0 * g, eL: 0.4 + 0.8 * g, eR: 0.6 + 0.7 * g };
   }
   if (f.fall === 4) { // lo enganchan casi parado: cae sentado y apoya las manos atrás
     const k = ss((at - 0.3) / 0.3); return { tz: 0.95 * q + 0.35 * k, px: -0.25 * q, py: -0.6 * q, tx: 0.12 * f.fallS * q, lL: 1.25 * q - 0.25 * k + m, lR: 0.95 * q - 0.2 * k, kL: -0.75 * q, kR: -1.15 * q, aL: -1.05 * q, aR: -0.95 * q, eL: 0.2, eR: 0.3 };
   }
   if (f.fall === 1) return { tz: 1.45 * q, px: -0.3 * q, py: -0.52 * q, tx: 0, lL: 0.7 * q + m, lR: 0.35 * q - m, kL: -1.0 * q, kR: -0.4 * q, aL: -1.0 * q, aR: -0.8 * q, eL: 0.6, eR: 0.4 }; // de espaldas
   if (f.fall === 2) return { tz: -0.25 * q, px: 0, py: -0.62 * q, tx: 1.4 * q * f.fallS, lL: 0.6 * q + m, lR: 0.95 * q - m, kL: -1.1 * q, kR: -1.5 * q, aL: 1.3 * q, aR: 0.9 * q, eL: 1.2, eR: 1.3 }; // de costado, se agarra la pierna
-  return { tz: -1.45 * q, px: 0.35 * q, py: -0.5 * q + Math.abs(Math.sin(roll / 2)) * 0.1, tx: 0, ty: roll, lL: 0.3 * q + m, lR: -0.2 * q - m, kL: -0.5 * q, kR: -0.3 * q, aL: 2.4 * q, aR: 2.6 * q, eL: 0.7, eR: 0.5 }; // de frente; si iba rápido, rueda
+  return { tz: -1.45 * q, px: 0.35 * q, py: -0.5 * q, tx: 0, ty: 0, ro, lL: 0.3 * q + m, lR: -0.2 * q - m, kL: -0.5 * q, kR: -0.3 * q, aL: 2.4 * q, aR: 2.6 * q, eL: 0.7, eR: 0.5 }; // de frente; si iba rápido, se desliza
 }
 // después de barrerse: sentado de lado, apoya la mano, mete la pierna y sube; si fue falta, abre los brazos
 export function slideUp(at) {
@@ -86,4 +86,60 @@ export function floorFix(rx, ry, rz, ty, lL, kL, lR, kR, lying) {
   let m = Math.min(0.95 * uy - 0.13 * g, 1.45 * uy - 0.15 * g, 1.9 * uy - 0.1 * g);
   for (const [a, k] of [[lL, kL], [lR, kR]]) m = Math.min(m, uy * (HIP - L1 * Math.cos(a)) + ux * L1 * Math.sin(a) - 0.06, uy * (HIP - L1 * Math.cos(a) - L2 * Math.cos(a + k)) + ux * (L1 * Math.sin(a) + L2 * Math.sin(a + k)) - 0.06);
   return lying ? -m : Math.max(ty, -m);
+}
+
+// PASOS CON APOYO REAL: cada pie se planta en el pasto, el cuerpo pasa por encima y luego el pie se recoge.
+// Sirve en cualquier dirección (adelante, de espaldas, de lado) y también parado (pies quietos, el peso cambia de pierna).
+const mixN = (a, b, k) => a + (b - a) * k;
+export function gaitLen(v, side, back, run) { return clamp(0.75 + 0.27 * v, 0.9, 3) * (1 - 0.42 * side) * (1 - 0.3 * back) * (run === 2 ? 0.74 : run === 1 || run === 3 ? 1.07 : 1); } // metros por cada dos pasos
+const GO = { lL: 0, kL: 0, lR: 0, kR: 0, xL: 0, xR: 0, pL: 0, pR: 0, y: 0 };
+export function gait(th, vx, vz, C, T, legL, legR, down, turn, K) { // K: regate en curso (mueve los pies y la cadera) // T: inclinación y posición del cuerpo
+  const V = Math.hypot(vx, vz), g = clamp(V / 0.8, 0, 1), cx = V > 0.01 ? vx / V : 1, cz = V > 0.01 ? vz / V : 0, D = clamp(0.64 - 0.042 * V, 0.3, 0.6), len = D * C, o = GO;
+  const cX = Math.cos(T.rx), sX = Math.sin(T.rx), cZ = Math.cos(T.rz), sZ = Math.sin(T.rz), H = 0.972 - 0.02 * g - 0.0065 * V - down, bob = -Math.cos(2 * th) * (-0.02 + 0.007 * V) * g;
+  o.y = H + bob - HIP * cZ * cX; const ry = T.ry || 0, cY = Math.cos(ry), sY = Math.sin(ry), mg = clamp(V / 1.5, 0, 1), hx = T.x - HIP * sZ, hz = T.z + sX * HIP * cZ;
+  for (const s of [-1, 1]) {
+    const leg = s < 0 ? legL : legR, z0 = leg.position.z; let p = th / (2 * Math.PI) - (s < 0 ? 0.5 : 0) + D / 2; p -= Math.floor(p); let d, y = 0.07, pit;
+    if (p < D) { const k = p / D; d = len * (0.44 - k); const u = ss((k - 0.55) / 0.45); y += 0.085 * u * g; pit = (0.16 * (1 - ss(k / 0.25)) - 0.6 * u) * g; }
+    else { const k = (p - D) / (1 - D), e = k * k * (3 - 2 * k), m = -0.5 * C * (1 - D); d = -0.56 * len + len * e + m * k * (2 * k * k - 3 * k + 1); y += 0.085 * (1 - k) * g + Math.sin(Math.PI * Math.pow(k, 0.8)) * ((0.05 + 0.042 * V) * g + 0.05 * turn * (1 - g)); pit = mixN(-0.6 - 0.05 * V, 0.16, ss((k - 0.15) / 0.8)) * g; }
+    d *= g; const sp = s * mixN(0.13, 0.085, clamp(V / 5, 0, 1)); let px = hx * mg * 0.9 + d * cx + 0.03 * (1 - g) * s + sp * sY, pz = hz * mg * 0.6 + d * cz + sp * cY;
+    if (K) { const F = s < 0 ? K.L : K.R; px += F[0] * cY + F[2] * sY; pz += -F[0] * sY + F[2] * cY; y += F[1]; pit -= F[1] * 0.9; }
+    // cadera de esta pierna en el mundo del jugador, y objetivo visto desde el cuerpo inclinado
+    const jx = -HIP * sZ * cY + z0 * sY, jz = HIP * sZ * sY + z0 * cY, ax = T.x + jx, ay = o.y + HIP * cZ * cX - jz * sX, az = T.z + HIP * cZ * sX + jz * cX, wx = px - ax, wy = y - ay, wz = pz - az, y1 = wy * cX + wz * sX, z1 = -wy * sX + wz * cX, x1 = wx * cY - z1 * sY, zl = wx * sY + z1 * cY, x = x1 * cZ + y1 * sZ, yl = Math.min(-0.3, -x1 * sZ + y1 * cZ);
+    const yy = Math.hypot(yl, zl), q = clamp(Math.hypot(x, yy), 0.4, L1 + L2 - 0.004), a = Math.atan2(x, yy) + Math.acos(clamp((L1 * L1 + q * q - L2 * L2) / (2 * L1 * q), -1, 1)), kn = Math.acos(clamp((L1 * L1 + L2 * L2 - q * q) / (2 * L1 * L2), -1, 1)) - Math.PI, ab = -Math.atan2(zl, -yl);
+    if (s < 0) { o.lL = a; o.kL = kn; o.xL = ab; o.pL = pit - T.rz - a - kn; } else { o.lR = a; o.kR = kn; o.xR = ab; o.pR = pit - T.rz - a - kn; }
+  }
+  return o;
+}
+
+// REGATES: cada uno es un recorrido continuo de pies, cadera, hombros, brazos y balón (nada de poses fijas).
+// q: avance 0 a 1 · s: pie que trabaja (-1 izquierdo, 1 derecho) · d: lado hacia el que sale · v: variante
+export const TRICK = { 4: { T: 0.4, tp: 0.15 }, 5: { T: 0.27, tp: 0.11 }, 6: { T: 0.55, tp: 0.15 }, 23: { T: 0.45, tp: 0.2 }, 24: { T: 0.2, tp: 0.07 } };
+const bump = (q, a, c, b) => ss((q - a) / (c - a)) * (1 - ss((q - c) / (b - c))), K0 = () => ({ L: [0, 0, 0], R: [0, 0, 0], hx: 0, hy: 0, hz: 0, rx: 0, ry: 0, rz: 0, tw: 0, hd: 0, w: 0, aL: 0, aR: 0, eL: 0.6, eR: 0.6, oL: 0, oR: 0, bx: 0, bz: 0, s: 1 });
+export function trick(st, q, s, d, v, fwd) {
+  const o = K0(); q = clamp(q, 0, 1); o.s = s; const F = s < 0 ? o.L : o.R, G = s < 0 ? o.R : o.L, env = bump(q, 0, 0.45, 1.05);
+  if (st === 23) { // bicicleta: el pie rodea el balón por delante y el cuerpo se va con él; después sale al otro lado
+    const one = (A, s1, a, b, inv) => { const u = clamp((q - a) / (b - a), 0, 1), h = Math.sin(Math.PI * u), c = inv ? 1 - u : u; A[0] += 0.34 * h; A[1] += 0.26 * Math.pow(h, 0.8); A[2] += s1 * (-0.17 * Math.sin(Math.PI * clamp(c * 1.7, 0, 1)) * h + 0.36 * bump(c, 0.3, 0.72, 1.12) * Math.sqrt(h)); return h; };
+    let h1, h2 = 0; if (v === 2) { h1 = one(F, s, 0, 0.56, false); h2 = one(G, -s, 0.46, 1, false); } else h1 = one(F, s, 0.04, 0.86, v === 1);
+    const side = v === 2 ? bump(q, 0.05, 0.36, 0.62) - bump(q, 0.45, 0.8, 1.1) : v === 1 ? bump(q, 0, 0.3, 0.7) - 0.5 * bump(q, 0.5, 0.8, 1.1) : bump(q, 0.15, 0.6, 0.95) - 0.35 * bump(q, 0, 0.18, 0.4);
+    o.hz = s * 0.13 * side; o.rx = s * 0.24 * side; o.tw = -s * 0.42 * side; o.hd = s * 0.25 * side; o.hy = 0.085 * env; o.rz = -0.12 * env;
+    o.w = env; o.aL = 0.25 - s * 0.55 * side; o.aR = 0.25 + s * 0.55 * side; o.oL = 0.75 + 0.3 * s * side; o.oR = 0.75 - 0.3 * s * side; o.eL = o.eR = 0.7; o.bx = 0.05 * h1 + 0.05 * h2; o.bz = -s * 0.05 * side;
+  } else if (st === 4) { // amague de cuerpo: paso largo a un lado con caída de hombro y vuelve
+    const a = bump(q, 0, 0.42, 0.95), b = bump(q, 0.5, 0.82, 1.15), k = v === 1 ? 0.8 : 1;
+    F[2] += s * 0.3 * k * a; F[0] += 0.12 * a; F[1] += 0.1 * bump(q, 0, 0.2, 0.42) + 0.08 * bump(q, 0.55, 0.75, 1);
+    o.hz = s * (0.19 * k * a - 0.06 * b); o.rx = s * (0.26 * a - 0.2 * b); o.tw = s * (0.38 * a - 0.35 * b) * (v === 1 ? -1 : 1); o.hd = -s * 0.3 * a; o.hy = 0.13 * a + 0.04 * b; o.rz = -0.16 * a - 0.1 * b;
+    o.w = env; o.aL = 0.3 + s * 0.6 * a; o.aR = 0.3 - s * 0.6 * a; o.oL = 0.55 + (s < 0 ? 0.1 : 0.55) * a; o.oR = 0.55 + (s > 0 ? 0.1 : 0.55) * a; o.eL = o.eR = 0.85; o.bz = s * 0.06 * a;
+  } else if (st === 5) { // sale disparado: de lado (elástico o croqueta) o de frente (arrancón)
+    const a = bump(q, 0, 0.4, 1.25), l = 1 - fwd, A = d < 0 ? o.L : o.R, B = d < 0 ? o.R : o.L, pre = bump(q, 0, 0.2, 0.45), out = bump(q, 0.25, 0.6, 1.1);
+    if (v === 1) { B[2] += d * 0.2 * l * bump(q, 0, 0.32, 0.7); B[1] += 0.07 * pre; A[2] += d * 0.12 * l * out; A[1] += 0.08 * bump(q, 0.35, 0.6, 0.95); } // croqueta: de un pie al otro
+    else { B[2] += (-d * 0.14 * pre + d * 0.26 * out) * l; B[1] += 0.1 * bump(q, 0, 0.35, 0.8); B[0] += 0.18 * a * l; A[2] += d * 0.14 * l * out; }
+    o.hz = d * (0.13 * out - 0.05 * pre) * l; o.rx = d * (0.34 * out - 0.14 * pre) * l; o.tw = -d * 0.35 * (out - pre) * l; o.hd = -d * 0.2 * out * l; o.hy = (0.1 + 0.03 * fwd) * a; o.rz = -(0.12 + 0.24 * fwd) * a;
+    o.w = a * (1 - 0.7 * fwd); o.aL = 0.2 - d * 0.5 * out; o.aR = 0.2 + d * 0.5 * out; o.oL = 0.5 + (d > 0 ? 0.6 : 0) * out; o.oR = 0.5 + (d < 0 ? 0.6 : 0) * out; o.eL = o.eR = 0.8;
+    o.bz = d * (-0.12 * pre + 0.13 * out) * l * (v === 1 ? 0.6 : 1); o.bx = 0.1 * out * fwd;
+  } else if (st === 6) { // ruleta: pisa el balón, gira sobre ese pie y lo arrastra con el otro
+    const g = clamp((q - 0.1) / 0.84, 0, 1); o.ry = -s * Math.PI * 2 * (0.35 * g + 0.65 * ss(g));
+    const p1 = bump(q, 0, 0.2, 0.44), p2 = bump(q, 0.4, 0.62, 0.9); F[0] += 0.3 * p1; F[1] += 0.2 * p1; G[0] += -0.05 * p2 + 0.18 * p2; G[1] += 0.19 * p2;
+    o.hy = 0.1 * env; o.rz = -0.1 * env; o.rx = -s * 0.1 * env; o.tw = -s * (0.4 * bump(q, 0, 0.22, 0.6) - 0.3 * bump(q, 0.5, 0.8, 1.1)); o.hd = s * 0.55 * bump(q, 0.15, 0.5, 0.9);
+    o.w = env; const c = bump(q, 0.1, 0.5, 0.95); o.aL = 0.2 + 0.2 * p1; o.aR = 0.2 + 0.2 * p2; o.oL = o.oR = 1.15 - 0.35 * c; o.eL = o.eR = 0.45 + 0.5 * c; o.bx = -0.3 * bump(q, 0.12, 0.42, 0.85); o.bz = s * 0.16 * bump(q, 0.2, 0.5, 0.85);
+  } else { const a = bump(q, 0, 0.4, 1); F[0] += 0.16 * a; F[1] += 0.03 * a; o.hy = 0.02 * a; o.tw = -s * 0.1 * a; } // toque de conducción
+  return o;
 }

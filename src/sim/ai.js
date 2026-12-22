@@ -1,7 +1,7 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
 import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint } from './match.js';
-import { TUNE } from './tune.js';
+import { TUNE, gkSkill } from './tune.js';
 const smartOn = (t) => TUNE.aiSmart === 1 || (TUNE.aiSmart === 2 && t === 0) || (TUNE.aiSmart === 3 && t === 1);
 
 const goalX = (t) => sgOf(t) * L;
@@ -13,6 +13,7 @@ function setMove(p, tx, tz, sprint, stopDist = 0.6) {
   const dx = tx - p.x, dz = tz - p.z, d = hyp(dx, dz);
   if (d < stopDist || !Number.isFinite(d)) { p.in.x = 0; p.in.z = 0; p.in.sp = 0; return d; }
   p.in.x = dx / d; p.in.z = dz / d; p.in.sp = sprint && p.stam > 0.15 ? 1 : 0;
+  p.ai.mt = [tx, tz, sprint, stopDist];
   return d;
 }
 
@@ -58,15 +59,23 @@ export function botThink(m, p, dt) {
   ai.t -= dt;
   if (ai.t > 0) return;
   ai.t = 0.08 + (1 - Math.min(1, s)) * 0.22 + r() * 0.05;
-  p.press = 0;
+  p.press = 0; p.ai.look = 0;
   if (p.role === 'POR') { keeperThink(m, p, s); return; }
   const carrier = b.owner >= 0 ? m.P[b.owner] : null;
   if (carrier === p) { withBall(m, p, s); return; }
   if (!carrier && airPlay(m, p, s)) return;
   if (p.runT > 0 && p.runTo && (!carrier || carrier.t === p.t)) { setMove(p, p.runTo[0], p.runTo[1], true, 0.8); return; } // le pidieron que pique
-  if (carrier && carrier.t === p.t) { shape(m, p, s, true); return; }
-  if (isChaser(m, p)) { chase(m, p, s, carrier); return; }
-  shape(m, p, s, false);
+  if (carrier && carrier.t === p.t) { shape(m, p, s, true); calm(p); p.ai.mtAt = m.elapsed; return; }
+  if (isChaser(m, p) || (!carrier && b.passTo === p.i)) { chase(m, p, s, carrier); return; }
+  // pase en el aire o rodando: el que no va a buscarlo sigue con lo que hacía (antes cambiaba de rumbo en cada pase y giraba como trompo)
+  if (!carrier && p.ai.mt && b.passTo >= 0 && m.elapsed - (p.ai.mtAt || 0) < 1.1) { const q = p.ai.mt; setMove(p, q[0], q[1], q[2], q[3]); calm(p); return; }
+  shape(m, p, s, false); calm(p); p.ai.mtAt = m.elapsed;
+}
+// cerca de su sitio: pasos cortos y mirando el balón, como un jugador de verdad (no gira el cuerpo para cada pasito)
+function calm(p) {
+  if (p.in.sp || !p.ai.mt) return;
+  const d = hyp(p.ai.mt[0] - p.x, p.ai.mt[1] - p.z); if (d > 4.5) return;
+  p.ai.look = 1; const k = clamp(d / 3, 0.4, 0.8); p.in.x *= k; p.in.z *= k;
 }
 
 // BALÓN AÉREO: los 1-2 más cercanos de cada equipo van a disputarlo; el resto ataca/marca el área en los centros
@@ -97,53 +106,52 @@ function airPlay(m, p, s) {
 
 /* ---------- portero ---------- */
 function keeperThink(m, p, s) {
-  const b = m.ball, r = m.rng, sg = sgOf(p.t);
-  const ox = ownX(p.t);
+  const b = m.ball, r = m.rng, sg = sgOf(p.t), ox = ownX(p.t), A = p.ai, Q = gkSkill(p.lv);
+  A.t = 0.05 + r() * 0.03; // mira la jugada seguido; lo que cambia con el nivel es cuánto tarda en reaccionar y cuánto se equivoca
   if (b.owner === p.i) {
     if (b.hold && b.holdT < 0.7 + (1.1 - s) * 0.6) { p.in.x = p.in.z = 0; return; }
     const q = bestPass(m, p, s, true);
-    if (q && q.score > -1) p.intent = { k: 'pass', target: q.q.i, long: q.d > 18, c: 0.5 };
+    if (q && q.score > -1 && !(b.hold && b.holdT < 2.2 && q.d > 18 && Q.k > 0.4)) p.intent = { k: 'pass', target: q.q.i, long: q.d > 18, c: 0.5 };
+    else if (b.hold && b.holdT < 2.4) { p.in.x = p.in.z = 0; } // nadie libre: aguanta el balón y espera
     else p.intent = { k: 'shot', c: 0.7, dir: Math.atan2(-p.z * 0.3, sg) };
     return;
   }
-  const carrier = b.owner >= 0 ? m.P[b.owner] : null;
-  if (!carrier && b.cross && b.cross.t !== p.t && (b.y > 1.4 || b.vy > 2)) { // centro al área: salir a cortarlo si llego
+  const carrier = b.owner >= 0 ? m.P[b.owner] : null, riv = carrier && carrier.t !== p.t;
+  const opps = m.P.filter((q) => q.t !== p.t && q.stun <= 0 && !(q.outT > 0)), dOppTo = (x, z) => Math.min(99, ...opps.map((q) => hyp(q.x - x, q.z - z)));
+  // error de ubicación y de cálculo: se queda fijo un rato (una idea equivocada, no un temblor)
+  if (!(A.gkE > m.elapsed)) { A.gkE = m.elapsed + 1.4 + r(); A.ez = (r() + r() - 1) * Q.pos; A.eo = (r() + r() - 1) * Q.pos; A.et = (r() - 0.35) * Q.time; }
+  const spd = hyp(b.vx, b.vz), shotOn = b.shot && b.lastTouch >= 0 && m.P[b.lastTouch].t !== p.t;
+
+  // 1) CENTRO AL ÁREA: sale a cortarlo solo si cree que llega antes que el rival
+  if (!carrier && b.cross && b.cross.t !== p.t && (b.y > 1.4 || b.vy > 2)) {
     const pl = aerialPlan(m, p, 1.2, 2.45);
-    if (pl && Math.abs(pl.x - ox) < AREA_X && Math.abs(pl.z) < AREA_Z) {
-      const dOpp = Math.min(...m.P.filter((q) => q.t !== p.t).map((q) => hyp(q.x - pl.x, q.z - pl.z)));
-      if (hyp(pl.x - p.x, pl.z - p.z) < dOpp * (0.9 + 0.3 * Math.min(1, s)) + 1) { p.aer = { mode: 'gk', exp: m.elapsed + 1.3, err: 0 }; setMove(p, pl.x, pl.z, true, 0.15); return; }
+    if (pl && Math.abs(pl.x - ox) < AREA_X && Math.abs(pl.z) < AREA_Z && hyp(pl.x - p.x, pl.z - p.z) < dOppTo(pl.x, pl.z) * (0.75 + 0.45 * Q.aggr) + 0.8 + A.et) { p.aer = { mode: 'gk', exp: m.elapsed + 1.3, err: 0 }; setMove(p, pl.x, pl.z, true, 0.15); return; }
+  }
+  // 2) BALÓN SUELTO (rebote o pase a la espalda): sale si gana la carrera; el bueno sale más lejos y calcula mejor
+  if (!carrier && !(shotOn && spd > 12)) {
+    const [mx, mz] = meetPoint(b, p), dMe = hyp(mx - p.x, mz - p.z), far = sg * (mx - ox);
+    const box = far < AREA_X && Math.abs(mz) < 8;
+    if (far < AREA_X + 1 + 7 * Q.aggr && Math.abs(mz) < AREA_Z + 3 && !(b.passTo >= 0 && m.P[b.passTo].t === p.t && !box)) {
+      const tMe = dMe / 7.2 + 0.06 + A.et, tOpp = dOppTo(mx, mz) / 7.6, dMate = Math.min(99, ...m.P.filter((q) => q.t === p.t && q !== p).map((q) => hyp(q.x - mx, q.z - mz)));
+      const go = A.rush > m.elapsed && A.rushK === 1;
+      if ((tMe < tOpp + (box ? 0.08 : -0.1) || go) && dMe < dMate + (box ? 2.5 : 0.5)) {
+        if (!go) { A.rush = m.elapsed + 0.35; A.rushK = 1; } // decidido: no se arrepiente a medio camino
+        setMove(p, mx, mz, true, 0.12);
+        if (dMe < 2 && dMe > 0.8 && dOppTo(b.x, b.z) < 1.6 && b.y < 0.8 && r() < Q.k * 0.5) p.intent = { k: 'dive', dz: b.z - p.z, dur: 0.22 }; // se tira a los pies
+        return;
+      }
     }
   }
-  const dBall = hyp(b.x - p.x, b.z - p.z);
-  const ballInArea = Math.abs(b.x - ox) < AREA_X && Math.abs(b.z) < 8;
-  // ARQUERO LÍBERO: balón suelto o pase largo cerca de su área y él llega primero → sale (fuera del área juega con los pies)
-  if (!carrier && !(b.shot && b.lastTouch >= 0 && m.P[b.lastTouch].t !== p.t && hyp(b.vx, b.vz) > 12)) {
-    const [mx, mz] = meetPoint(b, p);
-    if (sg * (mx - ox) < AREA_X + 7 && Math.abs(mz) < AREA_Z + 3) {
-      const dMe = hyp(mx - p.x, mz - p.z) / (1 + s * 0.15);
-      const dOpp = Math.min(...m.P.filter((q) => q.t !== p.t).map((q) => hyp(q.x - mx, q.z - mz)));
-      const dMate = Math.min(99, ...m.P.filter((q) => q.t === p.t && q !== p).map((q) => hyp(q.x - mx, q.z - mz)));
-      if (dMe < dOpp * 0.85 && dMe < dMate + 1.5) { setMove(p, mx, mz, true, 0.15); return; }
-    }
+  // 3) TIRO AL ARCO
+  if (b.shot && A.sh !== b.shot) { // lee cada tiro una sola vez
+    A.sh = b.shot; let hid = 0;
+    for (const q of m.P) if (q !== p && q.i !== b.shot.by && segDist(b.x, b.z, p.x, p.z, q.x, q.z) < 0.7) hid = 0.05; // le tapan la vista
+    A.rt = Q.react + hid + r() * 0.05; A.se = (r() + r() - 1) * Q.read; A.frozen = r() < Q.freeze;
   }
-  // balón suelto en el área y nadie del rival más cerca: salir a por él
-  if (!carrier && ballInArea && hyp(b.vx, b.vz) < 12) {
-    const nearestOpp = Math.min(...m.P.filter((q) => q.t !== p.t).map((q) => hyp(q.x - b.x, q.z - b.z)));
-    if (nearestOpp > dBall * 0.8) { setMove(p, b.x, b.z, true, 0.2); return; }
-  }
-  // tiro hacia la portería: predecir dónde cruza
-  // reacción: tarda un poco en leer el tiro (menos cuanto mejor es)
-  const react = 0.07 + (1.1 - Math.min(1.1, s)) * 0.12;
-  const fresh = b.shot && m.elapsed - b.shot.t < react;
-  const toward = b.vx * -sg > 4 && hyp(b.vx, b.vz) > 9 && !carrier && !fresh;
-  // ubicarse en el ángulo: sobre la línea entre el balón y el centro del arco; más adelante cuanto más cerca está el balón
-  const gbx = b.x - ox, gbz = b.z, gbl = Math.hypot(gbx, gbz) || 1;
-  const out0 = clamp(1.0 + (1 - Math.min(1, gbl / 30)) * 1.3, 1.0, 2.3);
-  let tz = clamp(b.z * 0.22 + gbz / gbl * out0 * 0.55, -(GW - 0.4), GW - 0.4);
-  let tx = ox + sg * Math.max(1.0, Math.abs(gbx) / gbl * out0 * 0.85);
-  if (toward) {
-    // la curva se lee tarde: al principio el portero ve casi solo la línea recta
-    const readK = b.shot ? clamp((m.elapsed - b.shot.t - 0.12) / 0.45, 0, 1) : 1;
+  const fresh = b.shot && m.elapsed - b.shot.t < (A.rt || 0.12);
+  if (fresh && shotOn) { p.in.x = p.in.z = 0; return; } // plantado mientras lee
+  if (b.vx * -sg > 4 && spd > 9 && !carrier) {
+    const readK = b.shot ? clamp((m.elapsed - b.shot.t - 0.12) / 0.45, 0, 1) : 1; // la curva se lee tarde
     let px = b.x, pz = b.z, py = b.y, vy = b.vy, vx = b.vx, vz = b.vz, sp = b.spin * readK, tt = 0;
     for (let i = 0; i < 60 && sg * (px - p.x) > 0; i++) {
       const h = 0.03;
@@ -152,33 +160,42 @@ function keeperThink(m, p, s) {
       px += vx * h; pz += vz * h; tt += h;
       const nvx = vx + -vz * sp * 0.65 * h, nvz = vz + vx * sp * 0.65 * h; vx = nvx; vz = nvz; sp *= Math.exp(-0.45 * h);
     }
-    pz += (r() - 0.5) * 2 * (1.3 - Math.min(1, s)) * 1.4;
-    tz = clamp(pz, -(GW + 0.4), GW + 0.4);
-    // a veces hasta el mejor portero se queda clavado
-    if (!p.ai.shotSeen || p.ai.shotSeen !== b.shot) { p.ai.shotSeen = b.shot; p.ai.frozen = r() < 0.015 + 0.045 * (1.1 - Math.min(1.1, s)); }
-    if (p.ai.frozen) { p.in.x = p.in.z = 0; return; }
-    const need = Math.abs(tz - p.z) - 0.6; // lo que falta además del alcance estirado
-    const dv = 8 + p.at.gk / 40;
-    if (need > 0.3 && Math.abs(pz) < GW + 0.7 && tt < need / dv + 0.14) {
-      p.intent = { k: 'dive', dz: tz - p.z, dur: clamp(need / dv + 0.1, 0.2, 0.45) };
-    }
+    const real = pz; pz += (A.se || 0) * clamp(tt / 0.35, 0.25, 1); // el error de cálculo se achica cuando el balón ya está encima
+    const tz = clamp(pz, -(GW + 0.4), GW + 0.4);
+    if (A.frozen && b.shot) { p.in.x = p.in.z = 0; return; }
+    if (Math.abs(real) > GW + 1.1 || (b.shot && py > 3.4)) { setMove(p, p.x, clamp(tz, -GW, GW), false, 0.3); p.in.x *= 0.4; p.in.z *= 0.4; return; } // se va afuera: la acompaña con la vista
+    const need = Math.abs(tz - p.z) - 0.6, dv = 8 + p.at.gk / 40; // lo que falta además del alcance estirado
+    if (need > 0.3 && Math.abs(pz) < GW + 0.7 && tt < need / dv + 0.14) p.intent = { k: 'dive', dz: tz - p.z, dur: clamp(need / dv + 0.1, 0.2, 0.45) };
     setMove(p, p.x, tz, false, 0.1);
-    p.in.x *= 0.7; p.in.z *= 0.7; // paso lateral de portero (~4 m/s), no sprint
+    p.in.x *= 0.55 + 0.25 * Q.k; p.in.z *= 0.55 + 0.25 * Q.k; // paso lateral de arquero, no carrera
     return;
   }
-  // mano a mano: salir a achicar
-  if (carrier && carrier.t !== p.t) {
-    const dc = hyp(carrier.x - ox, carrier.z);
-    if (dc < 15) {
-      const k = clamp((16 - dc) / 16, 0, 1) * (0.6 + 0.4 * Math.min(1, s));
-      const free1v1 = !m.P.some((q) => q.t === p.t && q !== p && sg * (q.x - ox) < sg * (carrier.x - ox) && hyp(q.x - carrier.x, q.z - carrier.z) < 5);
-      const out = 1.2 + k * (free1v1 ? 6.5 : 4.5);
-      tx = ox + sg * out; tz = clamp(carrier.z * out / Math.max(2, dc), -(GW + 1.5), GW + 1.5);
-      const dCar = hyp(carrier.x - p.x, carrier.z - p.z);
-      if (dCar < 1.8 && r() < 0.35 * s) p.intent = { k: 'dive', dz: carrier.z - p.z };
-    }
+  // 4) UBICARSE: en la bisectriz del ángulo que forman los dos palos con el balón
+  const gx = sg * (b.x - ox), u1 = hyp(gx, GW - b.z) || 1, u2 = hyp(gx, -GW - b.z) || 1, dx = -gx / u1 - gx / u2, dzz = (GW - b.z) / u1 + (-GW - b.z) / u2;
+  const dist = hyp(gx, b.z);
+  let out = dist > 34 && !riv ? 1.5 + 3.5 * Q.aggr : dist > 20 ? 1.3 + 0.6 * Q.aggr : clamp(1.1 + (20 - dist) * 0.09, 1.1, 2.4);
+  // el que lleva el balón puede tirar: plantado, sin regalar el globo
+  const arma = riv && dist < 21 && (carrier.chg === 1 || (carrier.ai && carrier.ai.ch));
+  // 5) MANO A MANO
+  if (riv && gx > 0) {
+    const cover = m.P.some((q) => q.t === p.t && q !== p && q.stun <= 0 && sg * (q.x - ox) < gx + 0.5 && segDist(b.x, b.z, ox, 0, q.x, q.z) < 2.6), dCar = hyp(b.x - p.x, b.z - p.z), loose = hyp(b.x - carrier.x, b.z - carrier.z);
+    if (!cover && dist < 9 + 6 * Q.aggr) {
+      if (arma && dCar > 2.4) { p.in.x = p.in.z = 0; return; } // va a patear: se planta y achica con el cuerpo
+      const push = (loose > 1.0 || A.rush > m.elapsed) && Q.k + 0.25 > r() ? 1 : 0; // el buen momento para salir: cuando se le va larga
+      if (push && !(A.rush > m.elapsed)) { A.rush = m.elapsed + 0.35; A.rushK = 2; }
+      out = dist > 8 ? clamp(1.3 + (15 - dist) * (0.08 + 0.2 * Q.aggr), 1.3, 3) : clamp(dist * (0.22 + 0.2 * Q.aggr), 1.2, 3.4); // lejos no se regala: le harían la vaselina
+      if (push && dist < 10) out = Math.max(out, Math.min(dist - 1, out + 2.4));
+      if (dCar < 2 && (loose > 0.85 || dCar < 1.3) && r() < 0.06 + 0.22 * Q.k) { p.intent = { k: 'dive', dz: b.z - p.z, dur: 0.24 }; return; } // tapa abajo
+    } else if (cover) out = Math.min(out, 1.9);
   }
-  setMove(p, tx, tz, hyp(tx - p.x, tz - p.z) > 2.5, 0.2);
+  out = Math.max(0.7, Math.min(out + (A.eo || 0), Math.max(0.8, gx - 0.8)));
+  const tx = ox + sg * out, k = clamp((gx - out) / Math.max(0.2, -dx), 0, 60);
+  let tz = clamp(b.z + dzz * k + (A.ez || 0), -(GW - 0.35), GW - 0.35);
+  if (gx < 3 && Math.abs(b.z) > GW) tz = Math.sign(b.z) * (GW - 0.6 - Q.pos * 0.4); // sin ángulo: pegado al primer palo
+  const d = hyp(tx - p.x, tz - p.z);
+  if (arma && d < 1) { p.in.x = p.in.z = 0; return; }
+  setMove(p, tx, tz, d > 3.5, 0.18);
+  if (d < 1.6) { p.in.x *= 0.6; p.in.z *= 0.6; } // pasos cortos para acomodarse
 }
 
 /* ---------- sin balón ---------- */
@@ -385,6 +402,7 @@ const alive = (q) => !(q.outT > 0);
 // APOYO: sin balón pero con el balón en mi equipo → buscar un espacio libre, a distancia de pase, sin tapar a los demás
 function smartSupport(m, p, s) {
   const b = m.ball, sg = sgOf(p.t), c = m.P[b.owner];
+  if (p.ai.sup && m.elapsed < (p.ai.supT || 0) && hyp(p.ai.sup[0] - p.x, p.ai.sup[1] - p.z) > 1) { const q = p.ai.sup; setMove(p, q[0], q[1], hyp(q[0] - p.x, q[1] - p.z) > 6, 0.8); return; } // ya eligió un espacio: va
   const opp = m.P.filter((q) => q.t !== p.t && alive(q)), mates = m.P.filter((q) => q.t === p.t && q !== p && q !== c && q.role !== 'POR' && alive(q));
   const [, hz] = homePos(p.t, p.s);
   const fwd = (TUNE.xRun && p.role === 'DEL') ? 19 : (TUNE.xRun && p.role === 'MED') ? 6 : ({ DEF: -8, MED: 3, DEL: 10 }[p.role] ?? 0);
@@ -402,7 +420,7 @@ function smartSupport(m, p, s) {
     if (p.ai.sup && hyp(tx - p.ai.sup[0], tz - p.ai.sup[1]) < 2) sc += 0.7; // no cambiar de idea cada rato
     if (!best || sc > best.sc) best = { sc, tx, tz };
   }
-  p.ai.sup = [best.tx, best.tz];
+  p.ai.sup = [best.tx, best.tz]; p.ai.supT = m.elapsed + 0.7;
   setMove(p, best.tx, best.tz, hyp(best.tx - p.x, best.tz - p.z) > 6, 0.8);
 }
 

@@ -2,7 +2,7 @@
 // Si un archivo no carga, se usa el sonido sintetizado de antes: el juego nunca se queda mudo.
 let AC = null, master = null, crowdG = null, ambSrc = null, noiseSrc = null, vol = 1;
 const BUF = {}; let loading = false;
-const FILES = ['amb', 'gol', 'copa', 'uy', 'tiro1', 'tiro2', 'pase1', 'pase2', 'palo', 'barrida', 'bote', 'caida', 'quite', 'click', 'ok'];
+const FILES = ['amb', 'gol', 'copa', 'uy', 'tiro1', 'tiro2', 'pase1', 'pase2', 'palo', 'barrida', 'bote', 'caida', 'quite', 'click', 'ok', 'papel'];
 const AMB_BASE = 0.3; let mood = 1;
 
 function loadAll() {
@@ -29,7 +29,7 @@ export function audioInit() {
   if (!AC) {
     try {
       AC = new (window.AudioContext || window.webkitAudioContext)();
-      master = AC.createGain(); master.gain.value = 0.9;
+      master = AC.createGain(); master.gain.value = 0.9 * VOLS.g; voiceG = AC.createGain(); voiceG.gain.value = 1.15 * VOLS.v * VOLS.g; voiceG.connect(AC.destination);
       const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
       master.connect(comp).connect(AC.destination);
       crowdG = AC.createGain(); crowdG.gain.value = 0.04; crowdG.connect(master);
@@ -43,7 +43,15 @@ export function audioInit() {
   }
   if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
 }
-export function setVolume(v) { vol = v; }
+// volúmenes de esta PC: g general, m música, v narrador (0 a 1). El narrador también baja con el general.
+let voiceG = null; const VOLS = { g: 1, m: 1, v: 1 };
+try { const s = JSON.parse(localStorage.getItem('crackfc.vol') || '{}'); for (const k in VOLS) if (Number.isFinite(s[k])) VOLS[k] = Math.max(0, Math.min(1, s[k])); } catch { /* */ }
+export const getVol = (k) => VOLS[k];
+export const voiceOut = () => voiceG;
+export function setVol(k, x) {
+  if (!(k in VOLS)) return; VOLS[k] = Math.max(0, Math.min(1, +x || 0)); try { localStorage.setItem('crackfc.vol', JSON.stringify(VOLS)); } catch { /* */ }
+  if (!AC) return; const t = AC.currentTime; master.gain.setTargetAtTime(0.9 * VOLS.g, t, 0.03); voiceG.gain.setTargetAtTime(1.15 * VOLS.v * VOLS.g, t, 0.03);
+}
 // efecto real: devuelve true si sonó (si no, el que llama usa el sintetizado)
 export function sfx(name, v = 1, rate = 1) {
   if (!AC || vol <= 0) return false;

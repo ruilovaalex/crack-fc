@@ -175,6 +175,9 @@ const MOVES = {
 export const MOVE_N = Object.keys(MOVES).length;
 export function resetJoints(f) { f.body.position.set(0, 0, 0); f.body.rotation.y = 0; f.chest.rotation.set(0, 0, 0); for (const l of [f.legL, f.legR]) { l.rotation.set(0, 0, 0); if (l.shin.foot) l.shin.foot.rotation.set(0, 0, 0); } for (const a of [f.armL, f.armR]) a.rotation.set(0, 0, 0); f.head.rotation.x = 0; }
 
+// en un gol, cada festejo tiene un remate propio: primero la seña elegida y después otra que le queda bien (así no se queda congelado)
+export const FINALE = { 0: 14, 1: 6, 2: 0, 3: 4, 4: 21, 5: 1, 6: 0, 8: 14, 11: 6, 14: 0, 18: 14, 19: 11, 20: 21, 21: 4, 22: 11 };
+export function festKind(kind, T) { const b = FINALE[kind]; return b == null || T < 2.4 ? kind : b; }
 // festejo: T = segundos desde que empezó. Si se está moviendo, corre festejando.
 export function celebrate(f, kind, T, n, v, dt, o = {}) {
   resetJoints(f); n = n | 0; const S = T * (0.94 + (n * 37 % 10) * 0.012) + (o.off || 0);

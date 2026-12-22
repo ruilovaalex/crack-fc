@@ -1,28 +1,37 @@
 // Equipos PARODIA (nombres inventados, no reales) y la escalera de la carrera.
 import { makeRng } from '../sim/const.js';
 
-// [nombre, corto, color1, color2, apodo, estrella]
+// [nombre, corto, color1, color2, apodo, estrella, [arquero, defensa, medio, medio]]
 const SERIE_A = [
-  ['Barcelona Guayasamín SC', 'BGS', '#f5d000', '#111111', 'El Ídolo del Astillero', 'Pepe Caicedo'],
-  ['Eléctrico Puerto Viejo', 'EPV', '#1d4ed8', '#ffffff', 'Los Bombillos', 'Kilowatt Mena'],
-  ['Liga Quitumbe', 'LQU', '#ffffff', '#1e3a8a', 'Los Albos del Chullo', 'Toño Arboleda'],
-  ['Independiente del Valle de los Chillos', 'IVC', '#111827', '#2563eb', 'Los Cantera', 'Kendry Junior'],
-  ['El Nacionalito', 'NAC', '#dc2626', '#1e3a8a', 'Los Rojos del Cuartel', 'Sargento Chalá'],
-  ['Aucas del Oriente', 'AUC', '#facc15', '#dc2626', 'Los Petroleros', 'Barril Quiñónez'],
-  ['Delfín de Manta Ray', 'DMR', '#facc15', '#1e40af', 'Los Atuneros', 'Atún Vera'],
-  ['Macará Ambato Fuerte', 'MAC', '#1e3a8a', '#0ea5e9', 'Los Corona', 'Celeste Paredes'],
-  ['Deportivo Cuenca Real', 'DCR', '#b91c1c', '#facc15', 'El Expreso Austral', 'Tranvía Ordóñez'],
-  ['Técnico Universitario Ambateño', 'TUA', '#ffffff', '#991b1b', 'Los Albos de la Fruta', 'Profe Lozada'],
-  ['Orense del Banano', 'ORB', '#16a34a', '#facc15', 'Los Bananeros', 'Racimo Montaño'],
-  ['Mushuc Runa del Cotopaxi', 'MRC', '#f97316', '#111111', 'Los Pijuyos', 'Ponchito Tituaña'],
-  ['Olmedo Chimborazo', 'OLM', '#facc15', '#b91c1c', 'El Ciclón Andino', 'Volcán Guamán'],
-  ['Guayaquil City Boys', 'GCB', '#38bdf8', '#ffffff', 'Los Citadinos', 'Malecón Rivas'],
-  ['Católica del Pichincha', 'CAP', '#1e3a8a', '#e5e7eb', 'Los Camaratas', 'Rosario Pineida'],
-  ['Cumbayá Hills FC', 'CUM', '#84cc16', '#ffffff', 'Los del Valle Fresco', 'Brunch Salazar'],
+  ['Barcelona Guayasamín SC', 'BGS', '#f5d000', '#111111', 'El Ídolo del Astillero', 'Benedetazo Díaz', ['Pepe Contreritas', 'Vallecillo', 'Kitu Damiancito', 'Jhonny Quiñonazo']],
+  ['Eléctrico Puerto Viejo', 'EPV', '#1d4ed8', '#ffffff', 'Los Bombillos', 'Klimomotz', ['Vallerito', 'Legui Zamón', 'Mina de Focos', 'Nápoli de Pizza']],
+  ['Liga de Quitumbe', 'LQU', '#ffffff', '#1e3a8a', 'Los Albos del Chullo', 'Deyverdura', ['Gonzalo Vallado', 'Riqui Minero', 'Villamielito', 'Lucas Rodriguito']],
+  ['Independiente del Valle de los Chillos', 'IVC', '#111827', '#2563eb', 'Los Matagigantones', 'Charly Gonzálvez', ['Quintanilla', 'Schunke Chunche', 'Junior Sornozita', 'Alcivarazo']],
+  ['El Nacionalito', 'NAC', '#dc2626', '#1e3a8a', 'Los Rojos del Cuartel', 'Fricson Borjita', ['Leodán Challa', 'Mazambomba', 'Jeison Chalaca', 'Borja de Mantequilla']],
+  ['Aucas de la Gasolina', 'AUC', '#facc15', '#dc2626', 'El Ídolo del Surtidor', 'Ayrton Precioso', ['Iván Llaves', 'Burdisso Bus', 'Serpentina', 'Romario Bolazos']],
+  ['Delfín de Manta Ray', 'DMR', '#facc15', '#1e40af', 'Los Atuneros', 'Ayuntamiento', ['Benja Cardenal', 'Aimará', 'Kliver Morenito', 'Perinciolín']],
+  ['Macarrón de Ambato', 'MAC', '#7dd3fc', '#1e3a8a', 'Los Guaytambos', 'Fede Pazito', ['Rodri Rodriguero', 'Toño Espinaca', 'Gastón Blanquito', 'Telloso']],
+  ['Deportivo Cuenca Mote Pillo', 'DCR', '#b91c1c', '#facc15', 'El Expreso Austral', 'Riverito Gol', ['Ferrerito Rocher', 'Nardelo', 'Edi Vegano', 'Romario Ibarrón']],
+  ['Técnico Sin Título', 'TUA', '#dc2626', '#111111', 'El Rodillo de Cocina', 'Bryan Ñoña', ['Razzetazo', 'Stiwar Menaje', 'Liberman Torrezno', 'Estupinancito']],
+  ['Orense Bananense', 'ORB', '#053d1c', '#facc15', 'Los Bananeros', 'Agustín Herradura', ['Rolo Silvato', 'Sixto Minutos', 'Angelito Menas', 'Pluasito']],
+  ['Mushuc Runa del Ahorro', 'MRC', '#b91c1c', '#15803d', 'El Ponchito Rojo', 'Renatito Barra', ['Formentera', 'Biojote', 'Tomson Mindo', 'Freddy Minita']],
+  ['Olmedo del Hornado', 'OLM', '#1e3a8a', '#dc2626', 'El Ciclón Andino', 'Detonador', ['Tolozano', 'Mallita Sig', 'Ushiñita', 'Pereazo']],
+  ['Guayaquil City Boys', 'GCB', '#38bdf8', '#ffffff', 'Los Citadinos', 'Manu Palmita', ['Napa Napolitana', 'Ladinazo', 'Dixon Arroyito', 'Samborombón']],
+  ['Universidad Chatoleí', 'UCH', '#93c5fd', '#1e3a8a', 'El Trencito Celeste', 'Londoño de Arroz', ['Lucas Cuevita', 'Palacitos', 'Cacciabueno', 'Rooney Troyano']],
+  ['Cumbayá Hills FC', 'CUM', '#84cc16', '#ffffff', 'Los del Valle Fresco', 'Vernazazo', ['Alexi Limones', 'Paredón Paredes', 'Altunita', 'Maikel Valentín']],
+  // añadidos en la 1.5 (siempre al final: el orden de los de arriba no cambia)
+  ['Libertad Condimentada', 'LCO', '#f97316', '#111111', 'El Orgullo Repero', 'Orejuelita', ['David Cabezazo', 'Gruezote', 'Gabi Cortés', 'Elvis Patineta']],
+  ['Manta Raya FC', 'MRF', '#38bdf8', '#ffffff', 'Los Pesqueros', 'Walter Chalaco', ['Chavecito', 'Nazarenito', 'Burbanito', 'Braian Ramirazo']],
+  ['Leones de Peluche', 'LPE', '#facc15', '#7c2d12', 'Los de la Siesta', 'Melena Garrido', ['Bigote Zoo', 'Zarpazo Ruales', 'Rugido Pinto', 'Colmillo Lema']],
+  ['Imbabura Gardenia SC', 'IGA', '#ffffff', '#1d4ed8', 'Los Gardenios', 'Jacson Pita Pan', ['Edi Recaldo', 'Coronelito', 'Gilmar Ceballitos', 'Pantojito']],
+  ['Deportivo Quiteñito', 'DQT', '#1e3a8a', '#dc2626', 'Los Chullitas', 'Comachín', ['Calderito', 'Justiciero', 'Alemancito', 'Valarezongo']],
+  ['Espolón de Policía', 'EPO', '#166534', '#dc2626', 'Los de la Ronda', 'Multa Benítez', ['Silbato Carpio', 'Sirena Bravo', 'Retén Aguas', 'Patrulla Ruiz']],
+  ['Fuerza Amarillenta', 'FAM', '#fde047', '#111111', 'La Banana Mecánica', 'Zumbido Preciado', ['Panal Ortiz', 'Aguijón Mora', 'Miel Sánchez', 'Tractor Lindao']],
+  ['Liga de Lojanísima', 'LLJ', '#ffffff', '#15803d', 'La Garra del Osito', 'Tamal Fábrega', ['Repe Ordóñez', 'Cecina Larrea', 'Horchata Uchuari', 'Café Vivanco']],
 ];
 
 const SERIE_B = [
-  ['Gualaceo United', 'GUA', '#dc2626', '#ffffff', 'Los Paisanos', 'Mote Vintimilla'],
+  ['Gualaceo Rosero', 'GUA', '#facc15', '#0625b9', 'El Jardín Goleador', 'Denilsonrisa', ['Denzel Quiñonete', 'Garis Minuto', 'Godoyito', 'Silvano Estación']],
   ['Santa Rosa Alianza', 'SRA', '#0ea5e9', '#facc15', 'Los Camaroneros', 'Langosta Ruiz'],
   ['Imbabura Los Chivos', 'IMB', '#15803d', '#ffffff', 'Los Chivos', 'Lago Andrango'],
   ['Loja Fantasma FC', 'LOJ', '#6b7280', '#111827', 'Los Fantasmas', 'Espanto Jaramillo'],
@@ -46,6 +55,15 @@ const SERIE_B = [
   ['Azogues Sombrero Fino', 'ASF', '#fef3c7', '#1e3a8a', 'Los Toquilleros', 'Paja Toquilla'],
   ['Guaranda Carnaval FC', 'GCF', '#7c3aed', '#facc15', 'Los Carnavaleros', 'Pájaro Azul'],
   ['Nueva Loja Petróleo', 'NLP', '#111827', '#eab308', 'Los Pozos', 'Crudo Andi'],
+  // añadidos en la 1.5 (siempre al final: el orden de los de arriba no cambia)
+  ['Liga de Portoviejazo', 'LPV', '#15803d', '#ffffff', 'La Capirita', 'Cuerito Cristhian', ['Macías Manía', 'Cangancho', 'Uquillitas', 'Arboledita']],
+  ['10 de Octubre FC', 'DOC', '#38bdf8', '#ffffff', 'Los Pasaditos de Fecha', 'Reison Arroyuelo', ['Obregoncito', 'Chichandé', 'Pontón de Playa', 'Orovio de Oro']],
+  ['22 de Julio y Medio', 'VJM', '#dc2626', '#16a34a', 'Los del Feriado', 'Calendario Mina', ['Lunes Caicedo', 'Martes Quiñónez', 'Quincena Ayoví', 'Puente Largo']],
+  ['Cuenca Juniorcitos', 'CJU', '#1d4ed8', '#facc15', 'La Bombonerita Azuaya', 'Romancito', ['Mote Pelado', 'Cuy Asado', 'Cascarita Bermeo', 'Río Tomebamba']],
+  ['Tinto de Verano FC', 'TVF', '#7f1d1d', '#fde68a', 'Los Copa Llena', 'Uva Rosales', ['Corcho Lugo', 'Barril Pinto', 'Sorbito Parra', 'Brindis Salas']],
+  ['San Antojo de Ibarra', 'SAI', '#b45309', '#ffffff', 'Los Talladores', 'Cincel Rosero', ['Madera Potosí', 'Gubia Chuquín', 'Nogal Recalde', 'Lija Montesdeoca']],
+  ['Vargas Tortas', 'VTO', '#16a34a', '#ffffff', 'Los Pasteleros', 'Crema Valencia', ['Bizcocho Klinger', 'Merengue Tenorio', 'Relleno Nazareno', 'Velita Estacio']],
+  ['América de Quitumbre', 'AMQ', '#15803d', '#ffffff', 'El Equipo Cebollita', 'Guayasamincito', ['Jordan Estupendo', 'Jere Ruizeñor', 'Velizito', 'Cortezano']],
 ];
 
 const BARRIO = [
@@ -83,50 +101,85 @@ const BARRIO = [
   ['Deportivo Tostadas', 'DTO', '#d97706', '#ffffff', 'Los Tostados', 'Maní Aguirre'],
   ['Real Corviche', 'RCO', '#16a34a', '#f97316', 'Los Corvicheros', 'Verde Bravo'],
   ['Furia Tigrillera', 'FTI', '#fbbf24', '#7f1d1d', 'Los Furiosos', 'Queso Criollo'],
+  // añadidos en la 1.5 (siempre al final: el orden de los de arriba no cambia)
+  ['Patria y Pan FC', 'PPF', '#dc2626', '#facc15', 'Los Patricitos', 'Himno Vargas'],
+  ['Río Aguarrico', 'RAG', '#0ea5e9', '#16a34a', 'Los del Oriente', 'Chorro Grefa'],
+  ['Clan Juvenilla', 'CLJ', '#ffffff', '#1e40af', '100% Sangolqueños', 'Narciso Minita', ['Zumbadito', 'Vayas Donde Vayas', 'Quillupanguito', 'Marwin Pitágoras']],
+  ['Chacaritas de Jean', 'CHJ', '#dc2626', '#111111', 'Los Funebreros Mini', 'Botón Freire'],
+  ['Astillerito FC', 'ATF', '#facc15', '#1d4ed8', 'Los Astilleros', 'Tablón Baque'],
+  ['Baños Ciudad de Melcocha', 'BCM', '#ea580c', '#fde68a', 'Los Melcocheros', 'Cascada Villacís'],
+  ['Anacondita FC', 'ANA', '#166534', '#fde047', 'Los Enroscados', 'Abrazo Shiguango'],
+  ['Búhos Trasnochados', 'BTR', '#78350f', '#fef3c7', 'Los Ojerosos', 'Café Cargado'],
 ];
 
 const SUDAMERICA = [
-  ['Bocha Juniors', 'BOC', '#1d4ed8', '#facc15', 'Los Xeneizes Truchos', 'Riquelmito'],
-  ['Río de la Plata FC', 'RPL', '#ffffff', '#dc2626', 'Los Millonetas', 'Banda Roja Pérez'],
-  ['Flamenco Carioca', 'FLA', '#dc2626', '#111111', 'El Mengão de Juguete', 'Gabigol Silva'],
-  ['Palmeritas', 'PAL', '#15803d', '#ffffff', 'El Verdão Mini', 'Dudu Palmito'],
-  ['Corinto Paulista', 'COR', '#111111', '#ffffff', 'El Timão Trucho', 'Fiel Souza'],
-  ['Peñarol Carbonero', 'PEÑ', '#facc15', '#111111', 'Los Manyas', 'Carbón Rodríguez'],
-  ['Nacional del Sur Montevideo', 'NSM', '#ffffff', '#1d4ed8', 'Los Bolsilludos', 'Tricolor Suárez'],
-  ['Colo-Colo Cacique', 'CCC', '#ffffff', '#111111', 'El Cacique', 'Indio Vidal'],
-  ['Millonarios Bogotanos', 'MBO', '#1d4ed8', '#ffffff', 'Los Embajadores', 'Ajiaco Torres'],
-  ['Atlético Nacional Paisa', 'ANP', '#15803d', '#ffffff', 'El Verdolaga', 'Bandeja Paisa'],
-  ['Alianza Limeña', 'ALI', '#1e3a8a', '#ffffff', 'Los Íntimos', 'Cebiche Cueto'],
-  ['Universitario Crema', 'UCR', '#fef3c7', '#991b1b', 'Los Cremas', 'Lúcuma Chale'],
-  ['Cerro Porteño Guaraní', 'CPG', '#1d4ed8', '#dc2626', 'El Ciclón Guaraní', 'Chipa Benítez'],
-  ['Olimpia Paraguayo', 'OLP', '#ffffff', '#111111', 'El Decano', 'Tereré Paredes'],
-  ['Bolívar Altura FC', 'BOL', '#38bdf8', '#ffffff', 'La Academia del Aire', 'Oxígeno Mamani'],
-  ['Caracas Arepa FC', 'CAF', '#991b1b', '#ffffff', 'Los Rojos del Ávila', 'Arepa Rondón'],
-  ['Santos Playero', 'SAN', '#ffffff', '#111111', 'El Peixe Feliz', 'Pelecito Neves'],
-  ['Gremio Gaúcho', 'GRE', '#38bdf8', '#111111', 'El Tricolor del Sur', 'Churrasco Lima'],
-  ['Racing Avellanero', 'RAC', '#7dd3fc', '#ffffff', 'La Academia', 'Mate Milito'],
-  ['Independiente Rojo Diablo', 'IRD', '#dc2626', '#ffffff', 'El Rey de Copas Trucho', 'Diablito Bochini'],
-  ['San Lorenzo del Papa', 'SLP', '#1e3a8a', '#dc2626', 'El Ciclón Santo', 'Cuervo Ortigoza'],
-  ['Junior Barranquillero', 'JUB', '#dc2626', '#ffffff', 'Los Tiburones', 'Carnaval Teo'],
-  ['Sporting Cristalito', 'SCR', '#38bdf8', '#ffffff', 'Los Cerveceros', 'Cristal Lobatón'],
-  ['The Strongest Andino', 'TSA', '#facc15', '#111111', 'El Tigre de La Paz', 'Salteña Escobar'],
-  ['Vélez Fortín', 'VEL', '#ffffff', '#1d4ed8', 'El Fortín', 'Choripán Gareca'],
-  ['Estudiantes de la Plata Fina', 'EPF', '#dc2626', '#ffffff', 'Los Pincharratas', 'Brujita Verón'],
-  ['Inter Porto Alegre', 'IPA', '#dc2626', '#ffffff', 'El Colorado', 'Chimarrão D\'Ale'],
-  ['Deportivo Cali Salsa', 'DCS', '#16a34a', '#ffffff', 'Los Azucareros', 'Salsa Cuesta'],
-  ['América de Cali Rojo', 'ACR', '#dc2626', '#ffffff', 'La Mechita', 'Diablo Willington'],
-  ['Defensor Celeste', 'DFC', '#7c3aed', '#ffffff', 'Los Violetas', 'Mate Amargo'],
+  ['Bocha Juniors', 'BOC', '#1d4ed8', '#facc15', 'Los Xeneizes Truchos', 'Merentielito', ['Leandro Breycito', 'Figalito', 'Paredón Leandro', 'Belmontaña']],
+  ['Río de la Plata FC', 'RPL', '#ffffff', '#dc2626', 'Los Millonetas', 'Driussito', ['Centurión Romano', 'Portillito', 'Thiago Almohada', 'Fausto Verano']],
+  ['Flamenco Carioca', 'FLA', '#dc2626', '#111111', 'El Mengão de Juguete', 'Pedrito Gol', ['Rossi de Arroz', 'Leo Ortigas', 'De Arrascuela', 'Paquetaxo']],
+  ['Palmeritas', 'PAL', '#15803d', '#ffffff', 'El Verdão Mini', 'Vitor Rocón', ['Lombito', 'Giayaba', 'Felipe Andersón', 'Maurición']],
+  ['Corinto Paulista', 'COR', '#111111', '#ffffff', 'El Timão Trucho', 'Memphis Depaypay', ['Huguito Souzafón', 'Matheuzote', 'Garrote Rodrigo', 'Bidoncito']],
+  ['Peñarol Carbonero', 'PEÑ', '#facc15', '#111111', 'Los Manyas', 'Arezote', ['Britoso', 'Pezzellita', 'Leo Fernandito', 'Remediazo']],
+  ['Nacional del Sur Montevideo', 'NSM', '#ffffff', '#1d4ed8', 'Los Bolsilludos', 'Maxi Gomita', ['Mejillón Luis', 'Rogelito', 'Bottazo Rubén', 'Boggioli']],
+  ['Cola-Cola del Cacique', 'CCC', '#ffffff', '#111111', 'El Eterno Capitán', 'Jerall Astudillazo', ['Maxi Muñozo', 'Olguinazo', 'Bastián Silbato', 'Moyita']],
+  ['Millonarios Bogotanos', 'MBO', '#1d4ed8', '#ffffff', 'Los Embajadores', 'Leo Castrol', ['Burraito', 'Sarabiado', 'Cuadradito', 'Dewar Victorioso']],
+  ['Atlético Nacional de la Arepa', 'ANP', '#15803d', '#ffffff', 'El Verdolaga', 'Morelitos Gol', ['Armanito', 'Haydarín', 'Cardonazo', 'Mateus Uribín']],
+  ['Alianza Limeña', 'ALI', '#1e3a8a', '#ffffff', 'Los Íntimos', 'Eryc Castillito', ['Duartazo', 'Chavecín', 'Gaiborcito', 'Pavesito']],
+  ['Universitario Crema', 'UCR', '#fef3c7', '#991b1b', 'Los Cremas', 'Lapaduladora', ['Romerito Diego', 'Santa Marianita', 'Calcaterraza', 'Conchita Jairo']],
+  ['Cerro Porteño Guaraní', 'CPG', '#1d4ed8', '#dc2626', 'El Ciclón Guaraní', 'Iturbetún', ['Roffolito', 'Fabri Dominguero', 'Morelazo', 'Almendrita']],
+  ['Olimpia del Tereré', 'OLP', '#ffffff', '#111111', 'El Decano', 'Derlis Gonzálvez', ['Olveirita', 'Bentaberry Pie', 'Richard Ortega', 'Alfarito']],
+  ['Bolívar Altura FC', 'BOL', '#38bdf8', '#ffffff', 'La Academia del Aire', 'Cauterucho', ['Lampezinho', 'Arreaga la Bola', 'Ervin Vaquita', 'Robson Mateo']],
+  ['Caracas Arepa FC', 'CAF', '#991b1b', '#ffffff', 'Los Rojos del Ávila', 'De Santitos', ['Frankarlitos', 'Pagano Luigi', 'Covea la Pelota', 'Gudiñito']],
+  ['Santos Playero', 'SAN', '#ffffff', '#111111', 'El Peixe Feliz', 'Gabi Barbacoa', ['Diogenito', 'Veríssimo Bien', 'Neymarmota', 'João Schmidito']],
+  ['Gremio Gaúcho', 'GRE', '#38bdf8', '#111111', 'El Tricolor del Sur', 'Braithwaitito', ['Wevertón', 'Kannemanía', 'Nardonito', 'Krovinovichi']],
+  ['Racing Avellanero', 'RAC', '#7dd3fc', '#ffffff', 'La Academia', 'Maravillita Martínez', ['Cambesito', 'Di Cesarito', 'Zarachito', 'Kranevidrio']],
+  ['Dependiente de Avellaneda', 'IRD', '#dc2626', '#ffffff', 'El Rey de Copas Trucho', 'Chimichurri Ávila', ['Blazquecito', 'Arias de Tango', 'Marconi Iván', 'Cabralito']],
+  ['San Lorenzo de Almuerzo', 'SLP', '#1e3a8a', '#dc2626', 'El Ciclón Santo', 'Cuellito Alexis', ['Altamiranito', 'Arboledazo', 'Insaurraldo', 'Perruzzito']],
+  ['Junior de la Arepa de Huevo', 'JAH', '#dc2626', '#ffffff', 'Los Tiburones', 'Muriel Bondad', ['Silveirita', 'Herrerita Edwin', 'Celis Celeste', 'Schmalbachata']],
+  ['Sporting Cristalito', 'SCR', '#38bdf8', '#ffffff', 'Los Cerveceros', 'Irven Avilés', ['Renato Solsito', 'Lutigre', 'Canchita Gonzálvez', 'Benaventura']],
+  ['The Strongest Andino', 'TSA', '#facc15', '#111111', 'El Tigre de La Paz', 'Darwin Lomito', ['Banegasa', 'Jusinito', 'Chumacerote', 'Welchito']],
+  ['Vélez el Fortincito', 'VEL', '#ffffff', '#1d4ed8', 'El Fortín', 'Álex Veronés', ['Marchiorito', 'Mammanita', 'Lanzinito', 'Robertonazo']],
+  ['Estudiantes de la Plata Fina', 'EPF', '#dc2626', '#ffffff', 'Los Pincharratas', 'Carrillito Guido', ['Iacovichi', 'Rojito Marcos', 'Principito Sosa', 'Piovito']],
+  ['Inter de Puerto Alegrías', 'IPA', '#dc2626', '#ffffff', 'El Colorado', 'Carbonerito Johan', ['Anthonio', 'Torrecitas Félix', 'Alan Patricio', 'Villagrita']],
+  ['Deportivo Cali Salsa', 'DCS', '#16a34a', '#ffffff', 'Los Azucareros', 'Dinennito', ['Gallesito', 'Caldereta', 'Bebeloto Reynoso', 'Cuellarín']],
+  ['Amérika del Calentao', 'ACR', '#dc2626', '#ffffff', 'La Mechita', 'Adrián Ramitos', ['Montoyita Juan', 'Rosero de Pan', 'Carrascalito', 'Yeison Guzmancito']],
+  ['Defensor Deportista', 'DFC', '#7c3aed', '#ffffff', 'Los Violetas', 'Lozanito Brian', ['Dawsonrisa', 'Machadito', 'Barrioso', 'Biscayzazo']],
+  // añadidos en la 1.5 (siempre al final: el orden de los de arriba no cambia)
+  ['São Pablo de los Fritos', 'SPF', '#ffffff', '#dc2626', 'El Tricolor Frito', 'Callerito Jonathan', ['Rafaelito Mãos', 'Arboledón Robert', 'Lucas Mouraleja', 'Bobadillita']],
+  ['Gallo Mineiro de Pelea', 'GMP', '#111111', '#ffffff', 'El Gallito', 'Cassierrita', ['Everzón', 'Natanaelito', 'Scarpado Gustavo', 'Fredericão']],
+  ['Fluminencia', 'FLU', '#7f1d1d', '#15803d', 'El Polvo de Arroz', 'Hulkito Verde', ['Fabioso', 'Thiago Silbón', 'Martinellito', 'Savarinho']],
+  ['Vaso da Gama', 'VAS', '#111111', '#ffffff', 'Los Navegantes', 'Colidiosito', ['Leo Jardinero', 'Puma Rodriguete', 'Lescanito', 'Thiago Mendoza']],
+  ['Crucero do Brasil', 'CRU', '#1d4ed8', '#ffffff', 'La Zorrita Celeste', 'Kaio Jorginho', ['Cassito', 'Viñamar', 'Mateo Pereirão', 'Gersonrisa']],
+  ['Rosario Centralita', 'ROS', '#1e3a8a', '#facc15', 'Los Guerreritos', 'Fideíto Di Marea', ['Conanito', 'Sandezazo', 'Pol Fernandete', 'Ibarrita Franco']],
+  ['Lanús Granadina', 'LAN', '#7f1d1d', '#ffffff', 'Los Granates Dulces', 'Toto Salviento', ['Losadito', 'Morgantino', 'Marcelino Pan', 'Loaizita']],
+  ['Santa Fe de Bogotazo', 'SFB', '#dc2626', '#ffffff', 'El Expreso Rojito', 'Rodallegol', ['Mosquerita', 'Victorino Moreno', 'Omarcito Fer', 'Zapatazo Alexis']],
+  ['U. Catolítica de Chile', 'UCC', '#ffffff', '#1d4ed8', 'La Franjita', 'Amaro Peruco', ['Cristo del Riíto', 'Dazita', 'Barracita', 'Carcamito']],
+  ['Ciencianito del Cusco', 'CIE', '#dc2626', '#fef3c7', 'El Papá de los Helados', 'Souzita Cristian', ['Falconcito', 'Becerrito', 'Hohbergamota', 'Caparocito']],
 ];
 
 const MUNDO = [
-  ['Real Madrí de los Galácticos', 'RMG', '#ffffff', '#a16207', 'Los Merengues', 'Vini Ancelotti'],
-  ['Barcelona Culé', 'BCU', '#1e3a8a', '#b91c1c', 'Los Culés', 'Pedri Lamine'],
-  ['Manchester Ciudad', 'MCI', '#7dd3fc', '#ffffff', 'Los Ciudadanos', 'Robot Haaland'],
-  ['Bayern Múnich Salchicha', 'BMS', '#dc2626', '#ffffff', 'Los Bávaros', 'Pretzel Kane'],
-  ['Paris Saint-Baguette', 'PSB', '#1e3a8a', '#dc2626', 'Los Parisinos', 'Croissant Mbappito'],
-  ['Al-Ahly Pirámide', 'AAP', '#dc2626', '#ffffff', 'Los Faraones', 'Esfinge Salah'],
-  ['Urawa Samurai Reds', 'URS', '#dc2626', '#111111', 'Los Samuráis', 'Sushi Honda'],
-  ['Monterrey Rayado Norteño', 'MRN', '#1e3a8a', '#ffffff', 'Los Rayados', 'Machaca Funes'],
+  ['Real Madriz', 'RMZ', '#ffffff', '#a16207', 'Los Merenguitos', 'Mbapanqué', ['Curtuá de Pan', 'Militón', 'Belingüino', 'Valverdura']],
+  ['Barçalona Tiqui Tacos', 'BTT', '#1e3a8a', '#b91c1c', 'Los Culesitos', 'Rafiña Coladinha', ['Joan Garcilaso', 'Cubarsito', 'Pedrito Pases', 'Gavilán']],
+  ['Mánchester Cítrico', 'MCT', '#7dd3fc', '#ffffff', 'Los Limoncitos', 'Jalando Gol', ['Donarrumba', 'Rubén Días Buenos', 'Kovachicho', 'Cherkito']],
+  ['Bayern Mostaza', 'BMO', '#dc2626', '#ffffff', 'Los Salchicheros', 'Harry Queque', ['Neuerito', 'Upa Mecano', 'Kimichurri', 'Musialoca']],
+  ['Paris Saint-Baguette', 'PSB', '#1e3a8a', '#dc2626', 'Los Parisinos', 'Dembelelé', ['Chevaliercito', 'Jaquimi', 'Vitiña de Uva', 'Fabián Rueditas']],
+  ['Al-Ahly Pirámide', 'AAP', '#dc2626', '#ffffff', 'Los Faraones', 'Shahatito', ['Shenagüi', 'Darito', 'Attiático', 'Tawfikito']],
+  ['Urawa Samurai Reds', 'URS', '#dc2626', '#111111', 'Los Samuráis', 'Komorico', ['Nishikagua', 'Miyamotor', 'Kanekito', 'Gustafsón']],
+  ['Monterrey de la Carne Asada', 'MCA', '#1e3a8a', '#ffffff', 'Los Rayados', 'Ocampitos', ['Andradita', 'Arteagazo', 'Oliver Torresmo', 'Ambricito']],
+  // añadidos en la 1.5 (siempre al final: el orden de los de arriba no cambia)
+  ['Inter Mi Amor', 'IMA', '#f9a8d4', '#111111', 'Las Garcitas', 'Lio Mesita', ['Ríos Nuevo', 'Reguilón Regalón', 'De Paulito', 'Casemirón']],
+  ['Chelsea de Avena', 'CHA', '#1d4ed8', '#ffffff', 'Los Azulitos', 'João Pedrusco', ['Dibujo Martínez', 'Fofanita', 'Cole Palmera', 'Hendersonso']],
+  ['Juventud Eterna de Turín', 'JET', '#111111', '#ffffff', 'La Señora Jovencita', 'Yildizote', ['Grabarita', 'Gattito', 'Locatellín', 'Koopmanteca']],
+  ['Inter de Milanesa', 'IMI', '#1e40af', '#111111', 'Los Apanados', 'Lautarito Martín', ['Pepe Martinelli', 'Akanjito', 'Zielinskito', 'Sucicito']],
+  ['Borussia Tortamund', 'BVT', '#fde047', '#111111', 'Los Amarillos Panaderos', 'Guirasol', ['Kobelito', 'Schlotterbeso', 'Nmechita', 'Belingüino Menor']],
+  ['Atlético Colchonero', 'ACO', '#dc2626', '#ffffff', 'Los Colchonetas', 'La Arañita Julián', ['Oblakito', 'Llorentón', 'Kokete', 'Varguitas Obed']],
+  ['Benfica de Nata', 'BNA', '#dc2626', '#ffffff', 'Las Aguilitas', 'Pavlidisco', ['Trubincito', 'Langletito', 'Aursnesito', 'Sudakito']],
+  ['Oporto Seguro', 'OPS', '#1d4ed8', '#ffffff', 'Los Dragoncitos', 'Samurái Omo', ['Claudio Ramitos', 'Bednarekito', 'Gabri Veigazo', 'Froholdito']],
+  ['Al Hilo Dental', 'AHD', '#1e3aba', '#ffffff', 'Los Olas Azules', 'Watkinito Ollie', ['Al Owaisito', 'Kuliboli', 'Nevecitas Rubén', 'Milinkovichas']],
+  ['Wydad Casablanqueada', 'WYD', '#dc2626', '#ffffff', 'Los Rojos del Té', 'Ganvoulita', ['Ghanimito', 'Moufidito', 'Jabranito', 'Hassounito']],
+  ['Mamelodía Sundowns', 'MSU', '#facc15', '#15803d', 'Los del Sol Bailarín', 'Raynersito', ['Onyanguito', 'Ndamanito', 'Mokoenita', 'Allendito']],
+  ['Liverpul de Marisco', 'LIV', '#b91c1c', '#ffffff', 'Los Rojitos del Puerto', 'Isaquito', ['Alisón Becerro', 'Van Daik Dique', 'Wirtzito', 'Mac Alistar']],
+  ['Arsenal de Empanadas', 'ARE', '#dc2626', '#ffffff', 'Los Cañoneritos', 'Sakapuntas', ['Rayita David', 'Salibita', 'Odegarden', 'Zubimendito']],
+  ['Galatasaray de la Papaya', 'GSP', '#b91c1c', '#facc15', 'Los Leoncitos', 'Leroy Sanéate', ['Chakirito', 'Davinsón Sanchón', 'Gundogán', 'Gabi Sarita']],
 ];
 
 const STYLES = ['equilibrado', 'defensivo', 'presión alta', 'contraataque', 'por bandas', 'toque corto', 'pelotazo'];
@@ -134,7 +187,7 @@ const STYLES = ['equilibrado', 'defensivo', 'presión alta', 'contraataque', 'po
 function build(list, tier, lvMin, lvMax, seed) {
   const r = makeRng(seed);
   return list.map((t, i) => ({
-    id: `${tier}-${i}`, name: t[0], short: t[1], colors: [t[2], t[3]], nick: t[4], star: t[5],
+    id: `${tier}-${i}`, name: t[0], short: t[1], colors: [t[2], t[3]], nick: t[4], star: t[5], sq: t[6] || null, // sq: arquero, defensa y dos medios (parodias de jugadores reales)
     lv: Math.round((lvMin + (lvMax - lvMin) * (i % 6) / 5 + (r() - 0.5) * 0.6) * 10) / 10,
     style: STYLES[Math.floor(r() * STYLES.length)], tier,
   }));
@@ -152,6 +205,7 @@ export const ALL_TEAMS = Object.values(POOLS).flat();
 // ===== PLANTELES PROPIOS: cada equipo tiene sus 4 jugadores fijos (+ su estrella), sin repetirse entre equipos =====
 const APODOS = ['Chino', 'Negro', 'Flaco', 'Gordo', 'Pibe', 'Cholo', 'Mono', 'Pato', 'Toro', 'Lobo', 'Tigre', 'Puma', 'Burro', 'Conejo', 'Chivo', 'Gallo', 'Pollo', 'Mosca', 'Bala', 'Rayo', 'Trueno', 'Tanque', 'Muro', 'Roca', 'Pulpo', 'Gato', 'Zorro', 'Oso', 'Cuy', 'Cangrejo', 'Choclo', 'Mote', 'Yuca', 'Chifle', 'Bolón', 'Pan', 'Queso', 'Mango', 'Coco', 'Pepino', 'Topo', 'Grillo', 'Chulla', 'Guagua', 'Ñato', 'Calvo', 'Rulo', 'Pecas', 'Mudo', 'Profe'];
 const APELLIDOS = ['Caicedo', 'Valencia', 'Estupiñán', 'Plata', 'Hincapié', 'Preciado', 'Méndez', 'Arboleda', 'Cifuentes', 'Ibarra', 'Mena', 'Quiñónez', 'Castillo', 'Angulo', 'Bolaños', 'Ayoví', 'Corozo', 'Minda', 'Guerrón', 'Chalá', 'Reasco', 'Tenorio', 'Benítez', 'Delgado', 'Montaño', 'Cortez', 'Salazar', 'Espinoza', 'Cevallos', 'Pazmiño', 'Palacios', 'Vera', 'Lara', 'Rojas', 'Guagua', 'Achilier', 'Erazo', 'Noboa', 'Ordóñez', 'Mina', 'Ramírez', 'Torres', 'Paredes', 'Zambrano', 'Andrade', 'Tituaña', 'Chicaiza', 'Toapanta', 'Guamán', 'Yépez'];
+const OLD_N = {barrio:34,serieB:24,serieA:16,sud:30,mundo:8}; // cuántos había en la 1.4
 let _squads = null;
 function allSquads() {
   if (_squads) return _squads;
@@ -159,7 +213,8 @@ function allSquads() {
   for (const a of APODOS) for (const s of APELLIDOS) combos.push(a + ' ' + s);
   for (let i = combos.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [combos[i], combos[j]] = [combos[j], combos[i]]; }
   _squads = {}; let k = 0;
-  for (const t of ALL_TEAMS) _squads[t.id] = [combos[k++], combos[k++], combos[k++], combos[k++]];
+  const isNew = (t) => +t.id.split('-')[1] >= OLD_N[t.tier]; let e = combos.length - 1; // los equipos nuevos toman nombres del final: así no cambian los jugadores que ya conocían
+  for (const t of ALL_TEAMS) _squads[t.id] = isNew(t) ? [combos[e--], combos[e--], combos[e--], combos[e--]] : [combos[k++], combos[k++], combos[k++], combos[k++]];
   _squads._next = k; _squads._combos = combos;
   return _squads;
 }
@@ -167,7 +222,7 @@ function allSquads() {
 export function squadOf(team) {
   if (!team) return null;
   const q = allSquads()[team.id];
-  return q ? [...q, team.star] : null;
+  return q ? [...(team.sq || q), team.star] : null;
 }
 // los bots de tu club también tienen nombre fijo (sale del código del club, no se guarda nada)
 export function clubSquad(code) {
@@ -179,15 +234,20 @@ export function clubSquad(code) {
 export const STYLE_LBL = { equilibrado: '⚖️ Equilibrado', defensivo: '🧱 Defensivo', 'presión alta': '🔥 Presión alta', contraataque: '⚡ Contraataque', 'por bandas': '↔️ Por bandas', 'toque corto': '🎯 Toque corto', pelotazo: '🚀 Pelotazo' };
 export const teamById = (id) => ALL_TEAMS.find((t) => t.id === id) || null;
 
-// group: partidos de fase de grupos; need: puntos para pasar a la eliminatoria; ko: rondas eliminatorias.
+// Inspirado en el fútbol de Ecuador: Ascenso, Serie B y Serie A son ligas de 7 (todos contra todos: 6 fechas) y los 2 primeros juegan la final.
+// Las copas son grupos de 4 a ida y vuelta (6 partidos) y final. Mundial: 3 de grupo y cuatro eliminatorias. Siempre 7 partidos.
+// group: partidos de la tabla; size: equipos en la tabla (con nosotros); legs: vueltas; pass: cuántos pasan; ko: rondas eliminatorias.
 export const STAGES = [
-  { id: 0, name: 'Segunda Categoría', pool: 'barrio', group: 3, need: 6, ko: ['Final de ascenso'], mate: 1.9, venue: 'tierra', prize: 300, reward: 'Ascenso a la Serie B' },
-  { id: 1, name: 'Serie B', pool: 'serieB', group: 4, need: 7, ko: ['Final por el ascenso'], mate: 3.1, venue: 'barrio', prize: 600, reward: 'Ascenso a la Serie A' },
-  { id: 2, name: 'Serie A', pool: 'serieA', group: 4, need: 7, ko: ['Final del campeonato'], mate: 4.4, venue: 'provincia', prize: 1200, reward: 'Campeón nacional: cupo a la Sudamericana' },
-  { id: 3, name: 'Copa Sudamericana', pool: 'sud', group: 3, need: 6, ko: ['Final'], mate: 5.6, venue: 'grande', prize: 2500, reward: 'Clasificación a la Libertadores' },
-  { id: 4, name: 'Copa Libertadores', pool: 'sud', group: 2, need: 4, ko: ['Semifinal', 'Final'], mate: 6.6, venue: 'altura', prize: 5000, reward: 'Pase al Mundial de Clubes' },
-  { id: 5, name: 'Mundial de Clubes', pool: 'mundo', group: 0, need: 0, ko: ['Semifinal', 'Final'], mate: 7.6, venue: 'mundial', prize: 10000, reward: '¡Campeones del mundo!' },
+  { id: 0, name: 'Segunda Categoría', pool: 'barrio', group: 6, size: 7, legs: 1, pass: 2, need: 0, ko: ['Final de ascenso'], mate: 1.9, venue: 'tierra', prize: 300, reward: 'Ascenso a la Serie B' },
+  { id: 1, name: 'Serie B', pool: 'serieB', group: 6, size: 7, legs: 1, pass: 2, need: 0, ko: ['Final por el ascenso'], mate: 3.1, venue: 'barrio', prize: 600, reward: 'Ascenso a la Serie A' },
+  { id: 2, name: 'Serie A', pool: 'serieA', group: 6, size: 7, legs: 1, pass: 2, need: 0, ko: ['Final del campeonato'], mate: 4.4, venue: 'provincia', prize: 1200, reward: 'Campeón nacional: cupo a la Sudamericana' },
+  { id: 3, name: 'Copa Sudamericana', pool: 'sud', group: 6, size: 4, legs: 2, pass: 2, need: 0, ko: ['Final'], mate: 5.6, venue: 'grande', prize: 2500, reward: 'Clasificación a la Libertadores' },
+  { id: 4, name: 'Copa Libertadores', pool: 'sud', group: 6, size: 4, legs: 2, pass: 2, need: 0, ko: ['Final'], mate: 6.6, venue: 'altura', prize: 5000, reward: 'Pase al Mundial de Clubes' },
+  { id: 5, name: 'Mundial de Clubes', pool: 'mundo', group: 3, size: 4, legs: 1, pass: 2, need: 0, ko: ['Octavos de final', 'Cuartos de final', 'Semifinal', 'Final'], mate: 7.6, venue: 'mundial', prize: 10000, reward: '¡Campeones del mundo!' },
   { id: 6, name: 'Modo Leyenda', pool: 'all', group: Infinity, need: 0, ko: [], mate: 8.6, venue: 'mundial', prize: 800, reward: 'Récords eternos', legend: true },
 ];
+
+// formato de la 1.4: los torneos que ya estaban empezados se terminan con estas reglas
+export const STAGES_14 = [[3, 6, ['Final de ascenso']], [4, 7, ['Final por el ascenso']], [4, 7, ['Final del campeonato']], [3, 6, ['Final']], [2, 4, ['Semifinal', 'Final']], [0, 0, ['Semifinal', 'Final']]];
 
 export const PAPERS = ['El Chulpi Deportivo', 'La Tarde Futbolera', 'Diario El Gol Barrial', 'El Hincha Madrugador', 'Extra Extra Fútbol', 'El Pelotazo'];

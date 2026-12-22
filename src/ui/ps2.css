@@ -185,3 +185,46 @@ body.escena #labels, body.escena #hud .minimap, body.escena #hud .bars, body.esc
 button.rcard.rd { position: relative; text-transform: none; font-style: normal; font-weight: 400; letter-spacing: 0; white-space: normal; } .rd i { position: absolute; right: 12px; top: 8px; font-size: 28px; font-style: normal; } .rd span { padding-right: 34px; font-size: 14px; line-height: 1.3; color: #cfe2f5; min-height: 37px; } .rd em { font-style: normal; font-size: 13px; color: #ffe28a; } .rd em.mt { color: #9fbbd8; } .rd:is(:hover, :focus) :is(span, em, em.mt) { color: #3a2500; }
 .rend { display: grid; gap: 4px; justify-items: center; } .rend .rm { font-size: 72px; line-height: 1; } .rend b { font-size: 38px; } .rend span { font-size: 20px; -webkit-text-stroke: 0; color: #ffe28a; }
 @media (max-width: 760px) { .rtop, .rgrid { grid-template-columns: 1fr; } .idc { grid-template-columns: 110px 1fr; } .idg { grid-template-columns: 1fr 1fr; } }
+/* menú de pausa y aviso al subir de categoría */
+.pausem { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(4,10,20,.6); pointer-events: auto; }
+.pausem .panel { max-height: 92vh; overflow: auto; }
+.pmbox { width: min(460px, 94vw); display: flex; flex-direction: column; gap: 12px; }
+.pmbox h2, .pmbox p { margin: 0; }
+.pmbox .row { display: flex; gap: 10px; } .pmbox .row button { flex: 1; }
+.pv { display: grid; grid-template-columns: 150px 1fr 40px; gap: 12px; align-items: center; font-weight: 700; } .pv input { width: 100%; accent-color: var(--gold); } .pv b { text-align: right; }
+.ipromo { max-width: min(720px, 90vw); padding: 10px 24px; text-align: center; color: #fff; font-weight: 700; font-size: 17px; background: rgba(6,18,34,.88); border-top: 3px solid var(--gold); } .ipromo b { display: block; color: var(--gold); font-size: 20px; }
+.intro.pre .ipromo { opacity: 0; }
+
+/* quién graba la entrevista: celular (Segunda), radio (Serie B), tele nacional, copas y mundial */
+.camx { position: fixed; inset: 0; z-index: 55; pointer-events: none; overflow: hidden; color: #fff; font: 700 14px/1.2 Arial, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.camx .rec { position: absolute; color: #ff4b3e; animation: camrec 1.2s steps(2) infinite; }
+@keyframes camrec { 50% { opacity: .35; } }
+.camx.c0 .ph { position: absolute; top: 0; bottom: 0; left: 50%; width: min(62vh, 100vw); transform: translateX(-50%); box-shadow: 0 0 0 100vw rgba(6,8,12,.94), inset 0 0 0 10px #0b0d12; border-radius: 34px; background: linear-gradient(180deg, rgba(60,40,10,.16), rgba(0,0,0,0) 30%); }
+.camx.c0 .notch { position: absolute; top: 10px; left: 50%; width: 110px; height: 20px; margin-left: -55px; background: #0b0d12; border-radius: 0 0 14px 14px; }
+.camx.c0 .rec { top: 40px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.45); padding: 4px 10px; border-radius: 10px; }
+.camx.c0 .bat { position: absolute; top: 18px; right: 26px; font-size: 12px; } .camx.c0 .hd { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; }
+.camx.c0 .shut { position: absolute; bottom: 26px; left: 50%; width: 46px; height: 46px; margin-left: -23px; border-radius: 50%; border: 4px solid #fff; background: #e4322b; opacity: .5; }
+.camx.c1 { background: repeating-linear-gradient(0deg, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 160px rgba(0,0,0,.55); font-family: "Courier New", monospace; }
+.camx.c1 .rec { top: 30px; left: 40px; font-size: 20px; } .camx.c1 .bat { position: absolute; top: 32px; right: 40px; } .camx.c1 .hd { position: absolute; top: 60px; left: 40px; }
+.camx.c1 .fr { position: absolute; width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.75); } .camx.c1 .a { top: 18px; left: 18px; border-right: 0; border-bottom: 0; } .camx.c1 .b { top: 18px; right: 18px; border-left: 0; border-bottom: 0; } .camx.c1 .c { bottom: 18px; left: 18px; border-right: 0; border-top: 0; } .camx.c1 .d { bottom: 18px; right: 18px; border-left: 0; border-top: 0; }
+.camx .tv { position: absolute; top: 24px; right: 30px; background: #c1121f; padding: 6px 12px; font-size: 15px; } .camx.c3 .tv { background: #0b3d91; } .camx.c4 .tv { background: linear-gradient(90deg, #8a6508, #f5c542); color: #14110a; text-shadow: none; }
+.camx .low { position: absolute; left: 30px; top: 24px; background: linear-gradient(90deg, rgba(6,18,34,.94), rgba(6,18,34,.55)); border-left: 6px solid #c1121f; padding: 8px 18px 8px 12px; } .camx.c3 .low { border-color: #2f7bff; } .camx.c4 .low { border-color: #f5c542; } .camx .low b { display: block; font-size: 19px; } .camx .low span { font-size: 13px; opacity: .85; }
+/* tabla de posiciones */
+.liga td:not(:nth-child(2)), .liga th:not(:nth-child(2)) { text-align: center; } .liga tr.in td:first-child { box-shadow: inset 4px 0 0 #22c55e; } .liga tr.me td { font-weight: 800; background: rgba(255,214,46,.16); } .liga .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+/* elegir festejo: columna a la izquierda para no tapar al goleador */
+.celpick { left: 14px; bottom: auto; top: 110px; transform: none; max-width: 214px; gap: 5px; padding: 8px; } .celpick button { padding: 6px 9px; font-size: 13px; }
+@media (max-width: 700px) { .celpick { max-width: 170px; } .celpick button { padding: 5px 7px; font-size: 11px; } }
+/* entrevista: tarjeta más baja para que se vea al jugador */
+body.cine .camx.c0 ~ .decx .dcard, body.cine .decx .dcard { padding: 10px 16px; } body.cine .decx { padding-bottom: 1.5vh; }
+body.festejo #labels, body.festejo #hud .minimap, body.festejo #hud .bars, body.festejo #hud .keys { visibility: hidden; }
+/* todas las fechas del torneo */
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; } .day { background: rgba(255,255,255,.05); border-left: 4px solid #475569; padding: 7px 9px; } .day.now { border-color: #facc15; background: rgba(250,204,21,.1); } .day .cr { font-size: 11px; opacity: .8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px; }
+.dg { display: grid; grid-template-columns: 1fr 42px 1fr; gap: 4px; font-size: 12px; padding: 2px 0; } .dg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dg span:first-child { text-align: right; } .dg b { text-align: center; } .dg.me { color: #ffd62e; font-weight: 800; }
+/* momentos del partido */
+.hgoals { position: absolute; top: 86px; left: 50%; transform: translateX(-50%); width: min(430px, 88vw); display: flex; justify-content: space-between; gap: 90px; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000, 0 0 3px #000; pointer-events: none; } .hgoals > div { flex: 1; min-width: 0; } .hgoals > div > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hgoals .l { text-align: right; } .hgoals i { opacity: .8; font-weight: 500; }
+.hmom { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: 96vw; padding: 7px 26px; font-size: 21px; font-weight: 900; font-style: italic; color: #ffd62e; background: linear-gradient(90deg, transparent, rgba(4,16,31,.88) 15%, rgba(4,16,31,.88) 85%, transparent); text-shadow: 0 2px 4px #000; opacity: 0; pointer-events: none; }
+.hmom.on { animation: hmom 1.65s ease-out; } @keyframes hmom { 0% { opacity: 0; transform: translateX(-62%); } 12%, 82% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-42%); } }
+body.ultimos .score .clk { background: #a3121b; animation: ult .9s infinite; } @keyframes ult { 50% { background: #e3222e; } }
+body.escena .hgoals, body.escena .hmom, body.festejo .hgoals { visibility: hidden; }
+.forma { display: inline-flex; gap: 3px; } .forma i { width: 9px; height: 9px; border-radius: 50%; background: #475569; } .forma .g { background: #22c55e; } .forma .e { background: #eab308; } .forma .p { background: #ef4444; }
+@media (max-width: 700px) { .hmom { font-size: 15px; } .hgoals { font-size: 10px; gap: 70px; } }

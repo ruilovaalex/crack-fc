@@ -6,27 +6,30 @@ import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './da
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS, PATTERN_LBL, setClubLook,
-  prefixStore, SOLO_PREFIX, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
+  prefixStore, SOLO_PREFIX, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, matchdays, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
 import { suggestQuality, setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
-import { setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, sceneGoal, sceneReset, warmMatch } from './render/render.js';
+import { vidaFlash, vidaCaps, setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, sceneGoal, sceneReset, warmMatch } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { readInput, cleanInput, setKeyHandler, ACTIONS, keysOf, bindKey, resetBinds, captureNextKey, cancelCapture, isReserved, keyLabel, clearSlot, getBinds } from './input.js';
-import { audioInit, audioReady, tone, crowd, whistle, sfx, rainSound, crowdMood } from './audio.js';
+import { audioInit, audioReady, tone, crowd, whistle, sfx, rainSound, crowdMood, getVol, setVol } from './audio.js';
+import { say, sayAfter, voiceEvent, voiceTick, voiceReset, voiceStop, voiceOn, setVoiceOn } from './voice.js';
+import { preScene, postScene, PROMO } from './career/scenes.js';
 const pickNight = (seed, venueType) => ['grande', 'calle', 'mundial'].includes(venueType) ? false : ((seed >>> 9) % 100) < 25;
 // clima de cada partido (lo decide el anfitrión con la semilla; viaja en la configuración)
 const WEATHER_LBL = { rain: '🌧️ Lluvia', fog: '🌫️ Neblina' };
 function pickWeather(seed, venueType) { const r = ((seed >>> 5) % 100) / 100, fogP = venueType === 'altura' ? 0.35 : 0.12; return r < 0.2 ? 'rain' : r < 0.2 + fogP ? 'fog' : 'clear'; }
-import { musicOn } from './music.js';
+import { musicOn, musicVol } from './music.js';
 // música: suena fuera del partido si está activada (se guarda en el navegador)
 const musicPref = () => { try { return localStorage.getItem('crackfc.music') !== '0'; } catch { return true; } };
 function updateMusic() { try { musicOn(musicPref() && G.screen !== 'match'); } catch { /* */ } }
 const vr = () => 0.92 + Math.random() * 0.16; // variación para que no suene repetido
 import { Host, Guest } from './net/net.js';
 import { LIVE_KEY, PEND_KEY, RELAY_MAX, relayRoom, packMatch, unpackMatch, cleanPack, packMatches, sigLevel } from './net/relay.js';
-import { newsHTML, wallHTML } from './ui/news.js';
+import { newsHTML, wallHTML, tableHTML } from './ui/news.js';
+import { momReset, momKick, momGoal, momFrame } from './ui/momentos.js';
 import { SHAPES, SHAPE_LBL, FILLS, FILL_LBL, SYMS, SYM_LBL, sanitizeBadge, badgeSVG } from './career/crest.js';
 import { DRILLS, medalOf, drillView } from './sim/drill.js';
 import { loadRetos, saveRetos, medals, dayKey, dailyOf, dailyCheck, dailyDone, dailyStreak, LEGENDS, legendOpen } from './career/retos.js';
@@ -93,6 +96,7 @@ function fromRecovery(s) { try { const o = JSON.parse(decodeURIComponent(escape(
 /* ================= UI helpers ================= */
 const ui = $('ui');
 function screen(name, html) {
+  if (name !== 'match') { closePause(); voiceStop(); }
   { const ho = document.getElementById('hOut'); if (ho && name !== 'match') ho.style.display = 'none'; }
   // si se vuelve a dibujar la misma pantalla (la sala se refresca cada 3 s), no perder dónde estabas
   const same = G.screen === name && !G.noKeep; G.noKeep = false;
@@ -183,6 +187,7 @@ function showEditor(first) {
 
 /* ================= MENÚ ================= */
 function showMenu() {
+  G.flashMode = false;
   stopVuvu(); closeDecision(); if (G.dec) { clearTimeout(G.dec.t1); clearTimeout(G.dec.t2); G.dec = null; }
   leaveNet(); G.role = null; G.m = null; G.quick = null;
   const has = !!loadCareer(store).career;
@@ -212,7 +217,7 @@ function showMenu() {
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
   $('mJoin').onclick = () => { audioInit(); showJoin(); };
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
-  $('mFlash').onclick = () => { audioInit(); G.lobTab = 'flash'; if (!loadCareer(store).career) saveCareer(store, newCareer({ name: 'Torneo FC', short: 'TOR', c1: '#e11d48', c2: '#ffffff', pattern: 'liso' }, (Date.now() ^ (Math.random() * 1e9)) >>> 0)); hostCareer(); };
+  $('mFlash').onclick = () => { audioInit(); G.lobTab = 'flash'; G.flashMode = true; if (!loadCareer(store).career) saveCareer(store, newCareer({ name: 'Torneo FC', short: 'TOR', c1: '#e11d48', c2: '#ffffff', pattern: 'liso' }, (Date.now() ^ (Math.random() * 1e9)) >>> 0)); hostCareer(); };
   $('mEdit').onclick = () => showEditor(false);
   $('mRetos').onclick = () => { audioInit(); showRetos(); };
   $('mAlbum').onclick = () => showAlbum(showMenu);
@@ -347,9 +352,9 @@ function assignSlots(humans) {
 function lobbyState() {
   const c = G.career, fx = nextFixture(c), slots = assignSlots(humansOrdered());
   return {
-    t: 'lobby', flash: flashView(G.flash), club: c.club, shop: Object.fromEntries(Object.entries(c.players || {}).map(([k, p]) => [k, shopOf(p)])), stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
+    t: 'lobby', fm: !!G.flashMode, flash: flashView(G.flash), club: c.club, shop: Object.fromEntries(Object.entries(c.players || {}).map(([k, p]) => [k, shopOf(p)])), stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
     fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, style: STYLE_LBL[fx.rival.style] || '', colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout, classic: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0 },
-    tour: tourSummary(c), status: G.lobby.status, cal: calendar(c),
+    tour: tourSummary(c), status: G.lobby.status, cal: calendar(c), days: matchdays(c),
     showcase: (c.showcase || []).slice(-4).reverse(), trophyList: c.trophies.map((t) => t.stage).slice(-10),
     nemesis: Object.entries(c.rivalry || {}).filter(([, v]) => v.lost > v.won).sort((a, b) => (b[1].lost - b[1].won) - (a[1].lost - a[1].won)).slice(0, 3).map(([id, v]) => ({ name: (teamById(id) || {}).name || '?', lost: v.lost, won: v.won })),
     up: UPGRADES.map((u) => ({ k: u.k, name: u.name, desc: u.desc, lvl: (c.up && c.up[u.k]) || 0, cost: upCost(c, u.k) })),
@@ -371,15 +376,26 @@ function crest(name, colors, big, badge) {
   const ini = String(name || '?').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '?';
   return `<div class="crest${big ? ' big' : ''}" style="--c0:${c0};--c1:${c1}"><span>${esc(ini)}</span></div>`;
 }
-const HUB_TABS = [['partido', 'Partido'], ['plantilla', 'Plantilla'], ['club', 'Club'], ['tienda', 'Tienda'], ['flash', 'Relámpago'], ['vitrina', 'Vitrina'], ['historia', 'Historia']];
+const FLASH_TABS = [['flash', 'Torneo rápido'], ['plantilla', 'Plantilla'], ['tienda', 'Tienda']]; // sala abierta desde TORNEO RÁPIDO del inicio
+const HUB_TABS = [['partido', 'Partido'], ['calendario', 'Calendario'], ['plantilla', 'Plantilla'], ['club', 'Club'], ['tienda', 'Tienda'], ['vitrina', 'Vitrina'], ['historia', 'Historia']];
 function voteHTML(v) {
   const myName = G.profile.name, voted = v.yes.includes(myName) || v.no.includes(myName);
   return `<div class="votebar"><div class="vt1">🗳️ VOTACIÓN: <b>${esc(v.label)}</b> por 🪙 ${v.cost | 0} <span class="muted">· propuso ${esc(v.by)}</span></div>
     <div class="vt2"><span class="vy">👍 ${v.yes.length}</span> ${v.yes.map(esc).join(', ')} &nbsp; <span class="vn">👎 ${v.no.length}</span> ${v.no.map(esc).join(', ')} &nbsp; <span class="muted">⏱️ ${v.left | 0}s · gana la mayoría (son ${v.n | 0})</span></div>
     ${voted ? '<div class="muted">✅ Ya votaste, esperando a los demás…</div>' : '<div class="row"><button class="green vyes">👍 Sí, comprar</button><button class="red vno">👎 No</button></div>'}</div>`;
 }
+// calendario del torneo: nuestros partidos y, aparte, los de los demás
+function calHTML(st) {
+  if (!st.cal || !st.cal.length) return '';
+  const hechos = st.cal.filter((f) => f.score).length;
+  return `<h3>Calendario ${st.stage < 6 ? `<span class="muted">· ${hechos} de ${st.cal.length} partidos jugados</span>` : ''}</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>`;
+}
+function daysHTML(days) {
+  if (!Array.isArray(days) || !days.length) return '';
+  return `<h3>Todas las fechas</h3><div class="days">${days.map((D) => `<div class="day ${D.now ? 'now' : ''}"><div class="cr">Fecha ${D.d | 0}</div>${(D.games || []).map((g) => `<div class="dg ${g[4] ? 'me' : ''}"><span>${esc(g[0])}</span><b>${g[2] == null ? 'vs' : (g[2] | 0) + '-' + (g[3] | 0)}</b><span>${esc(g[1])}</span></div>`).join('')}</div>`).join('')}</div>`;
+}
 function lobbyHTML(st, isHost) {
-  const tab = HUB_TABS.some(([k]) => k === G.lobTab) ? G.lobTab : 'partido', me = G.profile.key;
+  const fm = isHost ? !!G.flashMode : !!st.fm, TABS = fm ? FLASH_TABS : HUB_TABS, tab = TABS.some(([k]) => k === G.lobTab) ? G.lobTab : TABS[0][0], me = G.profile.key;
   const nOn = (st.players || []).filter((p) => p.online).length || 1;
   const fx = st.fixture, solo = isHost && G.soloCareer;
   const vbtn = (kind, k, cost) => `<button class="upb vprop" data-kind="${kind}" data-k="${esc(k || '')}" ${st.money < cost || st.vote ? 'disabled' : ''}>${nOn > 1 ? '🗳️ Proponer' : 'Comprar'} 🪙 ${cost}</button>`;
@@ -391,8 +407,8 @@ function lobbyHTML(st, isHost) {
     <div class="clubh">${crest(st.club.name, st.club.colors, 0, st.club.badge)}<div><div class="logo" style="font-size:26px;margin:0">${esc(st.club.name)}</div><div class="muted">🪙 ${st.money} · 🏆 ${st.trophies}${st.streak >= 2 ? ' · 🔥 racha ' + st.streak : ''}</div></div></div>
     ${solo ? '<div class="muted">CARRERA EN SOLITARIO · tú y 4 bots</div>' : `<div class="codebar"><span class="muted">Código de la sala</span><span class="code-box">${esc(st.club.code)}</span></div>
     <div class="muted">${esc(st.status || '')}</div>`}
-    ${vs}
-    ${isHost ? '<button id="lPlay" class="bigplay">¡A JUGAR!</button>' : '<div class="waitp">⏳ Esperando a que el anfitrión pite el partido…</div>'}
+    ${fm ? '<div class="vscard"><div class="vsm">⚡ TORNEO RÁPIDO</div><div class="vsi">No cuenta para la carrera</div></div>' : vs}
+    ${fm ? '' : isHost ? '<button id="lPlay" class="bigplay">¡A JUGAR!</button>' : '<div class="waitp">⏳ Esperando a que el anfitrión pite el partido…</div>'}
     <div class="row">${'<button class="alt" id="lAlb">Álbum</button>'}${isHost ? '<button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : ''}<button class="alt" id="lBack">${solo ? 'Volver al menú' : 'Salir'}</button></div>
     <input type="file" id="lFile" accept=".json" class="hide"><div class="err-txt" id="lErr"></div></div>`;
   let body = '';
@@ -400,11 +416,13 @@ function lobbyHTML(st, isHost) {
     const lad = st.ladder.map((n, i) => `<div class="${i < st.stage ? 'done' : i === st.stage ? 'now' : ''}">${esc(n)}</div>`).join('');
     const sl = st.slots.map((s) => `<div class="slot ${s.key ? 'h' : ''} ${s.key === me ? 'mine' : ''}"><b>${s.role}</b><div class="nm">${s.name ? esc(s.name) : '🤖 Bot'}</div>${s.key ? `<div class="pg">Nv ${s.lvl}${s.ping ? ' · ' + s.ping + ' ms' : ''}</div>` : ''}</div>`).join('');
     body = `<div class="ladder">${lad}</div>
-      ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
+      ${calHTML(st)}
+      ${st.tour && st.tour.table ? `<h3>Tabla de posiciones</h3>${tableHTML(st.tour.table)}<div class="muted">Los ${st.tour.pass} primeros pasan a: ${esc(st.tour.final)} · intento ${st.tour.attempt}</div>` : st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
       ${st.last ? `<h3>Último partido</h3>${endStats(st.last)}` : ''}
       <h3>Alineación ${solo ? '(tú en tu posición; el resto son bots)' : '(los humanos van a su posición; el resto son bots)'}</h3><div class="slots">${sl}</div>
-      ${st.cal && st.cal.length ? `<h3>Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
       ${solo ? '' : `<h3>En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`}`;
+  } else if (tab === 'calendario') {
+    body = `${calHTML(st)}${st.tour && st.tour.table ? '<h3>Tabla de posiciones</h3>' + tableHTML(st.tour.table) : ''}${daysHTML(st.days)}` || '<div class="muted">Este torneo no tiene calendario.</div>';
   } else if (tab === 'plantilla') {
     const sq = (st.squad || []).slice().sort((a, b) => (b.h - a.h) || ((b.t.g | 0) - (a.t.g | 0)));
     const mine = sq.find((x) => x.k && x.k === me);
@@ -427,15 +445,15 @@ function lobbyHTML(st, isHost) {
     const tn = (i) => F.teams[i] ? `<span class="fdot" style="background:${esc(F.teams[i].colors[0])}"></span>${esc(F.teams[i].short || F.teams[i].name)}` : '<span class="muted">—</span>';
     if (!F) {
       body = `<h3 style="margin-top:0">Torneo Relámpago</h3><div class="muted">Un torneo de una sola noche: eliminación directa contra equipos del juego. <b>No cambia tu carrera</b> (ni monedas, ni nivel, ni trofeos). Perfecto cuando hay poco tiempo.</div>
-        ${isHost ? `<h3>Equipos</h3><div class="row">${opt('n', 4, '4 equipos · 2 partidos')}${opt('n', 6, '6 equipos')}${opt('n', 8, '8 equipos · 3 partidos')}</div>
+        ${isHost ? `<h3>Equipos</h3><div class="row">${opt('n', 4, '4 equipos · 2 partidos')}${opt('n', 6, '6 equipos')}${opt('n', 8, '8 equipos · 3 partidos')}${opt('n', 7, 'Liga: 6 partidos + final')}</div>
         <h3>Dificultad</h3><div class="row">${FLASH_DIFF.map((d) => opt('d', d.k, d.name)).join('')}</div>
         <h3>Duración de cada partido</h3><div class="row">${opt('h', 60, '2 min')}${opt('h', 90, '3 min')}${opt('h', 120, '4 min')}</div>
         <div class="row" style="margin-top:14px"><button class="bigplay" id="fNew">¡Armar torneo!</button></div>` : '<div class="waitp">El anfitrión puede armar un Torneo Relámpago desde aquí.</div>'}`;
     } else {
       const cols = F.rounds.map((Rr, ri) => `<div class="bcol"><div class="bh">${esc(F.names[ri] || 'Final')}</div>${Rr.map((Mt) => `<div class="bm ${(Mt.a === 0 || Mt.b === 0) ? 'us' : ''}">${[Mt.a, Mt.b].map((x, k) => `<div class="bt ${Mt.w === x && Mt.w != null ? 'win' : Mt.w != null ? 'lose' : ''}">${x < 0 ? '<span class="muted">pase directo</span>' : tn(x)}<b>${(k === 0 ? Mt.sa : Mt.sb) ?? ''}</b></div>`).join('')}${Mt.pen ? `<div class="bp">penales ${Mt.pen[0]}-${Mt.pen[1]}</div>` : ''}</div>`).join('')}</div>`).join('');
       const fin = F.champ != null ? (F.champ === 0 ? '<div class="fres ok">🏆 ¡CAMPEONES DEL TORNEO RELÁMPAGO!</div>' : `<div class="fres">🏆 Ganó ${esc(F.teams[F.champ].name)}</div>`) : F.out ? '<div class="fres bad">❌ Quedaron eliminados</div>' : '';
-      body = `<h3 style="margin-top:0">Torneo Relámpago <span class="muted">· ${F.n} equipos · ${(FLASH_DIFF.find((d) => d.k === F.diff) || {}).name || ''}</span></h3>
-        <div class="bracket">${cols}</div>${fin}
+      body = `<h3 style="margin-top:0">Torneo Relámpago <span class="muted">· ${F.liga ? 'Liga de 7' : F.n + ' equipos'} · ${(FLASH_DIFF.find((d) => d.k === F.diff) || {}).name || ''}</span></h3>
+        ${F.liga ? tableHTML(F.table) + '<div class="muted">Los 2 primeros juegan la final.</div>' + (F.rounds.length === 7 ? `<div class="bracket">${cols.slice(cols.lastIndexOf('<div class="bcol">'))}</div>` : '') : `<div class="bracket">${cols}</div>`}${fin}
         ${F.next && !F.out && F.champ == null ? `<div class="vscard" style="margin-top:12px"><div class="vsm">${esc(F.next.round)}</div><div class="vsi">Rival: <b style="color:#fff;border-bottom:3px solid ${esc(F.next.colors[0])}">${esc(F.next.name)}</b>${F.next.nick ? ' · "' + esc(F.next.nick) + '"' : ''} · <span class="stars">${'★'.repeat(F.next.stars)}${'☆'.repeat(5 - F.next.stars)}</span></div>${isHost ? '<button class="bigplay" id="fPlay">¡Jugar: ' + esc(F.next.round) + '!</button>' : '<div class="waitp">⏳ El anfitrión inicia el partido…</div>'}</div>` : ''}
         ${isHost ? '<div class="row" style="margin-top:10px"><button class="alt" id="fEnd">' + (F.out || F.champ != null ? '🔁 Armar otro torneo' : '🚪 Abandonar torneo') + '</button></div>' : ''}`;
     }
@@ -450,7 +468,7 @@ function lobbyHTML(st, isHost) {
     const res = st.tour && st.tour.results.length ? `<table class="stt">${st.tour.results.map((r) => `<tr><td>${esc(r.round)}</td><td>${esc(r.rivalName)}</td><td><b>${r.gf}-${r.ga}</b></td></tr>`).join('')}</table>` : '<div class="muted">Aún no juegan en este torneo.</div>';
     body = `<h3>Resultados del torneo</h3>${res}${st.nemesis && st.nemesis.length ? `<h3>🔥 Cuentas pendientes</h3><div class="nem">${st.nemesis.map((n) => `${esc(n.name)} <span class="muted">(nos ganó ${n.lost}, les ganamos ${n.won})</span>`).join('<br>')}</div>` : ''}`;
   }
-  const right = `<div class="hub-r">${st.vote ? voteHTML(st.vote) : ''}<div class="tabs">${HUB_TABS.map(([k, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div class="scrl">${body}</div></div>`;
+  const right = `<div class="hub-r">${st.vote ? voteHTML(st.vote) : ''}<div class="tabs">${TABS.map(([k, l]) => `<button class="tab ${k === tab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div class="scrl">${body}</div></div>`;
   return `<div class="panel hubp"><div class="hub">${left}${right}</div></div>`;
 }
 // ===== CAMISETA Y ESCUDO DEL CLUB (solo el anfitrión: es su club) =====
@@ -504,7 +522,7 @@ function renderLobby() {
   if (G.role === 'host') {
     const st = lobbyState();
     screen('lobby', lobbyHTML(st, true));
-    $('lPlay').onclick = () => hostStartMatch();
+    if ($('lPlay')) $('lPlay').onclick = () => hostStartMatch();
     $('lExp').onclick = exportSave;
     $('lImp').onclick = () => $('lFile').click();
     $('lFile').onchange = (e) => importSave(e.target.files[0], $('lErr'), G.soloCareer);
@@ -593,9 +611,9 @@ function buildCfg(fx, slots, seed, half) {
   });
   return {
     teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, badge: c.club.badge || undefined, gear: { boots: !!(c.gear && c.gear.boots), gloves: !!(c.gear && c.gear.gloves), ball: !!(c.gear && c.gear.ball) && (seed & 1) === 0 }, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs, style: fx.rival.style || 'equilibrado' }],
-    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, halfBreak: 7, career: true, derby: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
+    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, halfBreak: 12, career: true, lvl: fx.stage.id, ...preScene(c, fx, seed), derby: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
     venue: { type: (seed & 1) === 0 ? homeVenue(c, venueFor(fx.stage.venue, fx.stage.legend, seed)) : venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
-    chant: (c.streak | 0) >= 3 ? c.club.name : null, bus: !fx.knockout && ((seed >>> 4) % 100) < 30, tunnel: !!fx.knockout && /final/i.test(fx.round || ''),
+    chant: (c.streak | 0) >= 3 ? c.club.name : null, tunnel: !!fx.knockout && /final/i.test(fx.round || ''),
     weather: pickWeather(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)), night: pickNight(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)),
   };
 }
@@ -610,6 +628,7 @@ function hostStartMatch(skipDec) {
     if (dec && who) { runDecision(dec, who.key, who.name, () => hostStartMatch(true)); return; }
   }
   G.cfg = buildCfg(fx, G.slots, seed, 120);
+  { const s = G.career.scn, k = G.cfg.lvl; if (s) { if (G.cfg.pre && !s.pre.includes(k)) s.pre.push(k); if (!s.promo.includes(k)) s.promo.push(k); saveCareer(cstore(), G.career); } }
   window.__log('partido ' + fx.rival.name + ' semilla ' + seed);
   sendStart(G.career.matchNo, false);
 }
@@ -637,7 +656,7 @@ function hostStartFlash() {
   const vt = VENUE_KEYS[(seed >>> 3) % VENUE_KEYS.length], home = seed & 1;
   G.cfg = {
     teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, badge: c.club.badge || undefined, lv: lvUs, players: ours }, { name: rv.name, short: rv.short, colors: rv.colors, lv: rv.lv, players: theirs, style: (tm && tm.style) || 'equilibrado' }],
-    half: F.half, knockout: true, seed, round: nx.round, stage: FLASH_STAGE, halfBreak: 7, career: false, flash: true,
+    half: F.half, knockout: !F.liga || nx.final, seed, round: nx.round, stage: FLASH_STAGE, halfBreak: 12, career: false, flash: true,
     venue: { type: vt, home }, chant: null, bus: false, tunnel: !!nx.final, weather: pickWeather(seed, vt), night: pickNight(seed, vt),
   };
   sendStart(F.played, true);
@@ -657,7 +676,7 @@ function flashOver(m) {
   const s = flashTxt(o, R.sc);
   G.net && G.net.broadcast({ t: 'flashres', s }); showFlashRes(s); setTimeout(back, 3600);
 }
-function flashTxt(o, sc) { return !o ? '' : o.win ? `✅ ¡Pasaron! Ganaron ${sc[0]}-${sc[1]} a ${o.rival.name}` : `❌ Eliminados en ${o.round}: ${sc[0]}-${sc[1]} ante ${o.rival.name}`; }
+function flashTxt(o, sc) { return !o ? '' : o.fecha ? `${o.win ? '✅ Ganaron' : o.draw ? '🤝 Empataron' : '❌ Perdieron'} ${sc[0]}-${sc[1]} con ${o.rival.name} · van ${o.pos}º${o.out ? ' · eliminados' : ''}` : o.win ? `✅ ¡Pasaron! Ganaron ${sc[0]}-${sc[1]} a ${o.rival.name}` : `❌ Eliminados en ${o.round}: ${sc[0]}-${sc[1]} ante ${o.rival.name}`; }
 function showFlashRes(s) { let e = $('flashRes'); if (!e) { e = document.createElement('div'); e.id = 'flashRes'; document.body.appendChild(e); } e.className = 'flashres'; e.textContent = s; clearTimeout(G.frTO); G.frTO = setTimeout(() => { e.className = 'flashres hide'; }, 3500); }
 function rejoinMatch(key) {
   const p = G.m.P.find((q) => q.ctl === key);
@@ -895,7 +914,8 @@ function guestMsg(d) {
   else if (d.t === 'tolobby') { closeNews(); closeDecision(); showLobby(); }
   else if (d.t === 'dec') { showDecision(d, false); }
   else if (d.t === 'repskip') { if (G.rep) { G.rep.dur = 0; const ov = $('repOv'); G.rep = null; setReplayCam(null); if (ov) ov.className = 'repov hide'; } }
-  else if (d.t === 'cine') { if (['party', 'photo', 'parade', 'lap'].includes(d.kind)) { if (G.cupDone) G.cupDone(); closeDecision(); playCine(d.kind, { kit: d.kit, looks: d.looks, cup: !!d.cup, design: d.design | 0, photoTitle: typeof d.photoTitle === 'string' ? d.photoTitle.slice(0, 80) : null }, null); } }
+  else if (d.t === 'cineskip') { if (cineKind() === 'carrito' && G.cineEnd) G.cineEnd(); }
+  else if (d.t === 'cine') { if (CINE_NET.includes(d.kind)) { if (G.cupDone) G.cupDone(); closeDecision(); playCine(d.kind, { kit: d.kit, looks: d.looks, cup: !!d.cup, design: d.design | 0, lvl: d.lvl | 0, lost: !!d.lost, name: String(d.name || '').slice(0, 24), num: d.num | 0, caption: d.caption ? String(d.caption).slice(0, 90) : '', photoTitle: typeof d.photoTitle === 'string' ? d.photoTitle.slice(0, 80) : null }, null); } }
   else if (d.t === 'vres') { toast(String(d.s || '').slice(0, 60), d.ok ? 0 : -1); }
   else if (d.t === 'decd') { decisionResult(d); }
 }
@@ -951,7 +971,7 @@ function startQuick(q) {
   const pr = G.profile;
   const ours = slots.map((k, s) => k ? { name: pr.name, human: true, ctl: pr.key, stats: playerStats({ ...pr, lvl: 5 }), look: pr.look, num: pr.num, lv: 5 } : { name: BOTN[Math.floor(r() * BOTN.length)], stats: botStats(Math.max(3, q.lv - 1)), lv: Math.max(3, q.lv - 1), num: [1, 4, 8, 6, 9][s] });
   const theirs = [0, 1, 2, 3, 4].map((s) => ({ name: SUR[Math.floor(r() * SUR.length)], stats: botStats(q.lv), lv: q.lv, num: [1, 2, 5, 8, 10][s] }));
-  G.cfg = { teams: [{ name: 'CRACK FC', short: 'CRK', colors: ['#e11d48', '#ffffff'], lv: 5, players: ours }, { name: 'BOTS FC', short: 'BOT', colors: ['#2563eb', '#ffffff'], lv: q.lv, players: theirs }], half: q.half, knockout: false, seed: (Date.now() >>> 0), round: 'Amistoso', stage: 'Partido rápido' };
+  G.cfg = { teams: [{ name: 'CRACK FC', short: 'CRK', colors: ['#e11d48', '#ffffff'], lv: 5, players: ours }, { name: 'BOTS FC', short: 'BOT', colors: ['#2563eb', '#ffffff'], lv: q.lv, players: theirs }], half: q.half, halfBreak: 12, knockout: false, seed: (Date.now() >>> 0), round: 'Amistoso', stage: 'Partido rápido' };
   G.cfg.venue = { type: VENUES[q.venue] ? q.venue : VENUE_KEYS[(G.cfg.seed >>> 2) % VENUE_KEYS.length], home: 0 };
   G.cfg.weather = pickWeather(G.cfg.seed, G.cfg.venue.type); G.cfg.night = pickNight(G.cfg.seed, G.cfg.venue.type);
   if (q.mode) {
@@ -970,7 +990,7 @@ function beginMatch(cfg) {
   G.scorers = []; G.netBuf = []; G.endT = 0; G.hostDone = false; G.hold = 0; G.stKey = ''; G.sig = null; G.sigL = {}; G.exitTo = null; G.paused = false; G.lastInp = '';
   G.me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
   if (G.me >= 0) { const inp = readInput(); const p = G.m.P[G.me]; p.prev.shN = p.in.shN = inp.shN; p.prev.paN = p.in.paN = inp.paN; p.prev.drN = p.in.drN = inp.drN; p.prev.ruN = p.in.ruN = inp.ruN | 0; }
-  G.screen = 'match'; ui.innerHTML = ''; updateMusic(); G.introT = INTRO_SEC; G.preCine = false; const oi = $('intro'); if (oi) oi.remove();
+  closePause(); voiceReset(); G.screen = 'match'; ui.innerHTML = ''; updateMusic(); G.introT = INTRO_SEC; G.preCine = false; const oi = $('intro'); if (oi) oi.remove();
   loadMatch(cfg);
 }
 // ===== PANTALLA DE CARGA DEL PARTIDO: nadie ve la cancha hasta que está lista en todas las PCs =====
@@ -1006,8 +1026,8 @@ function openVenue(cfg) {
 // hasta que termina, así que en línea todos la ven a la vez.
 let INTRO_SEC = 4.2;
 function startIntro(cfg) {
-  sceneReset(); INTRO_SEC = cfg.knockout || cfg.tunnel || cfg.bus ? 9.6 : 5.6; // los partidos grandes traen himno completo y saludo de capitanes
-  const LOCK = cfg.tunnel ? 5.8 : 0, pre = cfg.bus ? 4.4 : cfg.tunnel ? LOCK + 5 + 4.6 : 0;
+  sceneReset(); INTRO_SEC = cfg.knockout || cfg.tunnel || cfg.pre ? 9.6 : cfg.promo ? 7.5 : 5.6; // los partidos grandes traen himno completo y saludo de capitanes
+  const LOCK = cfg.tunnel ? 5.8 : 0, P0 = cfg.pre || null, pre = cfg.tunnel ? LOCK + (P0 ? P0.dur : 5) + 4.6 : P0 ? P0.dur : 0;
   G.introT = pre + INTRO_SEC;
   let pre3d = false;
   if (pre) {
@@ -1016,7 +1036,7 @@ function startIntro(cfg) {
       const toIntro = () => { G.preCine = false; setIntro(INTRO_SEC); const ie = $('intro'); if (ie) ie.classList.remove('pre'); };
       const fotoFinal = () => { const pt = document.querySelector('#intro .pretxt'); if (pt) pt.textContent = '📸 FOTO OFICIAL ANTES DE LA ' + String(cfg.round || 'FINAL').toUpperCase(); const ttl = '📸 Foto antes de la ' + (cfg.round || 'final') + ' · ' + (cfg.stage || ''); ['3', '2', '1', '📸'].forEach((n, i) => setTimeout(() => { const p2 = document.querySelector('#intro .pretxt'); if (p2 && cineKind() === 'photo') p2.textContent = n === '📸' ? '📸 ¡CLIC!' : '📸 FOTO OFICIAL · ' + n; }, 400 + i * 900)); if (!cineStart({ kind: 'photo', dur: 4.6, kit: cfg.teams[0], looks: looks(cfg.teams[0]), onSnap: (url) => { try { if (!albumHas(ttl, 'equipo')) albumAdd(ttl, 'equipo', url); } catch { /* */ } tone(1800, 600, 0.08, 'square', 0.05); }, onEnd: toIntro })) toIntro(); };
       const goTunnel = () => { const pt = document.querySelector('#intro .pretxt'); if (pt) pt.textContent = '🔥 SALEN LOS EQUIPOS · ' + String(cfg.round || 'FINAL').toUpperCase() + ' 🔥'; crowd(0.55, 5); if (!cineStart(tun)) toIntro(); };
-      const tun = { kind: cfg.bus ? 'bus' : 'tunnel', dur: cfg.tunnel ? 5 : pre, round: cfg.round, kit: cfg.teams[0], teams: cfg.teams.map((t) => ({ name: t.name, colors: t.colors, pattern: t.pattern, badge: t.badge, looks: looks(t) })), onEnd: cfg.tunnel ? fotoFinal : toIntro };
+      const tun = { kind: P0 ? P0.kind : 'tunnel', dur: P0 ? P0.dur : 5, lvl: cfg.lvl, title: cfg.stage, design: cupDesign(cfg.stage), round: cfg.round, kit: cfg.teams[0], teams: cfg.teams.map((t) => ({ name: t.name, colors: t.colors, pattern: t.pattern, badge: t.badge, looks: looks(t) })), onEnd: cfg.tunnel ? fotoFinal : toIntro };
       pre3d = cfg.tunnel ? cineStart({ kind: 'locker', dur: LOCK, kit: cfg.teams[0], looks: looks(cfg.teams[0]), onEnd: goTunnel }) : cineStart(tun);
     } catch { pre3d = false; }
   }
@@ -1034,12 +1054,13 @@ function startIntro(cfg) {
     ${cfg.reto ? `<div class="irev">${esc(cfg.reto)}</div>` : ''}
     ${cfg.revenge && !cfg.derby ? `<div class="irev">🔥 REVANCHA · nos deben ${cfg.revenge} 🔥</div>` : ''}
     ${G.role !== 'guest' ? '<div class="iskip">' + esc(keysOf('shoot')) + ' para saltar</div>' : ''}
-    ${pre3d && cfg.bus ? `<div class="pretxt">🚌 ¡LLEGÓ EL BUS DEL ${esc(String(a.name).toUpperCase())}!</div>` : ''}
+    ${cfg.promo && PROMO[cfg.promo] ? `<div class="ipromo"><b>⬆️ ${esc(String(cfg.stage).toUpperCase())}</b>${esc(PROMO[cfg.promo])}</div>` : ''}
+    ${pre3d && P0 && !cfg.tunnel ? `<div class="pretxt">${esc(String(P0.txt).replace('%', String(a.name).toUpperCase()))}</div>` : ''}
     ${pre3d && cfg.tunnel ? `<div class="pretxt">🗣️ LA CHARLA EN EL VESTUARIO</div>` : ''}`;
   const old = $('intro'); if (old) old.remove();
   document.body.appendChild(el);
   crowd(cfg.tunnel ? 0.55 : 0.35, cfg.tunnel ? 6 : 3); tone(220, 330, 0.5, 'triangle', 0.05);
-  if (cfg.bus) setTimeout(() => { tone(330, 330, 0.25, 'square', 0.06); setTimeout(() => tone(262, 262, 0.35, 'square', 0.06), 280); }, 900);
+  say('previa', 4); if (P0 && /camioneta|bus/.test(P0.kind)) setTimeout(() => { tone(330, 330, 0.25, 'square', 0.06); setTimeout(() => tone(262, 262, 0.35, 'square', 0.06), 280); }, 900);
 }
 function endIntro() {
   if (!(G.introT > 0) && !$('intro')) return;
@@ -1080,9 +1101,9 @@ const CONTROLS = () => [
 const CONTROLS_HTML = () => CONTROLS().map(([t, rows]) => `<div class="ctlsec"><div class="ctlh">${t}</div>${rows.map(([k, a]) => `<div class="ctlrow"><span class="ctlk">${String(k).split(' / ').map((x) => '<kbd>' + esc(x) + '</kbd>').join(' / ')}</span><span class="ctla">${a}</span></div>`).join('')}</div>`).join('');
 // ===== CONFIGURAR TECLAS (por PC, no toca la carrera) =====
 function showKeys() {
-  const back = G.keysBack || showMenu;
+  const back = G.pauseKeys ? () => { G.pauseKeys = false; drawPause(); } : G.keysBack || showMenu, put = (h) => { if (G.pauseKeys && $('pauseM')) $('pauseM').innerHTML = h; else screen('keys', h); };
   const row = ([a, l]) => { const b = getBinds()[a] || []; return `<div class="krow"><span class="kl">${l}</span><button class="kbtn" data-a="${a}" data-s="0">${b[0] ? esc(keyLabel(b[0])) : '—'}</button><button class="kbtn alt2" data-a="${a}" data-s="1">${b[1] ? esc(keyLabel(b[1])) : '+ otra'}</button>${b[1] ? `<button class="kx" data-a="${a}" title="Quitar la segunda">✕</button>` : ''}</div>`; };
-  screen('keys', `<div class="panel"><h2>Configurar teclas</h2><p class="muted">Toca un botón y presiona la tecla que quieras. Se guarda solo en esta PC (no cambia la carrera). Esc, Enter y M están reservadas.</p>
+  put(`<div class="panel"><h2>Configurar teclas</h2><p class="muted">Toca un botón y presiona la tecla que quieras. Se guarda solo en esta PC (no cambia la carrera). Esc, Enter y M están reservadas.</p>
     <div class="klist">${ACTIONS.map(row).join('')}</div><div class="err-txt" id="kMsg"></div>
     <div class="row"><button id="kOk">✅ Listo</button><button class="alt" id="kReset">↩️ Teclas de fábrica</button></div></div>`);
   const msg = (t) => { const e = $('kMsg'); if (e) e.textContent = t; };
@@ -1101,7 +1122,7 @@ function showKeys() {
   $('kOk').onclick = () => {
     const miss = ACTIONS.filter(([a]) => !(getBinds()[a] || []).length);
     if (miss.length) { msg('Falta tecla para: ' + miss.map(([, l]) => l).join(', ')); return; }
-    cancelCapture(); G.keysBack = null; back();
+    cancelCapture(); if (!G.pauseKeys) G.keysBack = null; back();
   };
 }
 function controlsToggle(btnId, boxId) {
@@ -1139,6 +1160,7 @@ function replayRecord(m, t) {
   if (!m || G.screen !== 'match' || G.rep) return;
   if (G.rbM !== m) { G.rbM = m; G.rb = []; G.repGoal = null; }
   if (m.ph !== PH.PLAY && m.ph !== PH.GOAL) return;
+  if (G.repGoal && t > G.repGoal.at + REP_AFTER + 0.1) return; // la jugada queda guardada hasta que le toque su repetición
   const rb = G.rb; if (rb.length && t - rb[rb.length - 1].t < 1 / 30) return;
   const b = m.ball;
   rb.push({ t, P: m.P.map((p) => [p.x, p.z, p.y || 0, p.f, p.anim | 0, p.vx, p.vz, p.chgT || 0]), b: [b.x, b.y, b.z, b.owner, b.vx || 0, b.vz || 0] });
@@ -1147,7 +1169,7 @@ function replayRecord(m, t) {
 function queueReplay() {
   const m = G.m; if (!m || G.screen !== 'match' || G.rep || G.repOff) return;
   const t = performance.now() / 1000;
-  G.repGoal = { at: t, startAt: t + 2.6, gx: (m.ball.x >= 0 ? 1 : -1) * L, side: m.ball.z >= 0 ? 1 : -1 };
+  G.repGoal = { at: t, gx: (m.ball.x >= 0 ? 1 : -1) * L, side: m.ball.z >= 0 ? 1 : -1 };
 }
 function startReplay() {
   const g = G.repGoal; G.repGoal = null;
@@ -1193,7 +1215,7 @@ function buildHud(cfg) {
     <div class="bars"><div class="lbl" id="hMe"></div><div class="lbl">STAMINA <span class="slidecd" id="hSlide">BARRIDA</span></div><div class="bar"><i id="hSta"></i></div><div class="lbl">FUERZA <span class="slidecd" id="hPowL"></span></div><div class="bar pow"><i id="hPow"></i></div></div>
     <canvas id="hMini" class="minimap" width="264" height="166"></canvas><div id="celPick" class="celpick hide"></div>
     <div class="keys"><button class="ctlbtn" id="hCtlBtn" tabindex="-1">Controles</button><div class="ctlbox hide" id="hCtl">${CONTROLS_HTML()}</div></div>`;
-  controlsToggle('hCtlBtn', 'hCtl');
+  controlsToggle('hCtlBtn', 'hCtl'); momReset();
 }
 let hudLast = '';
 function updateHud() {
@@ -1220,7 +1242,7 @@ function updateHud() {
   }
   { let el = $('hOut'); if (!el) { el = document.createElement('div'); el.id = 'hOut'; el.className = 'hout'; document.body.appendChild(el); } el.innerHTML = G.screen === 'match' ? outs : ''; el.style.display = outs && G.screen === 'match' ? '' : 'none'; }
   $('hCount').textContent = m.ph === PH.KICK && m.kc > 0 && !(G.introT > 0) ? Math.ceil(m.kc) : '';
-  if (G.role === 'solo' || G.soloCareer) $('hPing').textContent = G.paused ? '⏸ PAUSA · Esc seguir · M menú' + (G.soloCareer ? ' (el partido no se guarda)' : '') : '';
+  if (G.role === 'solo' || G.soloCareer) $('hPing').textContent = G.paused ? '⏸ PAUSA' + (G.soloCareer ? ' (el partido no se guarda)' : '') : '';
   document.body.classList.toggle('fin', m.ph === PH.END && !G.rep);
   if (m.ph === PH.END && m.result) {
     const w = m.result.winner;
@@ -1247,8 +1269,9 @@ function endStats(R) {
   } catch { return ''; }
 }
 function handleEvent(e) {
+  try { voiceEvent(e, G.m, G.cfg); } catch (err) { window.__log('voz: ' + err.message); }
   switch (e.k) {
-    case 'kick': { const pw = +e.pw || 0; if (!(pw > 0.55 ? sfx(Math.random() < 0.5 ? 'tiro1' : 'tiro2', 0.55 + pw * 0.6, vr()) : sfx(Math.random() < 0.5 ? 'pase1' : 'pase2', 0.45 + pw * 0.6, vr() * 1.08))) tone(130 + pw * 40, 40, 0.12, 'square', 0.12 + pw * 0.2); shake(pw * 0.25); break; }
+    case 'kick': { momKick(G.m); const pw = +e.pw || 0; if (!(pw > 0.55 ? sfx(Math.random() < 0.5 ? 'tiro1' : 'tiro2', 0.55 + pw * 0.6, vr()) : sfx(Math.random() < 0.5 ? 'pase1' : 'pase2', 0.45 + pw * 0.6, vr() * 1.08))) tone(130 + pw * 40, 40, 0.12, 'square', 0.12 + pw * 0.2); shake(pw * 0.25); break; }
     case 'whiff': tone(300, 200, 0.1, 'sine', 0.05); break;
     case 'header': if (!sfx('pase1', 0.7, 0.8)) tone(180, 90, 0.12, 'square', 0.12); crowd(0.12, 1.2); break;
     case 'jump': tone(220, 330, 0.08, 'sine', 0.04); break;
@@ -1262,8 +1285,8 @@ function handleEvent(e) {
     case 'slide': if (!sfx('barrida', 0.9, vr() * 0.8)) tone(500, 150, 0.3, 'sawtooth', 0.07); break;
     case 'steal': if (!sfx('quite', 0.55, vr())) tone(700, 350, 0.1, 'square', 0.07); break;
     case 'foul': whistle(); refEvent('foul'); setTimeout(() => { if (Number.isInteger(e.i)) reactFig(e.i, 'reclamo'); }, 350); break;
-    case 'penalty': whistle(); if (e.i === G.me) setTimeout(() => toast('🎯 PENAL: ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear', 0), 900); break;
-    case 'freekick': if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con las flechas · ' + keysOf('shoot') + ' patear · ' + keysOf('pass') + ' pasar', 0), 900); break;
+    case 'penalty': vidaFlash(7); whistle(); if (e.i === G.me) setTimeout(() => toast('🎯 PENAL: ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear', 0), 900); break;
+    case 'freekick': vidaFlash(3); if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con las flechas · ' + keysOf('shoot') + ' patear · ' + keysOf('pass') + ' pasar', 0), 900); break;
     case 'call': reactFig(e.i, 'pide'); tone(900, 1200, 0.08, 'sine', 0.06); if (e.i === G.me) toast('🙋 ¡DÁMELA!', 0); else if (G.m && e.by === G.me) toast('🙋 ' + G.m.P[e.i].name + ' PIDE EL PASE (S)', 0); break;
     case 'ask': reactFig(e.i, 'senala'); tone(1000, 1500, 0.09, 'sine', 0.07); if (e.i === G.me) toast('🏃 ¡PICA, ' + String((G.m.P[e.q] || {}).name || '').toUpperCase() + '!', 0); break;
     case 'whistle': whistle(); break;
@@ -1273,11 +1296,13 @@ function handleEvent(e) {
       queueReplay(); sceneGoal(Number.isInteger(e.scorer) ? e.scorer : -1, !!e.own);
       { const KD = { cabeza: '¡DE CABEZA! ', chilena: '🚲 ¡DE CHILENA! ', palomita: '¡DE PALOMITA! ', tijera: '✂️ ¡DE TIJERA! ', volea: '¡DE VOLEA! ', picadita: '¡PICADITA! ' }; toast(e.own ? '¡AUTOGOL!' : (KD[e.kd] || '') + '¡GOOOOL! ' + e.name, e.team); } crowd(0.3, 4); shake(1.2); confetti(e.team);
       if (!sfx('gol', 1.1)) [0, 0.15, 0.3, 0.5].forEach((d, i) => setTimeout(() => tone(400 + i * 120, 420 + i * 120, 0.3, 'triangle', 0.16), d * 1000));
+      if (G.m && G.cfg && !G.m.drill) { const M = momGoal(e, G.m), p = G.m.P[e.scorer]; vidaFlash(4); if (M.hat) setTimeout(() => { if (G.screen !== 'match') return; vidaCaps(p ? p.x : 0, p ? p.z : 1, G.cfg.teams[e.team].colors[0]); crowd(0.5, 5); }, 1600); }
       if (!e.own && e.scorer >= 0 && e.scorer === G.me) showCelebPick();
       if (e.team === 0 && !e.own) G.scorers.push(e.name); else if (e.team === 0 && e.own) G.scorers.push('autogol rival');
       break;
     case 'gate': tone(700 + (e.n % 8) * 70, 1100 + (e.n % 8) * 70, 0.12, 'triangle', 0.14); toast('🌀 ' + e.n, 0); break;
     case 'end': if (G.m && G.m.drill) { whistle(); break; } whistle(true, 3); crowd(0.25, 3); break;
+    case 'rep': if (G.repGoal && !G.rep) startReplay(); break; // el partido avisa cuando ya acabaron el VAR y los sucesos
     case 'gf': setTimeout(() => { if (G.m) takePhoto('💋 ¡La novia de ' + ((G.m.P[e.i] || {}).name || 'un crack') + ' entró a la cancha!', 'novia'); }, 2300); crowd(0.3, 3); break;
     case 'grandpa': setTimeout(() => { grandpaCam(2.4); toast('👴 ¡EL ABUELITO ENLOQUECIÓ EN LA TRIBUNA!', 0); }, 900); break;
     case 'fight': whistle(); crowd(0.45, 6); [1000, 1720, 2500, 3100].forEach((ms, i) => setTimeout(() => { if (!G.m || !G.m.fight) return; if (!sfx('caida', 0.6, vr())) tone(150, 60, 0.14, 'sawtooth', 0.12); shake(0.15); if (i < 2) sfx('uy', 0.7, vr()); }, ms)); setTimeout(() => { if (G.m && G.m.fight) whistle(); }, 4300); break;
@@ -1285,7 +1310,8 @@ function handleEvent(e) {
     case 'dog': if (e.kind === 'dt') { crowd(0.35, 4); break; } if (e.kind === 'fan') { crowd(0.45, 4); for (let i = 0; i < 5; i++) setTimeout(() => tone(700 + i * 40, 900, 0.18, 'square', 0.04), i * 300); break; } if (e.kind === 'blackout') { crowd(0.3, 3); tone(120, 40, 0.6, 'sawtooth', 0.12); break; } if (e.kind === 'drone') { for (let i = 0; i < 6; i++) setTimeout(() => tone(180, 200, 0.4, 'sawtooth', 0.03), i * 380); crowd(0.2, 3); break; }
     setTimeout(() => { for (let i = 0; i < 4; i++) setTimeout(() => tone(620 + Math.random() * 80, 380, 0.12, 'square', 0.07), i * 260); }, 400); crowd(0.25, 5); break;
     case 'extra': showBanner('⏱️ PRÓRROGA', '2 minutos · si sigue empatado, penales'); whistle(true, 2); crowd(0.35, 3); break;
-    case 'half': if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 ¡Llegó el carrito del encebollado! Tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 900); } break;
+    case 'half': if (G.cfg && G.cfg.halfBreak > 9) setTimeout(() => { if (G.screen === 'match' && G.m && G.m.ph === PH.HALF && !cineActive()) { const T0 = G.cfg.teams[0]; playCine('carrito', { kit: T0, lvl: G.cfg.lvl | 0, looks: (T0.players || []).map((p) => (p && p.look) || null) }, null); } }, 700);
+      if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 Encebollado para recuperar aire: tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 7600); } break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
   }
 }
@@ -1294,7 +1320,7 @@ function handleEvent(e) {
 const endSec = (m) => (m.drill ? 0.6 : G.cfg && G.cfg.flash ? 6.4 : m.result && m.result.winner >= 0 ? 8.6 : 6.4);
 // barras de cine y título de las mini cinemáticas
 function sceneUi() {
-  const s = G.screen === 'match' && !G.rep ? sceneNow() : null, big = !!s && s.kind !== 'gol', key = big ? s.kind + s.cap : ''; if (key === G.scKey) return; G.scKey = key;
+  const s = G.screen === 'match' && !G.rep ? sceneNow() : null, big = !!s && s.kind !== 'gol', key = big ? s.kind + s.cap : ''; document.body.classList.toggle('festejo', !!s && !big); if (key === G.scKey) return; G.scKey = key;
   let ov = $('evOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'evOv'; document.body.appendChild(ov); } document.body.classList.toggle('escena', big);
   if (!big) { ov.className = 'repov hide'; return; } ov.className = 'repov evov';
   ov.innerHTML = `<div class="rbar top"></div><div class="rbar bot"></div>${s.cap ? `<div class="evcap">${esc(s.cap)}</div>` : ''}${G.role !== 'guest' && s.kind !== 'tarjeta' && s.kind !== 'himno' ? '<div class="rskip">Espacio / Enter: saltar</div>' : ''}`;
@@ -1345,8 +1371,7 @@ function matchOver() {
   let dec = null; const who = pickHuman(G.cfg ? G.cfg.seed : 1);
   try { dec = postMatchDecision(G.career, { gf: R.sc[0], ga: R.sc[1], rv: G.cfg && G.cfg.teams[1] ? G.cfg.teams[1].name : 'el rival', pens: m.pens ? [m.pens.sc[0], m.pens.sc[1]] : null }, (G.cfg ? G.cfg.seed : 1) ^ G.career.matchNo, who ? who.name : 'el capitán'); } catch { dec = null; }
   const send = (extra) => { if (extra) { news.extra = (news.extra || []).concat(extra).slice(0, 7); news.meters = { fame: G.career.fame, moral: G.career.moral, board: G.career.board }; } G.net && G.net.broadcast({ t: 'news', news }); showNews(news, true); };
-  if (dec && who) setTimeout(() => { if (G.screen === 'match') runDecision(dec, who.key, who.name, (txt) => send(txt ? dec.title + ' → ' + txt : null)); }, 1500);
-  else send(null);
+  postCine(() => { if (dec && who) setTimeout(() => { if (G.screen === 'match') runDecision(dec, who.key, who.name, (txt) => send(txt ? dec.title + ' → ' + txt : null)); }, 600); else send(null); });
 }
 // cartel grande en el centro (tiempo extra, etc.)
 function showBanner(t1, t2) {
@@ -1384,6 +1409,7 @@ function makeCupPhoto(cup) {
 }
 const CUP_SEC = 7.5;
 function playCup(cup, done) {
+  voiceStop(); say('campeones', 5, { cut: 1, gap: 0 }); sayAfter('sube', 8);
   try {
     G.cupT = CUP_SEC; startCup(CUP_SEC, cupDesign(cup.stage)); G.cupPhoto = null; setTimeout(() => { if (G.cupT > 0) makeCupPhoto(cup); }, 5200);
     $('hud').classList.add('cupmode');
@@ -1419,7 +1445,7 @@ function showNews(n, isHost) {
     el.innerHTML = `<div class="newsrow${wh ? ' haswall' : ''}">` + newsHTML(n, { button: isHost ? '<button id="nGo">Continuar ▶</button>' : '<span class="muted" style="color:#555">Esperando al anfitrión… (puedes cerrar con Enter)</span>' }) + wh + '</div>';
     if (wh) liveWall(n.wall);
     el.classList.remove('hide');
-    tone(300, 150, 0.6, 'sawtooth', 0.05); setTimeout(() => tone(150, 60, 0.2, 'square', 0.12), 1000);
+    if (!sfx('papel', 0.9)) { tone(300, 150, 0.6, 'sawtooth', 0.05); setTimeout(() => tone(150, 60, 0.2, 'square', 0.12), 1000); }
   } catch (e) { window.__log('periódico falló: ' + e.message); el.classList.add('hide'); } // si el periódico falla, se salta
   G.news = n;
   try { if (n.trophy && G.cupPhoto) { const f = document.querySelector('#paper .foot'); if (f) { const a = document.createElement('a'); a.className = 'photo-btn'; a.href = G.cupPhoto.url; a.download = G.cupPhoto.name; a.textContent = '📸 Descargar foto de campeones'; f.prepend(a); } } } catch { /* */ }
@@ -1445,12 +1471,20 @@ function pickHuman(seed) {
   if (!hs.length) return G.profile ? { key: G.profile.key, name: G.profile.name } : null;
   return hs[(seed >>> 3) % hs.length];
 }
+// la misma pregunta, contada según la categoría: en el barrio no hay prensa, hay vecinos con celular
+function pressTxt(s) {
+  const l = G.career ? G.career.stage | 0 : 3, T = String(s || ''); if (l > 1 && l < 5) return T;
+  const W = l === 0 ? [[/Sala llena de periodistas/g, 'Los vecinos rodean la cancha con sus celulares'], [/Un periodista/g, 'Un vecino con celular'], [/un periodista/g, 'un vecino con celular'], [/Las cámaras/g, 'Los celulares de los vecinos'], [/las cámaras/g, 'los celulares de los vecinos'], [/La prensa/g, 'El grupo del barrio'], [/la prensa/g, 'el grupo del barrio']]
+    : l === 1 ? [[/Sala llena de periodistas/g, 'La radio local transmite desde la cancha'], [/Un periodista/g, 'El locutor de la radio'], [/un periodista/g, 'el locutor de la radio'], [/Las cámaras/g, 'Los de la radio'], [/La prensa/g, 'La radio local']]
+      : [[/La prensa/g, 'La prensa mundial'], [/la prensa/g, 'la prensa mundial'], [/Un periodista/g, 'Un periodista internacional'], [/Sala llena de periodistas/g, 'Sala llena, periodistas de 120 países']];
+  return W.reduce((t, [a, b]) => t.replace(a, b), T);
+}
 function runDecision(dec, whoKey, whoName, then) {
   const id = (G.decId = (G.decId | 0) + 1);
   G.dec = { id, dec, who: whoKey, whoName, then, open: false };
   const pl = G.career && G.career.players ? G.career.players[whoKey] : null;
   const club = G.career ? G.career.club : {};
-  const msg = { t: 'dec', id, who: whoKey, whoName, title: dec.title, text: dec.text, choices: dec.choices.map((c) => c.label), look: pl ? pl.look : (G.profile && G.profile.look) || null, num: pl ? pl.num : 10, kit: { name: club.name, short: club.short, colors: club.colors, pattern: club.pattern } };
+  const msg = { t: 'dec', id, who: whoKey, whoName, title: dec.title, text: pressTxt(dec.text), choices: dec.choices.map((c) => c.label), look: pl ? pl.look : (G.profile && G.profile.look) || null, num: pl ? pl.num : 10, kit: { name: club.name, short: club.short, colors: club.colors, pattern: club.pattern }, lvl: G.career ? G.career.stage | 0 : 3 };
   G.net && G.net.broadcast(msg);
   showDecision(msg, true);
   G.dec.t1 = setTimeout(() => { if (G.dec && G.dec.id === id) { G.dec.open = true; showDecision({ ...msg, hostPick: true }, true); } }, 15000);
@@ -1473,12 +1507,12 @@ function resolveDecision(c) {
 function showDecision(d, isHost) {
   closeDecision();
   const mine = d.who === G.profile.key || d.hostPick;
-  try { const k = d.kit && typeof d.kit === 'object' ? d.kit : {}; const ok = Array.isArray(k.colors) && k.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c)); if (cineKind() !== 'gala' && cineStart({ kind: 'interview', look: d.look ? sanitizeLook(d.look) : null, name: String(d.whoName || ''), num: clamp(d.num | 0, 1, 99), kit: { name: String(k.name || '').slice(0, 30), short: String(k.short || '').slice(0, 6), colors: ok ? k.colors.slice(0, 2) : null, pattern: typeof k.pattern === 'string' ? k.pattern.slice(0, 12) : undefined } })) document.body.classList.add('cine'); } catch { /* sin cinemática no pasa nada */ }
+  try { const k = d.kit && typeof d.kit === 'object' ? d.kit : {}; const ok = Array.isArray(k.colors) && k.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c)); if (cineKind() !== 'gala' && cineStart({ kind: 'interview', lvl: Number.isInteger(d.lvl) ? clamp(d.lvl, 0, 6) : 3, look: d.look ? sanitizeLook(d.look) : null, name: String(d.whoName || ''), num: clamp(d.num | 0, 1, 99), kit: { name: String(k.name || '').slice(0, 30), short: String(k.short || '').slice(0, 6), colors: ok ? k.colors.slice(0, 2) : null, pattern: typeof k.pattern === 'string' ? k.pattern.slice(0, 12) : undefined } })) document.body.classList.add('cine'); } catch { /* sin cinemática no pasa nada */ }
   const el = document.createElement('div'); el.id = 'decx'; el.className = 'decx';
   el.innerHTML = `<div class="dcard"><div class="dmic">🎤</div><div class="dtitle">${esc(d.title)}</div><div class="dtext">${esc(d.text)}</div>
     <div class="dwho">${mine ? (d.hostPick && d.who !== G.profile.key ? 'Nadie respondió: decide el anfitrión' : '¡Te toca responder!') : '⏳ ' + esc(d.whoName || '') + ' está eligiendo…'}</div>
     <div class="dch">${(d.choices || []).map((c, i) => `<button class="dopt" data-i="${i}" ${mine ? '' : 'disabled'}>${esc(c)}</button>`).join('')}</div><div class="dres" id="dres"></div></div>`;
-  document.body.appendChild(el);
+  document.body.appendChild(el); camOverlay(Number.isInteger(d.lvl) ? d.lvl : 3, d.whoName);
   tone(520, 780, 0.2, 'triangle', 0.08);
   if (mine) for (const b of el.querySelectorAll('.dopt')) b.onclick = () => {
     for (const x of el.querySelectorAll('.dopt')) x.disabled = true; b.classList.add('pick');
@@ -1493,7 +1527,16 @@ function decisionResult(d) {
   crowd(0.2, 1.5);
   if (G.role !== 'host') setTimeout(closeDecision, 2800);
 }
-function closeDecision() { const el = $('decx'); if (el) { el.remove(); if (cineKind() === 'interview') { cineStop(); document.body.classList.remove('cine'); } } }
+// quién graba: el celular del vecino, la cámara de la radio, la tele nacional o la transmisión internacional
+function camOverlay(lvl, name) {
+  const old = $('camx'); if (old) old.remove(); if (cineKind() !== 'interview' && cineKind() !== 'mixta' && cineKind() !== 'barrio') return;
+  const el = document.createElement('div'); el.id = 'camx'; const n = esc(String(name || '').toUpperCase().slice(0, 20)), k = lvl <= 0 ? 0 : lvl === 1 ? 1 : lvl === 2 ? 2 : lvl < 5 ? 3 : 4; el.className = 'camx c' + k;
+  el.innerHTML = k === 0 ? '<div class="ph"><i class="notch"></i><span class="rec">● 00:0<b>1</b></span><span class="bat">🔋 12%</span><span class="hd">Grabado por: la vecina 📱</span><i class="shut"></i></div>'
+    : k === 1 ? '<span class="rec">● REC</span><span class="bat">▮▮▯ BAT</span><i class="fr a"></i><i class="fr b"></i><i class="fr c"></i><i class="fr d"></i><span class="hd">RADIO BARRIO 98.5 · en directo</span>'
+    : '<span class="tv">' + (k === 2 ? 'CANGUIL TV' : k === 3 ? 'COPA EN VIVO' : '🌎 SEÑAL MUNDIAL · 4K') + '</span><div class="low"><b>' + n + '</b><span>' + (k === 2 ? 'Habla para todo el país' : k === 3 ? 'Conferencia de prensa' : 'En vivo para 120 países') + '</span></div>';
+  document.body.appendChild(el); if (k === 0) { let s = 1; const tm = setInterval(() => { const b = el.querySelector('.rec b'); if (!el.isConnected || !b) { clearInterval(tm); return; } s = (s + 1) % 10; b.textContent = s; }, 1000); }
+}
+function closeDecision() { const cx = $('camx'); if (cx) cx.remove(); const el = $('decx'); if (el) { el.remove(); if (cineKind() === 'interview') { cineStop(); document.body.classList.remove('cine'); } } }
 // ===== CINEMÁTICAS EXTRA: fiesta, foto oficial y desfile (el anfitrión avisa a todos) =====
 function ourKitLooks() {
   const t0 = (G.cfg && G.cfg.teams && G.cfg.teams[0]) || null, c = G.career;
@@ -1502,24 +1545,37 @@ function ourKitLooks() {
   return { kit, looks };
 }
 function cleanKit(k) { k = k && typeof k === 'object' ? k : {}; const ok = Array.isArray(k.colors) && k.colors.length >= 2 && k.colors.every((x) => /^#[0-9a-f]{6}$/i.test(x)); return { name: String(k.name || '').slice(0, 30), colors: ok ? k.colors.slice(0, 2) : null, pattern: typeof k.pattern === 'string' ? k.pattern.slice(0, 12) : undefined, badge: sanitizeBadge(k.badge) || undefined }; }
-const CINE_TXT = { party: '🎉 ¡FIESTA EN EL VESTUARIO!', photo: '📸 ¡FOTO DE CAMPEONES!', parade: '🚌 ¡DESFILE DE CAMPEONES POR EL BARRIO!', lap: '🏆 ¡VUELTA OLÍMPICA!' };
-const CINE_DUR = { party: 6.5, photo: 5.2, parade: 6.5, lap: 6.5 };
+const CINE_TXT = { party: '🎉 ¡FIESTA EN EL VESTUARIO!', photo: '📸 ¡FOTO DE CAMPEONES!', parade: '🚌 ¡DESFILE DE CAMPEONES POR EL BARRIO!', lap: '🏆 ¡VUELTA OLÍMPICA!', carrito: '🍲 ¡LLEGARON LOS ENCEBOLLADOS!', barrio: '🥤 COLA HELADA Y ENCEBOLLADO CON LOS VECINOS', autografos: '✍️ LOS NIÑOS PIDEN AUTÓGRAFOS', mixta: '🎤 ZONA DE PRENSA', mvp: '⭐ JUGADOR DEL PARTIDO' };
+const CINE_DUR = { party: 6.5, photo: 5.2, parade: 6.5, lap: 6.5, carrito: 6.6, barrio: 5.6, autografos: 5.6, mixta: 5.4, mvp: 6 };
+const CINE_NET = Object.keys(CINE_DUR);
 function playCine(kind, data, done) {
   let fin = false; const d = data || {};
-  const end = () => { if (fin) return; fin = true; clearTimeout(tm); const o = $('cineOv'); if (o) o.remove(); if (cineKind() === kind) cineStop(); document.body.classList.remove('cine'); try { done && done(); } catch (e) { showErr('Error tras la animación: ' + e.message, e.stack); } };
+  const end = () => { if (fin) return; fin = true; clearTimeout(tm); const o = $('cineOv'); if (o) o.remove(); { const x = $('camx'); if (x) x.remove(); } if (cineKind() === kind) cineStop(); document.body.classList.remove('cine'); try { done && done(); } catch (e) { showErr('Error tras la animación: ' + e.message, e.stack); } };
   const onSnap = kind === 'photo' && d.photoTitle ? (url) => { try { if (!albumHas(d.photoTitle, 'equipo')) { albumAdd(d.photoTitle, 'equipo', url); const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 600); } } catch { /* */ } tone(1800, 600, 0.08, 'square', 0.05); } : null;
-  const ok = cineStart({ kind, dur: CINE_DUR[kind] || 6, kit: cleanKit(d.kit), looks: (Array.isArray(d.looks) ? d.looks : []).slice(0, 5).map((l) => (l && typeof l === 'object' ? sanitizeLook(l) : null)), cup: !!d.cup, design: Number.isInteger(d.design) ? Math.max(0, Math.min(6, d.design)) : 2, onSnap, onEnd: end });
+  const ok = cineStart({ kind, dur: CINE_DUR[kind] || 6, kit: cleanKit(d.kit), looks: (Array.isArray(d.looks) ? d.looks : []).slice(0, 5).map((l) => (l && typeof l === 'object' ? sanitizeLook(l) : null)), cup: !!d.cup, design: Number.isInteger(d.design) ? Math.max(0, Math.min(6, d.design)) : 2, lvl: Math.max(0, Math.min(6, d.lvl | 0)), lost: !!d.lost, name: d.name || '', num: d.num | 0, look: Array.isArray(d.looks) && d.looks[0] && typeof d.looks[0] === 'object' ? sanitizeLook(d.looks[0]) : null, onSnap, onEnd: end });
   if (!ok) { done && done(); return; }
   document.body.classList.add('cine');
   const old = $('cineOv'); if (old) old.remove();
   const ov = document.createElement('div'); ov.id = 'cineOv'; ov.className = 'cineov';
-  ov.innerHTML = `<div class="cvt">${esc(d.caption || CINE_TXT[kind] || '')}</div>${kind === 'photo' ? '<div class="cvc" id="cvc"></div>' : ''}${G.role !== 'guest' ? '<button class="alt gskip" id="cvSkip">Saltar ▶</button>' : ''}`;
-  document.body.appendChild(ov);
-  const sk = $('cvSkip'); if (sk) sk.onclick = end;
+  ov.innerHTML = `<div class="cvt">${esc(d.caption || CINE_TXT[kind] || '')}</div>${kind === 'photo' ? '<div class="cvc" id="cvc"></div>' : ''}${G.role !== 'guest' || kind === 'carrito' ? '<button class="alt gskip" id="cvSkip">Saltar ▶</button>' : ''}`;
+  document.body.appendChild(ov); G.cineEnd = end; if (kind === 'mixta' || kind === 'barrio') camOverlay(kind === 'barrio' ? 0 : 2, d.name);
+  const sk = $('cvSkip'); if (sk) sk.onclick = () => skipCine();
   if (kind === 'photo') ['3', '2', '1', '📸'].forEach((n, i) => setTimeout(() => { const c2 = $('cvc'); if (c2) { c2.textContent = n; c2.classList.remove('pop'); void c2.offsetWidth; c2.classList.add('pop'); } if (i < 3) tone(660, 660, 0.12, 'square', 0.05); else setTimeout(() => { const c3 = $('cvc'); if (c3) c3.textContent = ''; }, 900); }, 400 + i * 900));
   if (kind === 'party') { for (let i = 0; i < 12; i++) setTimeout(() => { if (!fin) tone([196, 247, 294, 392][i % 4], [196, 247, 294, 392][i % 4], 0.18, 'square', 0.05); }, i * 450); crowd(0.25, 4); }
+  if (kind === 'carrito') { [0, 180, 360, 900, 1080].forEach((ms) => setTimeout(() => { if (!fin) tone(1500, 1450, 0.14, 'sine', 0.09); }, 200 + ms)); crowd(0.2, 5); }
+  if (kind === 'mvp') crowd(0.5, 6); if (kind === 'autografos' || kind === 'barrio') crowd(0.15, 4);
   if (kind === 'parade') { crowd(0.5, 6); confetti(0); }
   const tm = setTimeout(end, ((CINE_DUR[kind] || 6) + 1.5) * 1000); // por si acaso
+}
+// saltar: en el medio tiempo el anfitrión también acorta el descanso para todos
+function skipCine() {
+  const k = cineKind(), f = G.cineEnd; if (k === 'carrito' && G.role !== 'guest' && G.m && G.m.ph === PH.HALF) { G.m.hT = Math.min(G.m.hT, 3); G.net && G.net.broadcast({ t: 'cineskip' }); } if (f) f();
+}
+// después del partido, según la categoría
+function postCine(next) {
+  const m = G.m, c = G.career; let p = null; try { p = postScene(c, G.cfg, m); } catch { p = null; } if (!p) { next(); return; }
+  if (c.scn && !c.scn.post.includes(G.cfg.lvl)) { c.scn.post.push(G.cfg.lvl); saveCareer(cstore(), c); }
+  hostCine(p.kind, p.data, () => { if (G.screen === 'match') next(); });
 }
 // anfitrión: la reproduce y la manda a los invitados
 function hostCine(kind, extra, done) { const { kit, looks } = ourKitLooks(); const d = { kind, kit, looks, ...(extra || {}) }; G.net && G.net.broadcast({ t: 'cine', ...d }); playCine(kind, d, done); }
@@ -1637,9 +1693,41 @@ function liveWall(w) {
 function closeNews() {
   clearInterval(G.wallTm); $('news').classList.add('hide'); $('news').innerHTML = ''; G.news = null; }
 
+/* ================= MENÚ DE PAUSA ================= */
+// solo: detiene el partido. Con amigos se abre igual, pero el partido sigue para todos.
+const mayPause = () => G.role === 'solo' || (G.soloCareer && G.m && G.m.ph !== PH.END);
+function openPause() {
+  if (G.screen !== 'match' || !G.m || $('pauseM')) return; G.paused = !!mayPause(); G.pauseKeys = false;
+  const el = document.createElement('div'); el.id = 'pauseM'; el.className = 'pausem'; document.body.appendChild(el); drawPause();
+}
+function closePause() { const e = $('pauseM'); if (e) { e.remove(); cancelCapture(); G.paused = false; } G.pauseKeys = false; }
+function drawPause() {
+  const el = $('pauseM'); if (!el) return; const pc = (k) => Math.round(getVol(k) * 100);
+  const bar = (k, l) => `<label class="pv"><span>${l}</span><input type="range" min="0" max="100" step="5" value="${pc(k)}" data-k="${k}"><b id="pv_${k}">${pc(k)}</b></label>`;
+  el.innerHTML = `<div class="panel pmbox"><h2>${G.paused ? 'PAUSA' : 'OPCIONES'}</h2>${G.paused ? '' : '<p class="muted">El partido sigue: estás jugando con amigos.</p>'}
+    <button id="pmGo" class="bigplay">SEGUIR JUGANDO</button>
+    ${bar('g', 'Volumen general')}${bar('v', 'Narrador')}${bar('m', 'Música del menú')}
+    <div class="row"><button class="alt" id="pmVoice"></button><button class="alt" id="pmKeys">Cambiar controles</button></div>
+    <button class="alt" id="pmOut">${mayPause() ? 'Salir al menú' : G.role === 'host' ? 'Terminar y salir al menú' : 'Dejar el partido'}</button></div>`;
+  const vt = () => { $('pmVoice').textContent = 'Comentarios: ' + (voiceOn() ? 'Sí' : 'No'); }; vt();
+  $('pmGo').onclick = closePause; $('pmOut').onclick = exitMatch;
+  $('pmVoice').onclick = () => { setVoiceOn(!voiceOn()); vt(); };
+  $('pmKeys').onclick = () => { G.pauseKeys = true; showKeys(); };
+  el.querySelectorAll('input').forEach((i) => { i.oninput = () => { audioInit(); setVol(i.dataset.k, i.value / 100); musicVol(); $('pv_' + i.dataset.k).textContent = i.value; }; i.onchange = () => { i.blur(); if (i.dataset.k === 'g') sfx('pase1', 0.8); if (i.dataset.k === 'v') say('ataja', 5, { cut: 1, gap: 0 }); }; });
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+function exitMatch() {
+  const live = G.m && G.m.ph !== PH.END, net = G.role === 'host' || G.role === 'guest';
+  if (net && live && !confirm(G.soloCareer ? '¿Salir al menú? Este partido no se guarda.' : G.role === 'host' ? '¿Salir? Eres el anfitrión: el partido puede cortarse para tus amigos.' : '¿Dejar el partido? Un bot jugará por ti.')) return;
+  closePause(); G.paused = false; voiceStop(); G.rep = null; setReplayCam(null); if (cineActive()) { if (G.cineEnd) G.cineEnd(); cineStop(); } const it = $('intro'); if (it) it.remove(); G.introT = 0; G.preCine = false;
+  $('hud').classList.add('hide'); if (net) leaveNet(); showMenu();
+}
+
 /* ================= teclas globales ================= */
 setKeyHandler((code, e, act) => {
   audioInit();
+  let canPause = false; if ($('pauseM') && code !== 'Escape' && (G.paused || code === 'Enter' || code === 'Space')) return;
+  if ((act === 'shoot' || code === 'Enter' || code === 'Space') && cineKind() === 'carrito') { skipCine(); return; }
   if ((act === 'shoot' || code === 'Enter') && G.role !== 'guest' && G.screen === 'match' && !G.loading && G.introT > 0) { endIntro(); return; }
   if ((act === 'shoot' || code === 'Enter' || code === 'Space') && G.rep && G.role !== 'guest') { endReplay(); return; }
   if ((act === 'shoot' || code === 'Enter' || code === 'Space') && G.screen === 'match' && G.m && G.role !== 'guest' && !G.paused) {
@@ -1648,10 +1736,10 @@ setKeyHandler((code, e, act) => {
   }
   if (act === 'food' && G.screen === 'match' && G.m && G.m.ph === PH.HALF && G.cfg && G.cfg.career) { if (G.role === 'host') buyFood(G.profile.key); else if (G.net) G.net.send({ t: 'food' }); }
   if (act === 'cam' && G.screen === 'match') { const cm = toggleCam(); G.camMode = cm; toast(CAM_NAMES[cm] || '🎥', -1); }
-  const canPause = G.role === 'solo' || (G.soloCareer && G.m && G.m.ph !== PH.END); // con el partido terminado ya no se pausa: el resultado tiene que anotarse
-  if (code === 'Escape' && canPause && G.screen === 'match') G.paused = !G.paused;
+  canPause = G.role === 'solo' || (G.soloCareer && G.m && G.m.ph !== PH.END); // con el partido terminado ya no se pausa: el resultado tiene que anotarse
+  if (code === 'Escape' && G.screen === 'match' && !G.loading) { if ($('pauseM')) { if (G.pauseKeys) { G.pauseKeys = false; cancelCapture(); drawPause(); } else closePause(); } else if (G.paused) G.paused = false; else openPause(); }
   else if (code === 'KeyM' && !G.paused && G.screen === 'match') { G.mini = !G.mini; try { localStorage.setItem('crackfc.minimap', G.mini ? '1' : '0'); } catch { /* */ } }
-  else if (code === 'KeyM' && G.paused && canPause && G.screen === 'match') { if (G.soloCareer && !confirm('¿Salir al menú? Este partido no se guarda.')) return; G.paused = false; $('hud').classList.add('hide'); showMenu(); }
+  else if (code === 'KeyM' && G.paused && canPause && G.screen === 'match') exitMatch();
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
 });
 function leaveNet() { if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
@@ -1668,18 +1756,8 @@ setAnimHook((f, p, t, dt) => {
     f.head.rotation.y = f.hy;
   }
   const v = Math.hypot(p.vx, p.vz);
-  // 1) PASOS DE LARGO VARIABLE: la cadencia de piernas se ajusta a la velocidad para que el pie apoyado no patine sobre el pasto
-  if (st === 0 && v > 1.5) { const A = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5), sOld = Math.max(1.2, 1.9 - 0.06 * v), sMatch = Math.max(0.8, Math.min(1.8, 0.85 / A)); f.ph += (sMatch - sOld) * 0.5 * v * dt; }
-  // 2) PISADA MARCADA AL FRENAR: planta la pierna adelante, flexiona y echa el cuerpo atrás un instante
-  if ((st === 0 || st === 12 || st === 1) && (f.accS || 0) < -14 && v > 1.5) f.plantT = 0.2;
-  if ((f.plantT || 0) > 0) { const k = f.plantT / 0.2; f.plantT -= dt; f.tilt.rotation.z += 0.14 * k; f.tilt.position.y -= 0.05 * k; f.legL.rotation.z += 0.35 * k; if (f.legL.shin) f.legL.shin.rotation.z -= 0.3 * k; }
   // 3) PATADA CON CONTINUACIÓN CORTA: después del golpe la pierna sigue de largo y el cuerpo se va hacia adelante, y vuelve rápido
-  if (st === 2) { const at = f.animT, w = Math.sin(Math.max(0, Math.min(1, (at - 0.1) / 0.2)) * Math.PI); f.legR.rotation.z += 0.5 * w; f.tilt.rotation.z -= 0.12 * w; f.armL.rotation.z -= 0.35 * w; }
-  if (st === 0) { // suavizado de la inclinación (resorte corto)
-    const s = f.sm || (f.sm = { x: f.tilt.rotation.x, z: f.tilt.rotation.z, y: f.tilt.position.y }), k = Math.min(1, dt * 16);
-    s.x += (f.tilt.rotation.x - s.x) * k; s.z += (f.tilt.rotation.z - s.z) * k; s.y += (f.tilt.position.y - s.y) * Math.min(1, dt * 22);
-    f.tilt.rotation.x = s.x; f.tilt.rotation.z = s.z; f.tilt.position.y = s.y;
-  } else f.sm = null;
+  if (st === 2) { const at = f.animT, K = f.mir ? f.legL : f.legR, w = Math.sin(Math.max(0, Math.min(1, (at - 0.1) / 0.2)) * Math.PI); K.rotation.z += 0.5 * w; f.tilt.rotation.z -= 0.12 * w; f.armL.rotation.z -= 0.35 * w; }
 });
 
 const IP = { P: [], b: { x: 0, y: 0, z: 0 }, ok: false, tick: -1 };
@@ -1713,6 +1791,8 @@ function simTick() {
   const m = G.m;
   try {
     if (m && G.screen === 'match' && !G.loading) {
+      if (!G.paused) voiceTick(m);
+      if (cineKind() === 'carrito' && m.ph !== PH.HALF && G.cineEnd) G.cineEnd();
       if (G.role === 'host' || G.role === 'solo') {
         if (G.cupT > 0) { cupGather(m, dt); G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
         if (G.introT > 0) { if (!G.preCine) G.introT -= dt; if (G.introT <= 0) endIntro(); acc = 0; }
@@ -1768,8 +1848,8 @@ try {
 function setAway(v) {
   if (!!G.away === v) return; G.away = v;
   if (G.screen !== 'match' || !G.m) return;
-  if (G.role === 'solo') { if (v && G.introT <= 0 && !G.loading && G.m.ph !== PH.END) G.paused = true; return; }
-  if (G.soloCareer) { if (v && G.m.ph !== PH.END) G.paused = true; return; } // también en la carga y la presentación: nadie juega por ti
+  if (G.role === 'solo') { if (v && G.introT <= 0 && !G.loading && G.m.ph !== PH.END) openPause(); return; }
+  if (G.soloCareer) { if (v && G.m.ph !== PH.END) { if (G.loading) G.paused = true; else openPause(); } return; } // también en la carga y la presentación: nadie juega por ti
   const p = G.m.P[G.me]; if (G.role === 'host' && p) { if (v) toBot(p); else { p.human = true; alignIn(p, readInput()); } }
 }
 document.addEventListener('visibilitychange', () => { clearTimeout(G.awT); if (document.hidden) G.awT = setTimeout(() => setAway(document.hidden), 1200); else setAway(false); });
@@ -1791,9 +1871,9 @@ function frame(now) {
   if (G.loading) return; // tapado por la pantalla de carga
   try {
     replayRecord(m, t);
-    if (G.repGoal && !G.rep && t >= G.repGoal.startAt) { if (m && G.screen === 'match' && (m.ph === PH.GOAL || m.ph === PH.END)) startReplay(); else G.repGoal = null; }
+    if (G.repGoal && (!m || (m.ph !== PH.GOAL && t > G.repGoal.at + 1))) G.repGoal = null;
     if (G.rep) { const rm = replayFrame(m, t); if (rm) { draw(rm, dt * G.rep.speed, t, G.me, { smooth: false, showBots: true }); drawErrs = 0; return; } }
-    if (m && G.screen === 'match') updateHud(); sceneUi();
+    if (m && G.screen === 'match') { updateHud(); if (!G.paused && !G.rep) momFrame(m, dt, () => crowd(0.35, 6), () => { tone(62, 40, 0.13, 'sine', 0.3); setTimeout(() => tone(55, 36, 0.12, 'sine', 0.22), 170); }); } sceneUi();
     if (G.screen === 'match' && m && (G.miniF = (G.miniF | 0) + 1) % 2 === 0) drawMini(m); // minimapa a 30 cuadros: suficiente y ahorra
     const undoIp = (m && G.screen === 'match' && (G.role === 'host' || G.role === 'solo') && !G.paused && G.introT <= 0) ? ipApply(acc / DT) : null;
     try { draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null }); } finally { if (undoIp) undoIp(); }

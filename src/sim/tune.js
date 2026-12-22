@@ -24,3 +24,21 @@ export const BASE = {
 };
 export const TUNE = { ...BASE };
 export const resetTune = () => { Object.assign(TUNE, BASE); };
+
+// ARQUERO BOT según su nivel (1 = Segunda Categoría … 10 = Leyenda). Los humanos no pasan por aquí.
+const mixK = (a, b, k) => a + (b - a) * k;
+export function gkSkill(lv) {
+  const k = Math.max(0, Math.min(1, ((lv || 5) - 1) / 9));
+  return { k,
+    react: mixK(0.3, 0.07, k),  // segundos en leer un tiro
+    pos: mixK(1.3, 0.08, k),    // error al ubicarse (m)
+    read: mixK(2.3, 0.15, k),    // error al calcular a dónde va (m)
+    time: mixK(0.35, 0.04, k),   // mal cálculo al salir (s)
+    ext: mixK(-0.34, 0.08, k),   // alcance extra de las manos (m)
+    grab: mixK(-5, 3, k),        // qué tan fuerte puede venir un tiro para que lo atrape
+    spill: mixK(0.55, 0.05, k),  // rebotes que deja vivos al medio
+    freeze: mixK(0.07, 0.01, k), // se queda clavado
+    aggr: mixK(0.2, 0.85, k),    // cuánto se anima a salir
+    rec: mixK(0.62, 0.36, k),    // segundos en levantarse
+  };
+}

@@ -68,6 +68,25 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Versión 1.5: del barrio a lo profesional
+- **Detalles con vida:** goleadores bajo el marcador, velocidad y distancia de cada gol, doblete, hat-trick (caen gorras), empate y remontada, últimos segundos con latidos, flashes en la tribuna y palomas en las canchas de barrio.
+- **Calendario** con todas las fechas y la racha de cada equipo en la tabla. El periódico celebra números redondos (10, 25, 50 goles…).
+- **Cada categoría se siente distinta:** en Segunda llegan en camioneta, hay perro, apagón y cola con los vecinos; en Serie B llega el bus y los niños piden autógrafos; en Serie A aparecen el VAR y la prensa; en las copas y el Mundial hay ceremonia, premio al mejor y casi nadie se mete a la cancha. Al subir, un aviso cuenta qué cambia.
+- **Encebollados en el medio tiempo:** llega el carrito y todos comen (se puede saltar).
+- **Narrador** con frases para goles, atajadas, regates, faltas y sucesos.
+- **Menú de pausa (Esc):** volumen general, narrador y música, comentarios sí/no, cambiar controles y salir. En línea el partido no se detiene.
+- **Después del gol:** festejo más largo, luego VAR o sucesos, luego la repetición y los jugadores vuelven a su sitio antes del saque.
+- **Pelota más pequeña y con 8 diseños** que cambian según el partido y la cancha; con lluvia, niebla o noche sale de color fuerte.
+- **Regates nuevos:** bicicleta (3 formas), amague, elástico, croqueta, arrancón y ruleta con movimiento continuo.
+- **Arquero con cuerpo de verdad:** el balón ya no lo atraviesa.
+- **Liga con tabla:** 7 equipos, 6 fechas y final entre los 2 primeros (Segunda, Serie B y Serie A). Las copas son grupo de 4 a ida y vuelta y final; el Mundial, 3 de grupo y luego octavos, cuartos, semifinal y final. Un torneo ya empezado termina con las reglas de antes.
+- **48 equipos nuevos** (160 en total) y opción **Liga: 6 partidos + final** en el Torneo Rápido.
+- **Nombres parodia:** equipos y jugadores salen de clubes reales de Ecuador, Sudamérica y el mundo (por ejemplo Real Madriz, Macarrón de Ambato o Jalando Gol). Casi 100 equipos tienen plantel parodia propio.
+- **Arqueros según la categoría:** en Segunda dudan y sueltan balones; arriba achican, salen a los centros y reaccionan rápido.
+- **Entrevistas según la categoría:** celular de la vecina, radio local, tele nacional, copas y mundial. En el celular salen de 10 a 12 comentarios, también según la categoría.
+- **Festejo con cámara al goleador**, salida del expulsado y, tras un suceso, saque desde el medio (la bronca sigue con tiro libre porque es falta).
+- Los jugadores ya no giran como trompo y el balón no te sigue si estás lejos.
+
 ### Versión 1.2 (para probar)
 - **Retos** en el menú: seis entrenamientos con medallas, desafío del día y partido leyenda.
 - **Clásico** contra tu rival de siempre, y camiseta y escudo propios en la pestaña Club.
@@ -109,7 +128,7 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Lesiones:** solo les pasa a los **bots** de tu club (nunca a los humanos). Un suplente juega mientras tanto y el lesionado aparece con muletas en la enfermería de la pestaña Plantilla. La mejora nueva **🩺 Médico** los recupera antes y reduce las lesiones.
 - **Tienda (pestaña 🛍️):** chimpunes de colores, vinchas, guantes, muñequeras y cadena para tu jugador, pagados con la plata del club. Lo que te pones lo ven todos en los partidos.
 - **Muro de la hinchada:** al lado del periódico, después de cada partido, comentarios en vivo con apoyo, haters, rivales burlones y chistes que cambian según cómo jugaron (6 o 7 por partido, y en el siguiente cambian).
-- **⚡ Torneo Relámpago (pestaña ⚡):** torneo de una noche con 4, 6 u 8 equipos, 4 dificultades y partidos de 2 a 4 minutos. No toca tu carrera: ni monedas, ni nivel, ni trofeos.
+- **⚡ Torneo Relámpago (ahora es TORNEO RÁPIDO en el inicio):** torneo de una noche con 4, 6 u 8 equipos, 4 dificultades y partidos de 2 a 4 minutos. No toca tu carrera: ni monedas, ni nivel, ni trofeos.
 
 ### Súper mejora: cambio de lado, sala nueva, votos, fotos, copas y gala
 - **Cambio de lado:** en el 2do tiempo los equipos cambian de portería, como en el fútbol real.
