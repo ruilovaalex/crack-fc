@@ -1,6 +1,6 @@
 // Escena 3D (three.js): estadio, porterías, público, balón y 10 muñecos personalizables.
 import { celebrate, resetJoints, grab, fade, startFade } from './pose.js';
-import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, risePose, react, reactPose } from './moves.js';
+import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
 import { buildFigure, PATTERNS } from './figure.js';
@@ -98,6 +98,7 @@ function setSky(hex, night) {
     } catch (er) { console.warn('env', er); scene.environment = null; }
   } else scene.environment = null;
 }
+let clasOn = false; const clas = { x: 0, z: 0, h: 17 }; // cámara clásica: alta, inclinada y pegada a la jugada
 let camMode = 0, cx = 0, shakeAmt = 0, preview = null;
 const tmpM = new THREE.Matrix4(), tmpV = new THREE.Vector3();
 const trailHist = [];
@@ -302,7 +303,7 @@ function blackoutFrame(m, t, dt) {
 export function setRainNow() { try { if (venue) { applyWeather('rain', venue.env); setSky('#' + scene.background.getHexString(), true); baseSun = sun.intensity; baseHemi = hemi.intensity; } } catch { /* */ } }
 let prevCel = 0, prevCelT = 0;
 export function setPreviewAnim(anim, celeb) { prevCel = celeb | 0; prevCelT = celeb < 0 ? 0 : celeb === 18 || celeb === 22 ? 3.2 : 2.8; }
-export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador'];
+export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador', '⚽ Cámara clásica'];
 // ===== HINCHADA: cabezas, banderas y bengalas (todo dentro del grupo del estadio, se borra con él) =====
 let crowdX = null, olaT = 0, hypeK = 0;
 function buildCrowdExtras(v, spec) {
@@ -440,6 +441,7 @@ function botLook(seed) {
 }
 
 const figT = []; let BL = null, lastShot = null; const footP = new THREE.Vector3(), footV = new THREE.Vector3(); // BL: balón que se ve en el partido (null en cinemáticas)
+export function fallHint(i, h, v) { if (figs[i] && h) figs[i].hint = { h, v: +v || 0, at: performance.now() }; } // cómo lo golpearon, para elegir la caída
 export function reactFig(i, k) { if (figs[i]) react(figs[i], k); }
 export function reactTeam(t, k) { figs.forEach((f, i) => { if (f && figT[i] === t && (i % 5)) react(f, Array.isArray(k) ? k[i % k.length] : k); }); }
 export function reactShooter() { if (lastShot) { const f = lastShot; lastShot = null; setTimeout(() => react(f, 'lamento'), 350); } }
@@ -496,8 +498,8 @@ function animFig(f, p, t, dt) {
     let dfa = f.rf - (f.pf ?? f.rf); dfa = Math.atan2(Math.sin(dfa), Math.cos(dfa)); f.pf = f.rf;
     f.turnS = (f.turnS || 0) + (clamp(dfa / id, -9, 9) - (f.turnS || 0)) * Math.min(1, dt * 9);
     if (rn || st === 12 || st === 1) {
-      if (!f.back) f.tilt.rotation.z += -clamp(f.accS * 0.009, -0.22, 0.2);
-      if (!f.side) f.tilt.rotation.x += clamp(f.turnS * Math.min(1, v / 4) * 0.055, -0.32, 0.32);
+      if (!f.back) f.tilt.rotation.z += -clamp(f.accS * 0.0115, -0.3, 0.27);
+      if (!f.side) f.tilt.rotation.x += clamp(f.turnS * Math.min(1, v / 4) * 0.07, -0.42, 0.42);
       f.back = 0; f.side = 0;
       if (rn && v > 0.3) f.tilt.position.y += Math.abs(Math.sin(ph * 1.3)) * 0.06 * k;
       if (f.accS < -14 && v > 2) { lL = 0.55; lR = 0.2; kL = -0.15; kR = -0.6; f.tilt.position.y -= 0.06; } // frenazo: planta el pie adelante y flexiona
@@ -522,7 +524,9 @@ function animFig(f, p, t, dt) {
     if (K) { let o = { lL: K.lL, lR: K.lR, kL: K.kL, kR: K.kR, aL: K.aL, aR: K.aR, eL: K.el, eR: K.el }; if (f.mir) o = mirror(o); ({ lL, lR, kL, kR, aL, aR, eL, eR } = o); const s = f.mir ? -1 : 1; f.tilt.rotation.z = K.tz; f.tilt.rotation.x = -s * K.tx; f.tilt.position.y = K.y; f.armL.rotation.x = K.sp * (f.mir ? 0.35 : 1); f.armR.rotation.x = -K.sp * (f.mir ? 1 : 0.35); f.kRy = K.ry; f.kTw = s * K.tw; }
     else { const q = clamp(at / 0.3, 0, 1), s1 = Math.min(1, q * 2.2);
     lR = -0.9 + 2.4 * s1; kR = -1.5 * (1 - s1) - 0.05; lL = 0.25; kL = -0.35; f.tilt.rotation.z = 0.12 + 0.12 * s1; aL = 0.9; aR = -0.7; eL = eR = 0.35; f.tilt.position.y = -0.05; } }
-  else if (st === 3) { f.tilt.rotation.z = 1.25; f.tilt.position.set(-0.1, -0.34, 0); lL = 0.5; lR = 0.24; kL = -1.9; kR = -0.05; aL = -2.2; aR = -1.6; eL = 0.2; eR = 0.9; f.armR.rotation.x = -0.5; }
+  else if (st === 3) { // barrida: se tira, estira la pierna de adelante y arrastra la otra doblada, apoyado en la mano
+    const e = clamp(at / 0.16, 0, 1), b2 = clamp((at - 0.3) / 0.2, 0, 1), j = Math.sin(at * 46) * 0.03 * Math.min(1, v / 6);
+    f.tilt.rotation.z = 0.75 + 0.5 * e - 0.18 * b2 + j; f.tilt.rotation.x = -0.2 * e; f.tilt.position.set(-0.1, -0.34, 0); lL = 0.5 + 0.1 * b2; lR = 0.75 - 0.5 * e + j; kL = -1.2 - 0.7 * e; kR = -0.7 * (1 - e) - 0.05 - 0.2 * b2; aL = -2.2; aR = 0.6 - 1.5 * e; eL = 0.2; eR = 0.7; f.armR.rotation.x = -0.75; }
   else if (st === 4) { const s = Math.sin(t * 34); lR = 0.2 + s; lL = -0.4; f.tilt.rotation.x = Math.sin(t * 17) * 0.3; f.tilt.rotation.z = 0.15; aL = 0.7; aR = -0.7; }
   else if (st === 5) { f.tilt.rotation.x = 0.45; lL = 0.6; lR = -0.6; f.tilt.rotation.z = -0.1; }
   else if (st === 6) { f.tilt.rotation.y = clamp(at / 0.55, 0, 1) * Math.PI * 2; lL = Math.sin(ph * 2) * 0.9; lR = -lL; f.tilt.rotation.z = -0.1; }
@@ -561,6 +565,7 @@ function animFig(f, p, t, dt) {
   else if (st === 10 && f.prevAnim === 16) { // tras la palomita: boca abajo y se levanta
     const q = clamp(at / 0.5, 0, 1); f.tilt.rotation.z = -1.4 * (1 - q * q); f.tilt.position.set(0.35 * (1 - q), -0.5 * (1 - q), 0); aL = -2.4 * (1 - q); aR = 2.4 * (1 - q);
   }
+  else if (st === 10 && f.prevAnim === 3) { const o = slideUp(at); f.tilt.rotation.set(o.tx, 0, o.tz); f.tilt.position.set(o.px, o.py, 0); ({ lL, lR, kL, kR, aL, aR, eL, eR } = o); f.armL.rotation.x = o.ax; f.armR.rotation.x = -o.ax; }
   else if (st === 10) { f.tilt.rotation.z = 0.5; f.tilt.position.set(0, -0.2, 0); lL = -0.3; lR = 0.2; aL = -0.4; aR = 0.4; }
   else if (st === 11) { // estirada de arquero: despega, vuela de lado con los brazos estirados y cae
     const side = f.diveSide || 1, q = clamp(at / 0.42, 0, 1);
@@ -596,6 +601,7 @@ function animFig(f, p, t, dt) {
   }
   f.lastPose = pose.slice();
   if (st !== 0 && st !== 8 || f.blendT > 0) { const tl = Math.cos(pose[4]) * Math.cos(pose[6]); if (tl < 0.8) pose[8] = floorFix(pose[4], pose[5], pose[6], pose[8], pose[0], pose[12], pose[1], pose[13], tl < 0.55 && (st === 3 || st === 7 || (st === 10 && py < 0.05))); }
+  if (st === 7) pose[8] += fallAir(f, at);
   f.legL.rotation.z = pose[0]; f.legR.rotation.z = pose[1]; f.armL.rotation.z = pose[2]; f.armR.rotation.z = pose[3];
   f.tilt.rotation.set(pose[4], pose[5], pose[6]); f.tilt.position.set(pose[7], pose[8], pose[9]); f.armL.rotation.x = pose[10]; f.armR.rotation.x = pose[11];
   if (f.legL.shin) { f.legL.shin.rotation.z = pose[12]; f.legR.shin.rotation.z = pose[13]; }
@@ -664,7 +670,7 @@ export function cupActive() { return cupT > 0; }
 export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
 let repCam = null, repK = 0; export function setReplayK(k) { repK = k; } const repV = new THREE.Vector3(), repL = new THREE.Vector3();
 export function setReplayCam(v) { repCam = v && Number.isFinite(v.gx) ? { gx: v.gx, side: v.side >= 0 ? 1 : -1, on: false } : null; }
-export function toggleCam() { camMode = (camMode + 1) % 4; return camMode; }
+export function toggleCam() { camMode = (camMode + 1) % 5; clasOn = false; return camMode; }
 export function confetti(team) {
   confLife = 4; conf.visible = true;
   const pal = [[1, 0.2, 0.2], [0.2, 0.5, 1], [1, 0.85, 0.2], [1, 1, 1], [0.2, 1, 0.5]]; const col = confGeo.attributes.color.array;
@@ -882,6 +888,16 @@ export function draw(m, dt, t, me, opts = {}) {
     camLook3.lerp(tmpV.set((f.rx + bp.x) * 0.5 + sg * (4 - far * 2.5 - Math.min(6, Math.max(0, over) * 1.4)), 0.5, (f.rz + bp.z) * 0.5 * 0.75), Math.min(1, dt * 4));
     camera.position.set(penCam.x + rnd(), penCam.y + rnd(), penCam.z + rnd()); camera.lookAt(camLook3);
   }
+  else if (camMode === 4) { // CLÁSICA: desde arriba y en diagonal, siguiendo de cerca el balón; se abre si tu jugador queda lejos
+    if (penOn) penOn = false;
+    const bp = ballMesh.position, f = me >= 0 ? figs[me] : null, b = m.ball, own = b.owner >= 0 ? m.P[b.owner] : null, vx = own ? own.vx : b.vx, vz = own ? own.vz : b.vz;
+    let ax = bp.x + clamp(vx * 0.32, -4, 4), az = bp.z + clamp(vz * 0.22, -2.5, 2.5), h = 17;
+    if (f && m.P[me].outT <= 0) { const dx = f.rx - bp.x, dz = f.rz - bp.z, d = Math.hypot(dx, dz), w = clamp((d - 5) / 12, 0, 1); ax += dx * 0.42 * w; az += dz * 0.42 * w; h += clamp(d - 9, 0, 22) * 0.62; }
+    ax = clamp(ax, -(L - 5), L - 5); az = clamp(az, -(WD - 6), WD - 5);
+    if (!clasOn) { clasOn = true; clas.x = ax; clas.z = az; clas.h = h; }
+    clas.x += (ax - clas.x) * Math.min(1, dt * 3.4); clas.z += (az - clas.z) * Math.min(1, dt * 3.4); clas.h += (h - clas.h) * Math.min(1, dt * 1.6);
+    const H = clas.h - goalZoom * 2; camera.position.set(clas.x - H * 0.2 + rnd(), H + rnd(), clas.z + H * 0.72 + rnd()); camera.lookAt(clas.x, 0, clas.z);
+  }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
   bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 && !repCam && !evOn ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
@@ -900,7 +916,8 @@ export function draw(m, dt, t, me, opts = {}) {
     if (tmpV.z > 1) { el.style.display = 'none'; return; }
     el.style.display = 'block';
     el.style.left = ((tmpV.x + 1) / 2 * W) + 'px'; el.style.top = ((1 - tmpV.y) / 2 * H) + 'px';
-    const txt = p.human ? (i === me ? '▼ ' : '') + p.name : (opts.showBots ? p.name : '');
+    const clean = camMode === 4; // pantalla limpia: solo la flechita
+    const txt = clean ? (p.human ? '▼' : '') : p.human ? (i === me ? '▼ ' : '') + p.name : (opts.showBots ? p.name : '');
     const cls = 'lab' + (i === me ? ' me' : '');
     const sg = p.sig === 2 ? '📶❗ ' : p.sig === 3 ? '💤 ' : p.sig === 4 ? '🤖 ' : '';
     if (el._t !== txt + cls + sg + (p.call ? 1 : 0)) {

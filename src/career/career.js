@@ -497,6 +497,10 @@ export function validateCareer(o) {
   } catch { return null; }
 }
 
+// carrera en solitario: el mismo guardado (con sus copias) bajo claves con prefijo, sin tocar la de amigos
+export const SOLO_PREFIX = 'solo.';
+export const prefixStore = (store, p) => ({ getItem: (k) => store.getItem(p + k), setItem: (k, v) => store.setItem(p + k, v), removeItem: (k) => store.removeItem(p + k) });
+
 const KEY = 'crackfc.career', BAK = 'crackfc.career.bak';
 export function saveCareer(store, c) {
   const json = JSON.stringify(c);

@@ -6,10 +6,10 @@ import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './da
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS, PATTERN_LBL, setClubLook,
-  playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
+  prefixStore, SOLO_PREFIX, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
 import { suggestQuality, setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
-import { setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, sceneGoal, sceneReset, warmMatch } from './render/render.js';
+import { setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, sceneGoal, sceneReset, warmMatch } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
@@ -65,10 +65,13 @@ function copyText(t, btn) {
 function fallbackCopy(t, done) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch { /* */ } a.remove(); done(); }
 
 const store = (() => { try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; } catch { const d = {}; return { getItem: (k) => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: (k) => { delete d[k]; } }; } })();
+// la carrera en solitario guarda en sus propias claves: nunca pisa la de amigos
+const soloStore = prefixStore(store, SOLO_PREFIX);
+const cstore = () => (G.soloCareer ? soloStore : store); // almacén de la carrera abierta
 
 /* ================= estado ================= */
 const G = window.__crack = {
-  screen: 'boot', role: null, profile: null, career: null, net: null, m: null, me: -1, cfg: null,
+  screen: 'boot', role: null, soloCareer: false, profile: null, career: null, net: null, m: null, me: -1, cfg: null,
   lobby: { players: new Map(), status: '', fixture: null }, slots: null, scorers: [], netBuf: [], endT: 0, news: null,
   quick: null, paused: false, ping: 0, lastSnap: 0, guestLobby: null, lastSent: 0, lastInp: '',
 };
@@ -183,9 +186,11 @@ function showMenu() {
   stopVuvu(); closeDecision(); if (G.dec) { clearTimeout(G.dec.t1); clearTimeout(G.dec.t2); G.dec = null; }
   leaveNet(); G.role = null; G.m = null; G.quick = null;
   const has = !!loadCareer(store).career;
-  const car = loadCareer(store).career, cc = (car && car.club && car.club.colors) || ['#e11d48', '#ffffff'], pr = G.profile;
+  const hasSolo = !!loadCareer(soloStore).career;
+  const car = loadCareer(store).career || loadCareer(soloStore).career, cc = (car && car.club && car.club.colors) || ['#e11d48', '#ffffff'], pr = G.profile;
   const items = [
-    ['mHost', has ? 'CONTINUAR CARRERA' : 'CREAR CLUB', has ? 'Abre la sala de tu club para que entren tus amigos.' : 'Funda tu club y abre la sala para que entren tus amigos.'],
+    ['mSolo', 'CARRERA EN SOLITARIO', hasSolo ? 'Sigue tu carrera tú solo con 4 bots. Sin sala ni internet.' : 'Funda un club solo para ti y juega la carrera con 4 bots, sin sala ni internet.'],
+    ['mHost', has ? 'CONTINUAR CON AMIGOS' : 'CREAR CLUB CON AMIGOS', has ? 'Abre la sala de tu club para que entren tus amigos.' : 'Funda tu club y abre la sala para que entren tus amigos.'],
     ['mJoin', 'UNIRME A UN AMIGO', 'Entra a la sala de un amigo con el código de su club.'],
     ['mQuick', 'PARTIDO RÁPIDO', 'Un partido suelto contra bots, sin tocar tu carrera.'],
     ['mFlash', 'TORNEO RÁPIDO', 'Copa de una noche con amigos: les pasas el código y listo.'],
@@ -193,7 +198,7 @@ function showMenu() {
     ['mEdit', 'EDITAR JUGADOR', 'Cambia la cara, el pelo, el cuerpo y el festejo.'],
     ['mAlbum', 'ÁLBUM DE RECUERDOS', 'Las fotos de sus goles, copas y celebraciones.'],
   ];
-  screen('menu', `<div class="mm"><div class="mm-top"><div class="logo">CRACK FC<small>CARRERA CON AMIGOS</small></div></div>
+  screen('menu', `<div class="mm"><div class="mm-top"><div class="logo">CRACK FC<small>MODO CARRERA</small></div></div>
     <div class="mm-mid"><div class="menu-btns">${items.map(([id, l], i) => `<button id="${id}" style="--i:${i}">${l}</button>`).join('')}</div>
     <div class="mm-help" id="mHelp">${items[0][2]}</div>
     <div class="keys menukeys mm-opts"><button class="ctlbtn" id="mKeys">Configurar teclas</button><button class="ctlbtn" id="mCtlBtn">Controles</button><button class="ctlbtn" id="mFull">Pantalla completa</button><button class="ctlbtn" id="mMusic">${musicPref() ? 'Música: Sí' : 'Música: No'}</button><button class="ctlbtn" id="mGfx">Gráficos: ${{ baja: 'Baja', media: 'Media', alta: 'Alta' }[getQuality()]}</button><button class="ctlbtn" id="mFil">Filtro: ${FILTERS[getFilter()].name}</button></div></div>
@@ -203,6 +208,7 @@ function showMenu() {
   setPreview({ jersey: cc[0], shorts: cc[1], socks: cc[0], num: pr.num, numCol: '#fff', look: sanitizeLook(pr.look), keeper: pr.pos === 'POR' }, true);
   setPreviewAnim(8, (pr.look && pr.look.celeb) || 0);
   for (const [id, , h] of items) $(id).onmouseenter = $(id).onfocus = () => { if ($('mHelp')) $('mHelp').textContent = h; };
+  $('mSolo').onclick = () => { audioInit(); hasSolo ? hostCareer(false, true) : showCreateClub(true); };
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
   $('mJoin').onclick = () => { audioInit(); showJoin(); };
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
@@ -218,8 +224,8 @@ function showMenu() {
   $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? 'Música: Sí' : 'Música: No'; updateMusic(); };
 }
 
-function showCreateClub() {
-  screen('club', `<div class="panel"><h2>Crea tu club</h2>
+function showCreateClub(solo) {
+  screen('club', `<div class="panel"><h2>Crea tu club${solo ? ' en solitario' : ''}</h2>
     <div class="row"><input id="cName" maxlength="22" placeholder="Nombre del club" value="Barrio FC" style="flex:1"><input id="cShort" maxlength="3" placeholder="ABC" value="BFC" style="width:70px"></div>
     <div class="row">Camiseta <input type="color" id="c1" value="#e11d48"> Short <input type="color" id="c2" value="#ffffff"></div>
     <h3>Diseño de camiseta</h3>${chips('pat', KIT_PATTERNS.map((p) => [p, PATTERN_LBL[p]]), 'liso')}
@@ -228,22 +234,22 @@ function showCreateClub() {
     <input type="file" id="cFile" accept=".json" class="hide"><div class="err-txt" id="cErr"></div></div>`);
   $('cGo').onclick = () => {
     const c = newCareer({ name: $('cName').value, short: $('cShort').value, c1: $('c1').value, c2: $('c2').value, pattern: G.newPat || 'liso' }, (Date.now() ^ (Math.random() * 1e9)) >>> 0);
-    saveCareer(store, c); hostCareer();
+    saveCareer(solo ? soloStore : store, c); hostCareer(false, solo);
   };
   G.newPat = 'liso'; bindChips(ui, (k, v) => { if (k === 'pat') G.newPat = v; });
   $('cBack').onclick = showMenu;
   $('cImp').onclick = () => $('cFile').click();
-  $('cFile').onchange = (e) => importSave(e.target.files[0], $('cErr'));
+  $('cFile').onchange = (e) => importSave(e.target.files[0], $('cErr'), solo);
 }
 
-function importSave(file, errEl) {
+function importSave(file, errEl, solo) {
   if (!file) return;
   const r = new FileReader();
   r.onload = () => {
     try {
       const c = validateCareer(JSON.parse(String(r.result)));
       if (!c) throw new Error('archivo no válido');
-      saveCareer(store, c); jset(LIVE_KEY, null); errEl.textContent = '✅ Copia importada'; setTimeout(hostCareer, 600);
+      saveCareer(solo ? soloStore : store, c); if (!solo) jset(LIVE_KEY, null); errEl.textContent = '✅ Copia importada'; setTimeout(() => hostCareer(false, solo), 600);
     } catch (e) { errEl.textContent = 'No se pudo importar: ' + e.message; }
   };
   r.readAsText(file);
@@ -251,21 +257,22 @@ function importSave(file, errEl) {
 function exportSave() {
   const blob = new Blob([JSON.stringify(G.career, null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `crackfc-carrera-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  a.download = `crackfc-carrera-${G.soloCareer ? 'solo-' : ''}${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 
 /* ================= ANFITRIÓN (carrera) ================= */
-function hostCareer(direct) {
-  const { career, from } = loadCareer(store);
-  if (!career) { showCreateClub(); return; }
-  leaveNet();
-  { const lv = jget(LIVE_KEY); if (direct !== true && lv && lv.fr && lv.code === career.club.code && Date.now() - lv.at < 45 * 60000) { seekRelay(career.club.code); return; } }
+function hostCareer(direct, solo) {
+  const { career, from } = loadCareer(solo ? soloStore : store);
+  if (!career) { showCreateClub(solo); return; }
+  leaveNet(); G.soloCareer = !!solo;
+  if (!solo) { const lv = jget(LIVE_KEY); if (direct !== true && lv && lv.fr && lv.code === career.club.code && Date.now() - lv.at < 45 * 60000) { seekRelay(career.club.code); return; } }
   if (from && from !== 'crackfc.career') window.__log('carrera recuperada desde ' + from);
   G.career = career; G.role = 'host';
-  try { G.flash = sanitizeFlash(JSON.parse(store.getItem(FLASH_KEY) || 'null')); } catch { G.flash = null; }
+  try { G.flash = sanitizeFlash(JSON.parse(cstore().getItem(FLASH_KEY) || 'null')); } catch { G.flash = null; }
   // el anfitrión también está en la plantilla
   upsertCareerPlayer(G.profile.key, G.profile);
   G.lobby.players = new Map([[G.profile.key, { key: G.profile.key, prof: G.profile, online: true, ping: 0, host: true }]]);
+  if (solo) { G.lobby.status = ''; showLobby(); return; } // en solitario no se abre ninguna sala
   G.lobby.status = 'Abriendo sala…';
   G.net = new Host(career.club.code, {
     onOpen: () => { G.lobby.status = '🟢 Sala abierta. Pasa el código a tus compas.'; renderLobby(); },
@@ -374,7 +381,7 @@ function voteHTML(v) {
 function lobbyHTML(st, isHost) {
   const tab = HUB_TABS.some(([k]) => k === G.lobTab) ? G.lobTab : 'partido', me = G.profile.key;
   const nOn = (st.players || []).filter((p) => p.online).length || 1;
-  const fx = st.fixture;
+  const fx = st.fixture, solo = isHost && G.soloCareer;
   const vbtn = (kind, k, cost) => `<button class="upb vprop" data-kind="${kind}" data-k="${esc(k || '')}" ${st.money < cost || st.vote ? 'disabled' : ''}>${nOn > 1 ? '🗳️ Proponer' : 'Comprar'} 🪙 ${cost}</button>`;
   const vs = fx ? `<div class="vscard"><div class="vsm">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · <b class="ko">ELIMINATORIA</b>' : ''}</div>
       <div class="vsrow"><div class="vst">${crest(st.club.name, st.club.colors, 1, st.club.badge)}<b>${esc(st.club.name)}</b></div><div class="vsx">VS</div><div class="vst">${crest(fx.name, fx.colors, 1)}<b style="color:${esc(fx.colors[0])}">${esc(fx.name)}</b></div></div>
@@ -382,11 +389,11 @@ function lobbyHTML(st, isHost) {
       <div class="vsi"><span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span>${fx.classic ? ' · <b style="color:#ffd62e">⚔️ ¡EL CLÁSICO!</b>' : ''}${fx.revenge ? ' · <b style="color:#fb7185">🔥 ¡REVANCHA PENDIENTE!</b>' : ''}</div></div>` : '<div class="vscard"><div class="vsm">Sin partido por ahora</div></div>';
   const left = `<div class="hub-l">
     <div class="clubh">${crest(st.club.name, st.club.colors, 0, st.club.badge)}<div><div class="logo" style="font-size:26px;margin:0">${esc(st.club.name)}</div><div class="muted">🪙 ${st.money} · 🏆 ${st.trophies}${st.streak >= 2 ? ' · 🔥 racha ' + st.streak : ''}</div></div></div>
-    <div class="codebar"><span class="muted">Código de la sala</span><span class="code-box">${esc(st.club.code)}</span></div>
-    <div class="muted">${esc(st.status || '')}</div>
+    ${solo ? '<div class="muted">CARRERA EN SOLITARIO · tú y 4 bots</div>' : `<div class="codebar"><span class="muted">Código de la sala</span><span class="code-box">${esc(st.club.code)}</span></div>
+    <div class="muted">${esc(st.status || '')}</div>`}
     ${vs}
     ${isHost ? '<button id="lPlay" class="bigplay">¡A JUGAR!</button>' : '<div class="waitp">⏳ Esperando a que el anfitrión pite el partido…</div>'}
-    <div class="row">${'<button class="alt" id="lAlb">Álbum</button>'}${isHost ? '<button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : ''}<button class="alt" id="lBack">Salir</button></div>
+    <div class="row">${'<button class="alt" id="lAlb">Álbum</button>'}${isHost ? '<button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : ''}<button class="alt" id="lBack">${solo ? 'Volver al menú' : 'Salir'}</button></div>
     <input type="file" id="lFile" accept=".json" class="hide"><div class="err-txt" id="lErr"></div></div>`;
   let body = '';
   if (tab === 'partido') {
@@ -395,9 +402,9 @@ function lobbyHTML(st, isHost) {
     body = `<div class="ladder">${lad}</div>
       ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
       ${st.last ? `<h3>Último partido</h3>${endStats(st.last)}` : ''}
-      <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
+      <h3>Alineación ${solo ? '(tú en tu posición; el resto son bots)' : '(los humanos van a su posición; el resto son bots)'}</h3><div class="slots">${sl}</div>
       ${st.cal && st.cal.length ? `<h3>Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
-      <h3>En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`;
+      ${solo ? '' : `<h3>En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`}`;
   } else if (tab === 'plantilla') {
     const sq = (st.squad || []).slice().sort((a, b) => (b.h - a.h) || ((b.t.g | 0) - (a.t.g | 0)));
     const mine = sq.find((x) => x.k && x.k === me);
@@ -435,7 +442,7 @@ function lobbyHTML(st, isHost) {
   } else if (tab === 'tienda') {
     const mine = (st.shop || {})[me] || { inv: [], eq: {} };
     const kit = (st.club && st.club.colors) || ['#e11d48', '#ffffff'];
-    body = `<div class="shop-top">${shopFig(mine.eq, kit)}<div><h3 style="margin-top:0">Tienda del club</h3><div class="muted">Accesorios para tu jugador. Se pagan con la plata del club (hay 🪙 ${st.money | 0}). Lo que te pones se ve en los partidos y tus amigos lo ven.</div></div></div>
+    body = `<div class="shop-top">${shopFig(mine.eq, kit)}<div><h3 style="margin-top:0">Tienda del club</h3><div class="muted">Accesorios para tu jugador. Se pagan con la plata del club (hay 🪙 ${st.money | 0}). Lo que te pones se ve en los partidos${solo ? '' : ' y tus amigos lo ven'}.</div></div></div>
       ${Object.entries(SHOP_SLOTS).map(([slot, lbl]) => `<h3>${lbl}</h3><div class="shopg">${SHOP.filter((x) => x.slot === slot).map((x) => { const has = mine.inv.includes(x.id), on = (mine.eq[slot] | 0) === x.v; return `<div class="shopi ${on ? 'on' : ''}"><span class="sw" style="background:${x.c}"></span><div class="sn">${esc(x.name)}</div>${on ? `<button class="alt sbtn" data-sh="${x.id}" data-act="off">Quitar</button>` : has ? `<button class="sbtn" data-sh="${x.id}" data-act="eq">Ponérmelo</button>` : `<button class="sbtn buy" data-sh="${x.id}" data-act="buy" ${(st.money | 0) < x.cost ? 'disabled' : ''}>🪙 ${x.cost}</button>`}</div>`; }).join('')}</div>`).join('')}`;
   } else if (tab === 'vitrina') {
     body = (st.trophyList || []).length || (st.showcase || []).length ? `<div class="vit">${(st.trophyList || []).length ? `<div class="vt">${st.trophyList.map((t) => `<span class="vtr">${cupSVG(cupDesign(t), 34)} ${esc(t)}</span>`).join('')}</div>` : ''}${(st.showcase || []).map((e) => `<div class="vs"><div class="vh"><b>${esc(e.title)}</b> <span>${esc(e.result)}</span></div>${e.awards.length ? e.awards.map((a) => `<div class="va">${esc(a.label)}: <b>${a.bot ? '🤖 ' : ''}${esc(a.name)}</b> <span class="muted">${a.val} ${esc(a.unit || '')}</span></div>`).join('') : '<div class="muted">sin premios esta vez</div>'}</div>`).join('')}</div>` : '<div class="muted">Todavía no hay copas. ¡A ganarlas!</div>';
@@ -461,7 +468,7 @@ function bindId() {
     e.onchange = () => {
       const k = e.dataset.id, v = e.value, cl = c.club, b = cl.badge || { s: 'clasico', f: 'mitad', y: 'iniciales', a: cl.colors[0], b: cl.colors[1], c: '#ffffff' };
       if (k === 'pattern') setClubLook(c, { pattern: v }); else if (k === 'c0' || k === 'c1') setClubLook(c, { colors: k === 'c0' ? [v, cl.colors[1]] : [cl.colors[0], v] }); else setClubLook(c, { badge: { ...b, [k]: v } });
-      G.idEdit = 0; saveCareer(store, c); sendLobby(); renderLobby();
+      G.idEdit = 0; saveCareer(cstore(), c); sendLobby(); renderLobby();
     };
   }
 }
@@ -475,15 +482,15 @@ function bindHub(isHost) {
   for (const b of document.querySelectorAll('.vno')) b.onclick = () => vote(false);
   const al = $('lAlb'); if (al) al.onclick = () => showAlbum(showLobby);
   for (const b of document.querySelectorAll('.fopt')) b.onclick = () => { const fc = G.flashCfg || (G.flashCfg = { n: 4, d: 2, h: 90 }); fc[b.dataset.fk] = +b.dataset.fv; G.noKeep = true; renderLobby(); };
-  { const b = $('fNew'); if (b) b.onclick = () => { const fc = G.flashCfg || { n: 4, d: 2, h: 90 }; G.flash = newFlash(G.career.club, fc.n, fc.d, fc.h, Date.now() ^ 0x5f3759df); try { store.setItem(FLASH_KEY, JSON.stringify(G.flash)); } catch { /* */ } sendLobby(); renderLobby(); }; }
-  { const b = $('fEnd'); if (b) b.onclick = () => { if (G.flash && G.flash.champ == null && !G.flash.out && !confirm('¿Abandonar el torneo?')) return; G.flash = null; try { store.removeItem(FLASH_KEY); } catch { /* */ } sendLobby(); renderLobby(); }; }
+  { const b = $('fNew'); if (b) b.onclick = () => { const fc = G.flashCfg || { n: 4, d: 2, h: 90 }; G.flash = newFlash(G.career.club, fc.n, fc.d, fc.h, Date.now() ^ 0x5f3759df); try { cstore().setItem(FLASH_KEY, JSON.stringify(G.flash)); } catch { /* */ } sendLobby(); renderLobby(); }; }
+  { const b = $('fEnd'); if (b) b.onclick = () => { if (G.flash && G.flash.champ == null && !G.flash.out && !confirm('¿Abandonar el torneo?')) return; G.flash = null; try { cstore().removeItem(FLASH_KEY); } catch { /* */ } sendLobby(); renderLobby(); }; }
   { const b = $('fPlay'); if (b) b.onclick = () => hostStartFlash(); }
   for (const b of document.querySelectorAll('.sbtn')) b.onclick = () => { b.disabled = true; if (isHost) doShop(G.profile.key, b.dataset.sh, b.dataset.act); else G.net && G.net.send({ t: 'shop', id: b.dataset.sh, act: b.dataset.act }); };
 }
 function doShop(key, id, act) {
   const c = G.career; if (!c || !['buy', 'eq', 'off'].includes(act)) return;
   const r = shopAction(c, key, String(id || ''), act);
-  if (r.ok) { saveCareer(store, c); if (r.msg) { toast(r.msg, 0); G.net && G.net.broadcast({ t: 'vres', ok: true, s: r.msg }); sfx('ok'); } }
+  if (r.ok) { saveCareer(cstore(), c); if (r.msg) { toast(r.msg, 0); G.net && G.net.broadcast({ t: 'vres', ok: true, s: r.msg }); sfx('ok'); } }
   else if (key === G.profile.key) { const e = $('lErr'); if (e) e.textContent = r.why; }
   sendLobby(); renderLobby();
 }
@@ -500,8 +507,8 @@ function renderLobby() {
     $('lPlay').onclick = () => hostStartMatch();
     $('lExp').onclick = exportSave;
     $('lImp').onclick = () => $('lFile').click();
-    $('lFile').onchange = (e) => importSave(e.target.files[0], $('lErr'));
-    $('lBack').onclick = () => { if (confirm('¿Cerrar la sala? Tus compas saldrán.')) showMenu(); };
+    $('lFile').onchange = (e) => importSave(e.target.files[0], $('lErr'), G.soloCareer);
+    $('lBack').onclick = () => { if (G.soloCareer || confirm('¿Cerrar la sala? Tus compas saldrán.')) showMenu(); };
     bindHub(true);
   } else if (G.role === 'guest') {
     const st = G.guestLobby;
@@ -522,7 +529,7 @@ function doBuy(kind, k) {
   const c = G.career;
   const r = kind === 'up' ? buyUpgrade(c, k) : kind === 'stad' ? buyStadium(c) : buyGear(c, k);
   if (r.ok) {
-    saveCareer(store, c);
+    saveCareer(cstore(), c);
     const msg = kind === 'up' ? '🏗️ ¡Mejora comprada!' : kind === 'stad' ? '🏟️ ¡Nuevo estadio: ' + r.name + '!' : '✨ ¡' + r.name + '!';
     toast(msg, 0); G.net && G.net.broadcast({ t: 'vres', ok: true, s: msg });
   } else { const e = $('lErr'); if (e) e.textContent = r.why; }
@@ -562,7 +569,7 @@ function voteState() {
   return { id: V.id, label: V.label, cost: V.cost, by: nameOf(V.by), yes, no, n: humansOrdered().length, left: Math.max(0, Math.ceil((V.end - Date.now()) / 1000)) };
 }
 // refresco periódico del lobby (pings)
-setInterval(() => { if (G.role === 'host' && G.screen === 'lobby') { sendLobby(); if (!(G.idEdit && Date.now() - G.idEdit < 60000)) renderLobby(); } }, 3000); // mientras elige un color no se redibuja
+setInterval(() => { if (G.role === 'host' && !G.soloCareer && G.screen === 'lobby') { sendLobby(); if (!(G.idEdit && Date.now() - G.idEdit < 60000)) renderLobby(); } }, 3000); // mientras elige un color no se redibuja
 
 // muñequito con muletas (enfermería de la sala)
 const CRUTCH_SVG = '<svg class="crutch" width="56" height="74" viewBox="0 0 56 74" aria-hidden="true"><g class="cbob"><circle cx="28" cy="11" r="8" fill="#f1c27d"/><path d="M20 9q8-9 16 0" fill="#3b2a1a"/><rect x="19" y="20" width="18" height="22" rx="4" fill="var(--kit,#e11d48)"/><rect x="20" y="42" width="7" height="20" fill="#f1c27d"/><rect x="29" y="42" width="7" height="12" fill="#fff"/><rect x="28.5" y="44" width="8" height="10" rx="2" fill="#f8fafc" stroke="#cbd5e1"/><path d="M14 22l-3 48M42 22l3 48" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/><path d="M10 22h8M38 22h8" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/><rect x="19" y="62" width="9" height="4" rx="2" fill="#111"/></g></svg>';
@@ -609,7 +616,9 @@ function hostStartMatch(skipDec) {
 // deja anotado en esta PC qué partido está en juego y avisa a todos
 function sendStart(no, fl) {
   for (const pl of G.lobby.players.values()) { pl.fresh = true; pl.away = false; }
-  G.relay = null; G.rl = { code: G.career.club.code, no: no | 0, n: 0, fl };
+  G.relay = null; G.rl = null;
+  if (G.soloCareer) { beginMatch(G.cfg); return; } // sin sala ni relevo: no se toca el partido en juego de los amigos
+  G.rl = { code: G.career.club.code, no: no | 0, n: 0, fl };
   jset(LIVE_KEY, { code: G.rl.code, no: G.rl.no, seed: G.cfg.seed >>> 0, fl, fr: !!(G.net && G.net.count()), at: Date.now() });
   G.net && G.net.broadcast({ t: 'start', cfg: G.cfg, rl: G.rl });
   beginMatch(G.cfg);
@@ -636,8 +645,8 @@ function hostStartFlash() {
 function flashOver(m) {
   const F = G.flash, R = m.result; if (!F || !R) { G.net && G.net.broadcast({ t: 'tolobby' }); sendLobby(); showLobby(); return; }
   const o = flashRecord(F, R.sc[0], R.sc[1], m.pens ? [m.pens.sc[0], m.pens.sc[1]] : null);
-  try { store.setItem(FLASH_KEY, JSON.stringify(F)); } catch { /* */ }
-  jset(LIVE_KEY, null);
+  try { cstore().setItem(FLASH_KEY, JSON.stringify(F)); } catch { /* */ }
+  if (!G.soloCareer) jset(LIVE_KEY, null);
   const back = () => { if (G.screen !== 'match') return; G.net && G.net.broadcast({ t: 'tolobby' }); sendLobby(); showLobby(); };
   if (o && o.champion) {
     const cup = { stage: FLASH_STAGE, reward: '¡Campeones de una noche!', club: G.career.club.name };
@@ -905,7 +914,7 @@ function showQuick() {
 // ===== RETOS: entrenamiento con medallas, desafío del día y partido leyenda =====
 const MEDAL = ['—', '🥉', '🥈', '🥇'];
 function showRetos() {
-  const R = loadRetos(store), key = dayKey(), D = dailyOf(key, VENUE_KEYS), done = R.day.last === key, car = loadCareer(store).career, open = legendOpen(R, car ? car.trophies.length : 0), n = medals(R);
+  const R = loadRetos(store), key = dayKey(), D = dailyOf(key, VENUE_KEYS), done = R.day.last === key, open = legendOpen(R, [store, soloStore].reduce((a, st) => { const c = loadCareer(st).career; return a + (c ? c.trophies.length : 0); }, 0)), n = medals(R);
   screen('retos', `<div class="panel retos"><h2>Retos</h2>
     <div class="rtop"><div class="rcard big ${done ? 'ok' : ''}"><small>DESAFÍO DEL DÍA</small><b>${esc(D.text)}</b><span class="muted">${esc(VENUES[D.venue].label)}${D.night ? ' · Noche' : ''}${D.weather !== 'clear' ? ' · ' + WEATHER_LBL[D.weather] : ''} · ${done ? '✅ Cumplido, vuelve mañana' : 'Es el mismo para todos hoy'}</span><div class="row"><button id="rDay">${done ? 'Jugar otra vez' : 'JUGAR'}</button><span class="muted">🔥 Racha: <b>${dailyStreak(R, key)}</b> · Cumplidos: <b>${R.day.total}</b></span></div></div>
     <div class="rcard big ${open ? '' : 'lock'}"><small>PARTIDO LEYENDA</small><b>Leyendas del Barrio</b><span class="muted">${open ? 'Las viejas glorias volvieron con todo. ¿Se atreven?' : '🔒 Se abre con 6 medallas o un título de carrera'}</span><div class="row"><button id="rLeg" ${open ? '' : 'disabled'}>RETAR</button><span class="muted">Ganados: <b>${R.leg.won}</b> de ${R.leg.played}</span></div></div></div>
@@ -915,7 +924,7 @@ function showRetos() {
   $('rBack').onclick = showMenu; $('rDay').onclick = () => startReto('day'); $('rLeg').onclick = () => startReto('leg');
   for (const b of document.querySelectorAll('[data-dr]')) b.onclick = () => startDrill(b.dataset.dr);
 }
-function myKit() { const c = loadCareer(store).career; return c ? { name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern, badge: c.club.badge || undefined } : { name: 'CRACK FC', short: 'CRK', colors: ['#e11d48', '#ffffff'] }; }
+function myKit() { const c = loadCareer(store).career || loadCareer(soloStore).career; return c ? { name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern, badge: c.club.badge || undefined } : { name: 'CRACK FC', short: 'CRK', colors: ['#e11d48', '#ffffff'] }; }
 function startReto(kind) {
   const D = dailyOf(dayKey(), VENUE_KEYS), day = kind === 'day', R = loadRetos(store); if (!day) { R.leg.played++; saveRetos(store, R); }
   startQuick(day ? { mode: 'day', key: D.key, g: D.g, lv: D.lv, half: D.half, venue: D.venue, weather: D.weather, night: D.night, sc0: D.sc0, team: D.team, text: D.text } : { mode: 'leg', lv: 10, half: 120, venue: 'mundial', night: false, text: 'PARTIDO LEYENDA' });
@@ -1211,7 +1220,7 @@ function updateHud() {
   }
   { let el = $('hOut'); if (!el) { el = document.createElement('div'); el.id = 'hOut'; el.className = 'hout'; document.body.appendChild(el); } el.innerHTML = G.screen === 'match' ? outs : ''; el.style.display = outs && G.screen === 'match' ? '' : 'none'; }
   $('hCount').textContent = m.ph === PH.KICK && m.kc > 0 && !(G.introT > 0) ? Math.ceil(m.kc) : '';
-  if (G.role === 'solo') $('hPing').textContent = G.paused ? '⏸ PAUSA · Esc seguir · M menú' : '';
+  if (G.role === 'solo' || G.soloCareer) $('hPing').textContent = G.paused ? '⏸ PAUSA · Esc seguir · M menú' + (G.soloCareer ? ' (el partido no se guarda)' : '') : '';
   document.body.classList.toggle('fin', m.ph === PH.END && !G.rep);
   if (m.ph === PH.END && m.result) {
     const w = m.result.winner;
@@ -1249,7 +1258,7 @@ function handleEvent(e) {
     case 'post': reactShooter(); if (!sfx('palo', 0.9, vr())) tone(900, 500, 0.25, 'triangle', 0.3); setTimeout(() => sfx('uy', 0.8, vr()), 150); crowd(0.2, 2); shake(0.4); toast('¡AL PALO!', -1); break;
     case 'save': reactShooter(); if (!sfx('quite', 0.7, 0.85)) tone(250, 60, 0.2, 'sawtooth', 0.14); sfx('uy', 0.6, vr()); crowd(0.13, 1.5); break;
     case 'msg': if (e.card) refEvent(e.card, e.i); toast(e.s, e.t); if (!/PARADÓN|ATAJADA/.test(e.s)) tone(500, 900, 0.12, 'triangle', 0.08); break;
-    case 'fall': if (!sfx('caida', 0.7, vr())) tone(200, 50, 0.35, 'sawtooth', 0.1); break;
+    case 'fall': fallHint(e.i, e.h, e.v); if (!sfx('caida', 0.7, vr())) tone(200, 50, 0.35, 'sawtooth', 0.1); break;
     case 'slide': if (!sfx('barrida', 0.9, vr() * 0.8)) tone(500, 150, 0.3, 'sawtooth', 0.07); break;
     case 'steal': if (!sfx('quite', 0.55, vr())) tone(700, 350, 0.1, 'square', 0.07); break;
     case 'foul': whistle(); refEvent('foul'); setTimeout(() => { if (Number.isInteger(e.i)) reactFig(e.i, 'reclamo'); }, 350); break;
@@ -1303,7 +1312,7 @@ function matchPack(m) {
 }
 // anota un resultado en la carrera y arma el periódico
 function recordPack(c, pack) {
-  const out = recordResult(c, pack.res); c.lastMatch = pack.last; saveCareer(store, c); jset(LIVE_KEY, null);
+  const out = recordResult(c, pack.res); c.lastMatch = pack.last; saveCareer(cstore(), c); if (!G.soloCareer) jset(LIVE_KEY, null);
   window.__log('resultado ' + pack.res.gf + '-' + pack.res.ga + ' => ' + out.kind);
   const news = out.news;
   try { news.galaLooks = Object.fromEntries(Object.values(c.players || {}).slice(0, 12).map((p) => [p.name, lookWithShop(p)])); } catch { /* */ }
@@ -1349,7 +1358,7 @@ function buyFood(key) {
   G.foodBought = G.foodBought || new Set(); if (G.foodBought.has(key)) return;
   const p = m.P.find((q) => q.ctl === key); if (!p) return;
   if (G.career.money < 20) { m.ev.push({ k: 'msg', s: '🍲 No alcanzan las monedas para el encebollado', t: 0 }); return; }
-  G.career.money -= 20; saveCareer(store, G.career); G.foodBought.add(key);
+  G.career.money -= 20; saveCareer(cstore(), G.career); G.foodBought.add(key);
   p.food = true; p.stam = 1;
   m.ev.push({ k: 'msg', s: '🍲 ' + p.name + ' se comió un encebollado: +5% energía', t: 0 });
 }
@@ -1452,7 +1461,7 @@ function resolveDecision(c) {
   clearTimeout(D.t1); clearTimeout(D.t2);
   const ch = D.dec.choices[c] ? c : 0;
   let txt = '';
-  try { txt = applyDecision(G.career, D.dec, ch, D.whoName); saveCareer(store, G.career); } catch (e) { window.__log('decisión falló: ' + e.message); }
+  try { txt = applyDecision(G.career, D.dec, ch, D.whoName); saveCareer(cstore(), G.career); } catch (e) { window.__log('decisión falló: ' + e.message); }
   const good = (String(txt).match(/[+-]\d+/g) || []).reduce((a, b) => a + +b, 0) >= 0;
   const res = { t: 'decd', id: D.id, c: ch, label: D.dec.choices[ch].label, txt, good };
   G.net && G.net.broadcast(res);
@@ -1639,12 +1648,13 @@ setKeyHandler((code, e, act) => {
   }
   if (act === 'food' && G.screen === 'match' && G.m && G.m.ph === PH.HALF && G.cfg && G.cfg.career) { if (G.role === 'host') buyFood(G.profile.key); else if (G.net) G.net.send({ t: 'food' }); }
   if (act === 'cam' && G.screen === 'match') { const cm = toggleCam(); G.camMode = cm; toast(CAM_NAMES[cm] || '🎥', -1); }
-  if (code === 'Escape' && G.role === 'solo' && G.screen === 'match') G.paused = !G.paused;
+  const canPause = G.role === 'solo' || (G.soloCareer && G.m && G.m.ph !== PH.END); // con el partido terminado ya no se pausa: el resultado tiene que anotarse
+  if (code === 'Escape' && canPause && G.screen === 'match') G.paused = !G.paused;
   else if (code === 'KeyM' && !G.paused && G.screen === 'match') { G.mini = !G.mini; try { localStorage.setItem('crackfc.minimap', G.mini ? '1' : '0'); } catch { /* */ } }
-  else if (code === 'KeyM' && G.paused && G.role === 'solo' && G.screen === 'match') { G.paused = false; $('hud').classList.add('hide'); showMenu(); }
+  else if (code === 'KeyM' && G.paused && canPause && G.screen === 'match') { if (G.soloCareer && !confirm('¿Salir al menú? Este partido no se guarda.')) return; G.paused = false; $('hud').classList.add('hide'); showMenu(); }
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
 });
-function leaveNet() { G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
+function leaveNet() { if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
 
 /* ================= bucle ================= */
 // Animación extra (cabeza que mira el balón, pasos que no patinan, pisada al frenar, patada con continuación) e interpolación del dibujo.
@@ -1714,7 +1724,7 @@ function simTick() {
             if (G.me >= 0 && !G.away) Object.assign(m.P[G.me].in, camInput());
             ipSave();
             step(m, DT);
-            if (m.ev.length) { const evs = m.ev.splice(0); for (const e of evs) handleEvent(e); if (G.role === 'host') G.netBuf.push(...evs); }
+            if (m.ev.length) { const evs = m.ev.splice(0); for (const e of evs) handleEvent(e); if (G.role === 'host' && G.net) G.netBuf.push(...evs); }
             acc -= DT;
           }
           if (acc > DT * 70) acc = 0;
@@ -1759,6 +1769,7 @@ function setAway(v) {
   if (!!G.away === v) return; G.away = v;
   if (G.screen !== 'match' || !G.m) return;
   if (G.role === 'solo') { if (v && G.introT <= 0 && !G.loading && G.m.ph !== PH.END) G.paused = true; return; }
+  if (G.soloCareer) { if (v && G.m.ph !== PH.END) G.paused = true; return; } // también en la carga y la presentación: nadie juega por ti
   const p = G.m.P[G.me]; if (G.role === 'host' && p) { if (v) toBot(p); else { p.human = true; alignIn(p, readInput()); } }
 }
 document.addEventListener('visibilitychange', () => { clearTimeout(G.awT); if (document.hidden) G.awT = setTimeout(() => setAway(document.hidden), 1200); else setAway(false); });

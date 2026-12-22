@@ -1,6 +1,6 @@
 // Constantes y utilidades compartidas por la simulación (sin DOM ni three.js).
 import { TUNE } from './tune.js';
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 // Cancha (metros). x = largo (el equipo 0 ataca hacia +x), z = ancho.
 export const L = 28;          // medio largo
@@ -75,7 +75,14 @@ export function steer(v, tvx, tvz, dt, o) {
   const ex = tvx - v.vx, ez = tvz - v.vz;
   if (sp < 0.4) { const el = Math.hypot(ex, ez); if (el > 0) { const s = Math.min(el, a.up * dt) / el; v.vx += ex * s; v.vz += ez * s; } return; }
   const ux = v.vx / sp, uz = v.vz / sp, par = ex * ux + ez * uz, px = ex - par * ux, pz = ez - par * uz, perp = Math.hypot(px, pz);
-  const ap = par > 0 ? Math.min(par, a.up * dt) : Math.max(par, -a.brake * dt);
-  const sk = perp > 0 ? Math.min(perp, a.turn * dt) / perp : 0;
+  // GIRO CON PESO: lanzado y cambiando mucho de rumbo, primero planta y frena; con menos velocidad ya puede salir para el otro lado
+  let brk = a.brake, trn = a.turn;
+  const tm = Math.hypot(tvx, tvz);
+  if (TUNE.cutPlant && tm > 1 && sp > 4.5) {
+    const cs = (tvx * ux + tvz * uz) / tm, cut = clamp((0.6 - cs) / 0.9, 0, 1) * clamp((sp - 4.5) / 3, 0, 1) * TUNE.cutPlant; // 0 = curva suave, 1 = media vuelta a tope
+    trn *= 1 - 0.45 * cut; brk *= 1 + 0.12 * cut;
+  }
+  const ap = par > 0 ? Math.min(par, a.up * dt) : Math.max(par, -brk * dt);
+  const sk = perp > 0 ? Math.min(perp, trn * dt) / perp : 0;
   v.vx += ux * ap + px * sk; v.vz += uz * ap + pz * sk;
 }

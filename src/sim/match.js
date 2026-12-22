@@ -8,7 +8,7 @@ import { drillInit, drillSet, drillGo, drillGoal, drillStep } from './drill.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
 const hsh = (n) => { n = (n ^ 0x5bd1e995) >>> 0; n = Math.imul(n ^ (n >>> 15), 2246822519) >>> 0; n = Math.imul(n ^ (n >>> 13), 3266489917) >>> 0; return (n ^ (n >>> 16)) >>> 0; };
-const TIMERS = ['biciT', 'flkT', 'goT', 'stun', 'slow', 'dodge', 'shield', 'kcd', 'steal', 'fakeT', 'dashT', 'spinT', 'slideT', 'recT', 'kickT', 'chilT', 'diveT', 'press', 'call', 'tackleT', 'hdT', 'dhT', 'ctrlT', 'scT', 'stbT', 'thrT', 'runT'];
+const TIMERS = ['biciT', 'flkT', 'goT', 'stun', 'slow', 'dodge', 'shield', 'kcd', 'steal', 'fakeT', 'dashT', 'spinT', 'slideT', 'recT', 'kickT', 'chilT', 'diveT', 'press', 'call', 'tackleT', 'hdT', 'dhT', 'ctrlT', 'scT', 'stbT', 'thrT', 'runT', 'downT', 'slipT'];
 // CANCHAS: cómo pica y rueda el balón en cada una (tierra y arena frenan y pican raro; la sintética y el cemento corren)
 const SURFS = {
   tierra: { rest: 0.5, fric: 1.22, air: 0.06, bump: 0.45 }, barrio: { rest: 0.68, fric: 0.95, air: 0.06, bump: 0 },
@@ -581,7 +581,8 @@ export function doSlide(m, p, ang) {
   if (ang != null) p.f = ang;
   p.stam -= SLIDE_COST;
   p.slideT = 0.5; p.cd.slide = SLIDE_CD; p.slideBall = false; p.slideHit = false;
-  p.vx = Math.cos(p.f) * 11.5; p.vz = Math.sin(p.f) * 11.5;
+  const run = Math.max(0, p.vx * Math.cos(p.f) + p.vz * Math.sin(p.f)), sv = 9 + run * 0.42; // con carrera llega más lejos; parado, corta
+  p.vx = Math.cos(p.f) * sv; p.vz = Math.sin(p.f) * sv; p.slideV = sv;
   emit(m, { k: 'slide' });
   return true;
 }
@@ -659,13 +660,14 @@ function foul(m, p, victim) {
     }
   }
   p.fouls = (p.fouls || 0) + 1;
+  if (p.slideT > 0) p.slipT = 1.0; // el que se barrió no "se cae": queda sentado y se levanta
   p.stun = 1.0; p.slideT = 0;
   // el balón es para el que recibió la falta, sin caerse
   victim.stun = 0; victim.steal = 0.6;
   if (!b.hold) {
     b.owner = victim.i; b.vx = b.vy = b.vz = 0; b.lastTouch = victim.i; b.passTo = -1; b.shot = null;
     // tiro libre: balón quieto, rivales a 5 m, el que recibió la falta cobra
-    victim.vx = victim.vz = 0; victim.stun = 0; victim.slideT = 0; victim.recT = 0;
+    victim.vx = victim.vz = 0; victim.stun = 0; victim.slideT = 0; victim.recT = 0; victim.downT = 0.95; // rueda en el piso y recién se levanta a cobrar
     const gx = ownX(p.t), inArea = Math.abs(victim.x - gx) < AREA_X && Math.abs(victim.z) < AREA_Z;
     if (inArea) setupPenalty(m, victim, p.t);
     else {
@@ -864,7 +866,8 @@ function updPlayer(m, p, dt) {
     const tg = m.fk.tg && m.fk.tg[p.i]; ix = iz = 0; mm = 0;
     if (tg) { const dx = tg[0] - p.x, dz = tg[1] - p.z, d = hyp(dx, dz); if (d > 0.25) { const k = Math.min(1, d / 1.2) * 0.8; ix = dx / d * k; iz = dz / d * k; mm = k; walkTo = true; } else p.faceTo = Math.atan2(b.z - p.z, b.x - p.x); }
   }
-  const free = play && p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.spinT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0;
+  if (p.downT > 0) { ix = iz = 0; mm = 0; p.faceTo = null; }
+  const free = play && p.downT <= 0 && p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.spinT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0;
   if (p.chg && (!free || (p.chg === 1 && b.owner !== p.i) || (p.chg === 2 && b.owner !== p.i))) { p.chg = 0; p.chgT = 0; }
   // presionar: corre solo hacia el que lleva el balón
   if (p.press > 0 && play && p.human && b.owner >= 0 && m.P[b.owner].t !== p.t && !(m.fk && m.fk.setup > 0)) {
@@ -938,11 +941,11 @@ function updPlayer(m, p, dt) {
   if (p.slow > 0) speed *= 0.45;
   let tvx = ix * speed, tvz = iz * speed, acc = 60;
   if (p.y > 0.02 && p.diveT <= 0 && p.dhT <= 0) { acc = 0; } // en el aire no se cambia de rumbo
-  else if (p.stun > 0) { tvx = tvz = 0; acc = 12; }
+  else if (p.stun > 0) { tvx = tvz = 0; acc = 13 * (m.wet ? 0.6 : clamp((m.surf || SURF0).fric / 1.05, 0.85, 1.35)); }
   else if (p.dhT > 0) { tvx = p.dx * 9; tvz = p.dz * 9; acc = 160; }
-  else if (p.slideT > 0) { acc = 0; const k = Math.exp(-1.8 * dt); p.vx *= k; p.vz *= k; }
+  else if (p.slideT > 0) { acc = 0; const fr = (m.surf || SURF0).fric / 1.05, k = Math.exp(-1.9 * (m.wet ? 0.55 : clamp(fr, 0.75, 1.7)) * dt); p.vx *= k; p.vz *= k; } // mojado resbala, en arena se clava
   else if (p.diveT > 0) { const dv = 8 + p.at.gk / 40; tvx = p.dx * dv; tvz = p.dz * dv; acc = 140; }
-  else if (p.recT > 0 || p.chilT > 0) { tvx = tvz = 0; acc = 18; }
+  else if (p.recT > 0 || p.chilT > 0) { tvx = tvz = 0; acc = m.wet ? 12 : 18; }
   else if (p.tackleT > 0) { const tx = b.x - p.x, tz = b.z - p.z, tl = hyp(tx, tz) || 1; tvx = tx / tl * 9.5; tvz = tz / tl * 9.5; acc = 150; }
   else if (p.dashT > 0) { tvx = p.dx * 12.5; tvz = p.dz * 12.5; acc = 200; }
   else if (p.spinT > 0) { const dx = mm > 0.1 ? ix : Math.cos(p.f), dz = mm > 0.1 ? iz : Math.sin(p.f); const n = hyp(dx, dz) || 1; tvx = (dx / n) * 8.8; tvz = (dz / n) * 8.8; acc = 120; }
@@ -958,7 +961,7 @@ function updPlayer(m, p, dt) {
   }
   const f0 = p.f;
   if (p.role === 'POR' && play && b.owner !== p.i && p.diveT <= 0 && p.faceTo == null && inOwnArea(p) && p.y <= 0.02) p.faceTo = Math.atan2(b.z - p.z, b.x - p.x); // arquero: de frente al balón, se mueve de lado
-  if (p.stun <= 0 && p.slideT <= 0 && p.recT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && p.dhT <= 0 && play) {
+  if (p.stun <= 0 && p.downT <= 0 && p.slideT <= 0 && p.recT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && p.dhT <= 0 && play) {
     if (p.faceTo != null) p.f += adiff(p.f, p.faceTo) * Math.min(1, dt * 15); // contener mirando al rival
     else if (mm > 0.1) p.f += adiff(p.f, Math.atan2(iz, ix)) * Math.min(1, dt * (p.chg ? 8 : 15));
     else if (fkTaker && hyp(aimX, aimZ) > 0.1) p.f += adiff(p.f, Math.atan2(aimZ, aimX)) * Math.min(1, dt * 8);
@@ -970,7 +973,7 @@ function updPlayer(m, p, dt) {
   const celebrate = m.celeb === p.t && (m.ph === PH.GOAL || m.ph === PH.END);
   const car = b.owner >= 0 ? m.P[b.owner] : null;
   const gkSet = p.role === 'POR' && !(b.hold && b.owner === p.i) && ((car && car.t !== p.t && hyp(car.x - ownX(p.t), car.z) < 22) || (b.shot && m.P[b.shot.by] && m.P[b.shot.by].t !== p.t));
-  p.anim = fighting ? 14 : celebrate ? 8 : p.stun > 0 ? 7 : p.diveT > 0 ? 11 : p.dhT > 0 ? 16 : p.slideT > 0 ? 3 : p.recT > 0 ? 10 : p.chilT > 0 ? 9 : p.scT > 0 ? 19 : (p.hdT > 0 || p.y > 0.05) ? (p.role === 'POR' && p.hdT <= 0 ? 20 : 15) : p.stbT > 0 ? 21 : p.thrT > 0 ? 20 : p.spinT > 0 ? 6 : p.dashT > 0 ? 5 : p.fakeT > 0 ? (p.biciT > 0 ? 23 : 4) : p.flkT > 0 ? 24 : p.kickT > 0 ? 2 : (p.ctrlT > 0 && p.ctrlK) ? 16 + p.ctrlK : (b.hold && b.owner === p.i) ? 12 : p.chg ? 1 : gkSet ? 13 : p.shAuto ? 22 : 0;
+  p.anim = p.downT > 0 ? 7 : fighting ? 14 : celebrate ? 8 : p.stun > 0 ? (p.slipT > 0 ? 10 : 7) : p.diveT > 0 ? 11 : p.dhT > 0 ? 16 : p.slideT > 0 ? 3 : p.recT > 0 ? 10 : p.chilT > 0 ? 9 : p.scT > 0 ? 19 : (p.hdT > 0 || p.y > 0.05) ? (p.role === 'POR' && p.hdT <= 0 ? 20 : 15) : p.stbT > 0 ? 21 : p.thrT > 0 ? 20 : p.spinT > 0 ? 6 : p.dashT > 0 ? 5 : p.fakeT > 0 ? (p.biciT > 0 ? 23 : 4) : p.flkT > 0 ? 24 : p.kickT > 0 ? 2 : (p.ctrlT > 0 && p.ctrlK) ? 16 + p.ctrlK : (b.hold && b.owner === p.i) ? 12 : p.chg ? 1 : gkSet ? 13 : p.shAuto ? 22 : 0;
   // quite de pie: se resuelve al alcanzar el balón
   if (p.tackleT > 0 && play && !p.tkDone && b.owner >= 0 && !b.hold) {
     const c = m.P[b.owner];
@@ -980,28 +983,38 @@ function updPlayer(m, p, dt) {
   if (p.slideT > 0 && play) {
     const dx = Math.cos(p.f), dz = Math.sin(p.f);
     const carrier = b.owner >= 0 ? m.P[b.owner] : null;
-    if (hyp(b.x - p.x, b.z - p.z) < 1.6 && b.y < 1 && !b.hold) {
+    const inPath = (q, side) => { const ex = q.x - p.x, ez = q.z - p.z; return ex * dx + ez * dz > -0.4 && Math.abs(ez * dx - ex * dz) < side; };
+    if (hyp(b.x - p.x, b.z - p.z) < 1.6 && b.y < 1 && !b.hold && inPath(b, 1.05)) {
       const prot = carrier && carrier.t !== p.t && (carrier.shield > 0 || carrier.dodge > 0);
       if (!prot && b.owner !== p.i) {
         const hitC = carrier && carrier.t !== p.t;
-        if (hitC) { p.rec.tk++; emit(m, { k: 'msg', s: '💥 ¡CHOQUE! QUITE LIMPIO', t: p.t }); if (hyp(carrier.x - p.x, carrier.z - p.z) < 1.6) { carrier.stun = 0.65; carrier.vx = dx * 3; carrier.vz = dz * 3; emit(m, { k: 'fall', i: carrier.i }); } }
-        const sa = Math.atan2(dz, dx) + (m.rng() - 0.5) * 0.7, sv = hitC ? 14 + m.rng() * 4 : 11;
+        if (hitC) { p.rec.tk++; emit(m, { k: 'msg', s: '💥 ¡CHOQUE! QUITE LIMPIO', t: p.t }); if (hyp(carrier.x - p.x, carrier.z - p.z) < 1.6) tripBy(m, p, carrier); }
+        // sale según por dónde le pega el pie y con cuánta fuerza llega
+        const off = clamp(-(b.x - p.x) * dz + (b.z - p.z) * dx, -1, 1), vs = hyp(p.vx, p.vz);
+        const sa = Math.atan2(dz, dx) + off * 0.75 + (m.rng() - 0.5) * 0.25, sv = (hitC ? 5 : 3) + vs * (hitC ? 1.05 : 0.85);
         b.vx = Math.cos(sa) * sv; b.vz = Math.sin(sa) * sv; b.vy = hitC ? 2.2 : 0.5; b.owner = -1; b.noPick = 0.3; b.lastTouch = p.i; b.passTo = -1;
         p.slideBall = true;
         emit(m, { k: 'kick', pw: 0.5, kind: 1 });
       }
     }
     for (const o of m.P) {
-      if (o.t === p.t || o.stun > 0 || p.slideT <= 0 || hyp(o.x - p.x, o.z - p.z) > 1.15) continue;
+      if (o.t === p.t || o.stun > 0 || p.slideT <= 0 || hyp(o.x - p.x, o.z - p.z) > 1.15 || !inPath(o, 1)) continue;
       if (o.fakeT > 0) { p.stun = 1.3; p.slideT = 0; emit(m, { k: 'msg', s: '¡AMAGUE! 😈', t: o.t }); emit(m, { k: 'fall', i: p.i }); break; }
       if (o.dodge > 0 || o.shield > 0) continue;
       p.slideHit = true;
-      if (!p.slideBall) { emit(m, { k: 'fall', i: p.i }); foul(m, p, o); break; }
-      o.stun = 0.8; emit(m, { k: 'fall', i: o.i });
+      if (!p.slideBall) { emit(m, { k: 'fall', i: o.i, h: 'pie', v: r2(hyp(p.vx - o.vx, p.vz - o.vz)) }); foul(m, p, o); break; }
+      tripBy(m, p, o);
     }
   }
 }
 
+// el que se barre engancha a otro: el derribado sigue con SU impulso más el del golpe, y el que se barrió pierde velocidad
+function tripBy(m, p, o) {
+  const dx = Math.cos(p.f), dz = Math.sin(p.f), rel = hyp(p.vx - o.vx, p.vz - o.vz), w = clamp(1.25 - o.at.phys / 250, 0.8, 1.2);
+  if (rel < 6.5 && o.at.phys > 55) { o.stbT = Math.max(o.stbT, 0.4); o.vx = o.vx * 0.6 + dx * 1.2; o.vz = o.vz * 0.6 + dz * 1.2; if (m.ball.owner === o.i) { m.ball.owner = -1; m.ball.noPick = 0.15; } emit(m, { k: 'bump', i: o.i }); } // roce: salta el pie y se tambalea
+  else { o.stun = clamp(0.45 + rel * 0.03 * w, 0.5, 0.95); o.vx = o.vx * 0.55 + dx * rel * 0.24 * w; o.vz = o.vz * 0.55 + dz * rel * 0.24 * w; emit(m, { k: 'fall', i: o.i, h: 'pie', v: r2(rel) }); }
+  p.vx *= 0.72; p.vz *= 0.72;
+}
 function collide(m) {
   const P = m.P, min = PRD * 2;
   for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
@@ -1017,18 +1030,37 @@ function collide(m) {
       const ma = 72 + a.at.phys * 0.25 + (a.sprinting ? 8 : 0), mc = 72 + c.at.phys * 0.25 + (c.sprinting ? 8 : 0), j2 = -rv * 1.2;
       const ka = mc / (ma + mc), kc = ma / (ma + mc);
       a.vx -= j2 * ka * nx; a.vz -= j2 * ka * nz; c.vx += j2 * kc * nx; c.vz += j2 * kc * nz;
+      const da = a.stun > 0.15, dc = c.stun > 0.15; // uno está tirado: el que viene corriendo tropieza con él
+      if (da !== dc && m.ph === PH.PLAY && !m.fk) {
+        const q = da ? c : a, s = da ? 1 : -1;
+        if (-rv > 4.5 && q.role !== 'POR' && q.y <= 0.02 && q.slideT <= 0 && q.dodge <= 0 && q.dashT <= 0 && q.stbT <= 0) {
+          q.vx = q.vx * 0.6 - s * nz * 0.9; q.vz = q.vz * 0.6 + s * nx * 0.9; q.stbT = 0.32; emit(m, { k: 'bump', i: q.i });
+          if (-rv > 8.5 && m.rng() < 0.25) { q.stbT = 0; q.stun = 0.55; emit(m, { k: 'fall', i: q.i, h: 'pie', v: r2(-rv) }); }
+        }
+      }
+      else if (-rv > 3.5 && a.t !== c.t && m.ph === PH.PLAY) { bodyHit(m, a, c, -rv * ka, nx, nz); bodyHit(m, c, a, -rv * kc, -nx, -nz); }
       if (-rv > 6.5 && m.ph === PH.PLAY && a.y <= 0.02 && c.y <= 0.02) { // choque fuerte: el más liviano trastabilla
         const lo = ma < mc ? a : c;
-        if (-rv > 11 && a.t !== c.t && lo.role !== 'POR' && lo.stun <= 0 && lo.slideT <= 0 && !m.fk && m.rng() < 0.3) { // encontronazo a toda velocidad: el liviano se va al piso
-          const s = lo === a ? -1 : 1; lo.stun = 0.45 + Math.min(0.35, (-rv - 11) * 0.05); lo.vx += s * nx * 2.2; lo.vz += s * nz * 2.2; (lo === a ? c : a).stbT = Math.max((lo === a ? c : a).stbT, 0.22); emit(m, { k: 'bump', i: lo.i }); emit(m, { k: 'fall', i: lo.i });
+        if (-rv > 11 && a.t !== c.t && lo.role !== 'POR' && lo.stun <= 0 && lo.slideT <= 0 && !m.fk && m.rng() < clamp(0.12 + (-rv - 11) * 0.035 + Math.abs(ma - mc) * 0.012 + (lo.stbT > 0 ? 0.15 : 0) - (lo.shAuto ? 0.12 : 0), 0.08, 0.7)) { // encontronazo a toda velocidad: el liviano se va al piso
+          const s = lo === a ? -1 : 1; lo.stun = 0.45 + Math.min(0.35, (-rv - 11) * 0.05); lo.vx += s * nx * 2.2; lo.vz += s * nz * 2.2; (lo === a ? c : a).stbT = Math.max((lo === a ? c : a).stbT, 0.22); emit(m, { k: 'bump', i: lo.i }); emit(m, { k: 'fall', i: lo.i, h: 'cho', v: r2(-rv) });
         }
-        else if (lo.stbT <= 0 && lo.role !== 'POR' && m.rng() < 0.3) { lo.stbT = 0.35; emit(m, { k: 'bump', i: lo.i }); }
       }
     }
   }
   for (const p of P) if (!(p.outT > 0)) confine(p);
 }
 
+// lo que le hace un choque a p: q la golpea con un tirón J (m/s). (nx,nz) apunta de p hacia q.
+function bodyHit(m, p, q, J, nx, nz) {
+  if (p.role === 'POR' || p.stun > 0 || p.slideT > 0 || p.y > 0.02 || m.fk) return;
+  const fx = nx * Math.cos(p.f) + nz * Math.sin(p.f), side = -nx * Math.sin(p.f) + nz * Math.cos(p.f);
+  p.f -= clamp(side * J * 0.035, -0.3, 0.3); // golpe de costado: lo gira
+  const F = J * (fx < -0.3 ? 1.3 : fx > 0.5 ? 0.85 : 1.05) * (p.shAuto || p.shield > 0 ? 0.7 : 1) * clamp(1.3 - p.at.phys / 200, 0.8, 1.2); // de atrás desequilibra más; protegiendo, menos
+  if (F > 5 && p.stbT <= 0) {
+    p.stbT = clamp(0.14 + (F - 5) * 0.1, 0.14, 0.42); emit(m, { k: 'bump', i: p.i });
+    const b = m.ball; if (b.owner === p.i && !b.hold && p.human && F > 5.6) { b.vx += -nx * J * 0.5; b.vz += -nz * J * 0.5; p.touchT = Math.max(p.touchT || 0, 0.2); } // el balón se le corre con el golpe
+  }
+}
 function confine(p) {
   p.x = clamp(p.x, -(L + 0.3), L + 0.3);
   p.z = clamp(p.z, -(WD - 0.2), WD - 0.2);
@@ -1078,7 +1110,7 @@ function updBall(m, dt) {
     p.touchT = Math.max(0, (p.touchT || 0) - dt);
     if (glued) { // pegado al pie: parado, protegiendo, amagando o en jugada a balón parado
       let ahead = p.spinT > 0 ? 0.5 : p.fakeT > 0 ? 0.75 : p.shAuto ? 0.55 : p.human ? 0.62 : p.sprinting ? 1.2 : 0.8;
-      if (!p.human && p.sprinting) ahead += 0.5 * (0.5 + 0.5 * Math.sin(p.runPh * 2.3));
+      if (!p.human && sp > 3.5 && play && !m.fk) { const q = (p.runPh * 0.42) % 1; ahead += (p.sprinting ? 0.42 : 0.2) * (q < 0.3 ? q / 0.3 : 1 - (q - 0.3) / 0.7) - 0.1; } // los bots también la empujan y corren detrás
       const tx = p.x + Math.cos(p.f) * ahead, tz = p.z + Math.sin(p.f) * ahead;
       b.vx = p.vx + (tx - b.x) * (p.human ? 14 : 16); b.vz = p.vz + (tz - b.z) * (p.human ? 14 : 16);
     } else { // rueda libre y se frena con el roce de la cancha
@@ -1089,7 +1121,7 @@ function updBall(m, dt) {
       wx /= wm || 1; wz /= wm || 1;
       const bvm = hyp(b.vx, b.vz), turn = bvm > 0.5 ? Math.acos(clamp((b.vx * wx + b.vz * wz) / bvm, -1, 1)) : 0;
       if (d0 < 2.6 && bvm > 0.4 && turn > 0.02) { // ayuda: el balón se abre hacia donde quieres ir (como acomodarlo con el cuerpo)
-        const rot = Math.min(turn, 1.6 * dt) * Math.sign(b.vx * wz - b.vz * wx), cr = Math.cos(rot), sr = Math.sin(rot); const nvx = b.vx * cr - b.vz * sr; b.vz = b.vx * sr + b.vz * cr; b.vx = nvx;
+        const rot = Math.min(turn, TUNE.turnAssist * dt) * Math.sign(b.vx * wz - b.vz * wx), cr = Math.cos(rot), sr = Math.sin(rot); const nvx = b.vx * cr - b.vz * sr; b.vz = b.vx * sr + b.vz * cr; b.vx = nvx;
       }
       { // AYUDA DE CONDUCCIÓN: el jugador acompaña al balón entre toque y toque (no se pasa de largo ni lo deja irse)
         const ax = b.x - p.x, az = b.z - p.z, al = ax * wx + az * wz, lat = -ax * wz + az * wx;
@@ -1098,7 +1130,7 @@ function updBall(m, dt) {
         let dAl = 0;
         if (al < 0.5) dAl = Math.max(0, (0.5 - al) * 5 - rAl) * k;            // me estoy pasando: el balón sigue delante de mí
         else if (al > lead) dAl = Math.min(0, -(al - lead) * 3 - rAl) * k;    // se está yendo lejos: se frena hasta que llego
-        const dLat = (-lat * 4 - rLat) * k * 0.8;                              // se abre de costado: vuelve a mi línea
+        const dLat = (-lat * 4 - rLat) * k * 0.8 * TUNE.latAssist;                              // se abre de costado: vuelve a mi línea
         b.vx += wx * dAl - wz * dLat; b.vz += wz * dAl + wx * dLat;
       }
       const rx = b.x - p.x, rz = b.z - p.z, along = rx * Math.cos(p.f) + rz * Math.sin(p.f);
@@ -1114,6 +1146,10 @@ function updBall(m, dt) {
       }
     }
     b.x += b.vx * dt; b.z += b.vz * dt; b.y = BR; b.vy = 0; b.spin = 0; b.top = 0; b.cross = null;
+    if (play && !m.fk) for (const d of P) {
+      if (d === p || d.outT > 0 || d.y > 0.3) continue; const ex = b.x - d.x, ez = b.z - d.z, e = hyp(ex, ez); if (e >= 0.5 || e < 1e-3) continue;
+      const ux = ex / e, uz = ez / e, vn = (b.vx - d.vx) * ux + (b.vz - d.vz) * uz; b.x = d.x + ux * 0.5; b.z = d.z + uz * 0.5; if (vn < 0) { b.vx -= 1.25 * vn * ux; b.vz -= 1.25 * vn * uz; }
+    }
     const dist = hyp(b.x - p.x, b.z - p.z);
     { // PROTEGER DE ESPALDAS (automático): un rival pegado por detrás y no voy esprintando
       let sh = false;
@@ -1129,7 +1165,7 @@ function updBall(m, dt) {
         if (d.t === p.t || d.stun > 0 || d.slideT > 0 || d.steal > 0) continue;
         const db = hyp(d.x - b.x, d.z - b.z);
         const fx = (d.x - p.x) * Math.cos(p.f) + (d.z - p.z) * Math.sin(p.f); // >0: el defensor está delante
-        let take = db < (p.human ? 0.8 : 0.85) && dist > (p.human ? 1.25 : 0.95) && fx > -0.2; // toque largo: el balón quedó lejos del pie
+        let take = db < (p.human ? 0.8 : 0.85) && dist > (p.human ? 1.45 : 0.95) && fx > -0.2; // toque largo: el balón quedó lejos del pie
         if (!take && d.human && d.press > 0 && hyp(d.x - p.x, d.z - p.z) < 1.3) { // PRESIÓN con Shift: encima del rival
           const rate = 0.45 * clamp(d.at.def / Math.max(20, p.at.drib), 0.6, 1.6) * (fx > 0 ? 1 : p.shAuto ? 0.3 : 0.45) * (p.shAuto ? clamp(1.15 - (p.at.phys - d.at.phys) / 100, 0.7, 1.4) : 1); // protegiendo: cuesta más, pero se puede
           take = r() < rate * dt;
@@ -1307,7 +1343,8 @@ function updBall(m, dt) {
       }
       else if (spd < ctrl || b.passTo === best.i) { const hgt = b.y; if (hgt > 1.1) emit(m, { k: 'msg', s: '¡DE PECHO!', t: best.t }); takeBall(m, best); controlTouch(m, best, hgt); }
       else if (b.shot && P[b.shot.by].t !== best.t) { // rebote vivo: el tiro pega en el cuerpo y cambia de dirección
-        const a = Math.atan2(b.vz, b.vx) + (r() < 0.5 ? 1 : -1) * (0.5 + r() * 1.3), v = spd * (0.35 + r() * 0.2);
+        const hv = hyp(b.vx, b.vz) || 1, lat = clamp(((b.z - best.z) * b.vx - (b.x - best.x) * b.vz) / hv, -1, 1), gl = Math.abs(lat);
+        const a = Math.atan2(b.vz, b.vx) + (lat < 0 ? -1 : 1) * (0.3 + 2.1 * Math.pow(1 - gl, 1.2) + r() * 0.3), v = spd * (0.28 + 0.35 * gl + r() * 0.1);
         b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = 1 + r() * 3; b.spin = (r() - 0.5) * 2;
         b.noPick = 0.2; b.lastTouch = best.i; b.passTo = -1; b.shot = null; emit(m, { k: 'bounce', v: 0.9 }); emit(m, { k: 'deflect' }); emit(m, { k: 'msg', s: '¡DESVIADO!', t: -1 });
       }

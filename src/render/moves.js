@@ -42,12 +42,28 @@ export function groundShift(lL, kL, lR, kR) {
   return clamp(-m, -0.2, 0.1);
 }
 // caída: hacia dónde y con qué forma (se decide al caer)
-export function pickFall(f, p) { const v = Math.hypot(p.vx, p.vz), fw = v > 0.5 ? (p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf)) / v : 0; f.fall = fw > 0.45 ? 0 : fw < -0.45 ? 1 : 2; f.fallS = p.i % 2 ? 1 : -1; f.fallV = v; }
+export function pickFall(f, p) { const v = Math.hypot(p.vx, p.vz), fw = v > 0.5 ? (p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf)) / v : 0; f.fall = fw > 0.45 ? 0 : fw < -0.45 ? 1 : 2; f.fallS = p.i % 2 ? 1 : -1; f.fallV = v;
+  const h = f.hint; f.hint = null; f.fallA = 0;
+  if (h && performance.now() - h.at < 1200) { f.fallV = Math.max(v, h.v * 0.6); if (h.h === 'pie') { f.fall = h.v > 6 ? 3 : 4; f.fallA = f.fall === 3 ? clamp(0.12 + h.v * 0.022, 0.2, 0.5) : 0; } else if (h.h === 'cho') { f.fall = f.fall === 0 ? 0 : 1; f.fallA = 0.12; } } }
+// arco del cuerpo en el aire cuando le barren las piernas (se suma aparte: la altura en el piso la corrige floorFix)
+export const fallAir = (f, at) => { const T = 0.34, q = at / T; return f.fallA > 0 && q < 1 ? f.fallA * 4 * q * (1 - q) : 0; };
 export function fallPose(f, at, t) {
   const q = ss(at / 0.26), m = Math.sin(t * 7) * 0.12 * clamp((at - 0.3) * 4, 0, 1), roll = f.fall === 0 && f.fallV > 5 ? ss((at - 0.18) / 0.5) * Math.PI * 2 * f.fallS : 0;
+  if (f.fall === 3) { // le barren las piernas corriendo: vuela de frente, cae de hombro, rueda y se agarra la canilla
+    const fly = ss(at / 0.3), r3 = ss((at - 0.26) / 0.42), g = ss((at - 0.6) / 0.25), s = f.fallS;
+    return { tz: -1.5 * fly + 0.1 * g, px: 0.4 * fly, py: -0.5 * fly, tx: 0.25 * s * fly * (1 - r3), ty: r3 * Math.PI * 1.5 * s, lL: 0.75 * fly - 0.3 * r3 + 0.6 * g + m, lR: -0.65 * fly + 0.6 * r3 + 0.9 * g - m, kL: -0.7 * fly - 0.7 * g, kR: -1.0 * fly - 0.6 * g, aL: 2.5 * fly - 1.1 * g, aR: 2.2 * fly - 1.0 * g, eL: 0.4 + 0.8 * g, eR: 0.6 + 0.7 * g };
+  }
+  if (f.fall === 4) { // lo enganchan casi parado: cae sentado y apoya las manos atrás
+    const k = ss((at - 0.3) / 0.3); return { tz: 0.95 * q + 0.35 * k, px: -0.25 * q, py: -0.6 * q, tx: 0.12 * f.fallS * q, lL: 1.25 * q - 0.25 * k + m, lR: 0.95 * q - 0.2 * k, kL: -0.75 * q, kR: -1.15 * q, aL: -1.05 * q, aR: -0.95 * q, eL: 0.2, eR: 0.3 };
+  }
   if (f.fall === 1) return { tz: 1.45 * q, px: -0.3 * q, py: -0.52 * q, tx: 0, lL: 0.7 * q + m, lR: 0.35 * q - m, kL: -1.0 * q, kR: -0.4 * q, aL: -1.0 * q, aR: -0.8 * q, eL: 0.6, eR: 0.4 }; // de espaldas
   if (f.fall === 2) return { tz: -0.25 * q, px: 0, py: -0.62 * q, tx: 1.4 * q * f.fallS, lL: 0.6 * q + m, lR: 0.95 * q - m, kL: -1.1 * q, kR: -1.5 * q, aL: 1.3 * q, aR: 0.9 * q, eL: 1.2, eR: 1.3 }; // de costado, se agarra la pierna
   return { tz: -1.45 * q, px: 0.35 * q, py: -0.5 * q + Math.abs(Math.sin(roll / 2)) * 0.1, tx: 0, ty: roll, lL: 0.3 * q + m, lR: -0.2 * q - m, kL: -0.5 * q, kR: -0.3 * q, aL: 2.4 * q, aR: 2.6 * q, eL: 0.7, eR: 0.5 }; // de frente; si iba rápido, rueda
+}
+// después de barrerse: sentado de lado, apoya la mano, mete la pierna y sube; si fue falta, abre los brazos
+export function slideUp(at) {
+  const q = ss(at / 0.6), h = Math.sin(Math.min(1, at / 0.6) * Math.PI), i = ss((at - 0.62) / 0.2);
+  return { tz: 1.05 * (1 - q) - 0.22 * h, tx: -0.22 * h, px: -0.1 * (1 - q), py: -0.42 * (1 - q), lL: 0.55 * (1 - q) + 0.7 * h, kL: -1.7 * (1 - q) - 0.35 * h, lR: 0.35 * (1 - q) - 0.2 * h, kR: -0.15 - 0.7 * h, aL: -1.3 * (1 - q) + 0.5 * i, aR: -0.8 * (1 - q) + 0.5 * i, eL: 0.2 + 0.6 * i, eR: 0.5 + 0.3 * i, ax: 0.75 * i };
 }
 // levantarse: apoya una rodilla y sube (at = tiempo desde que dejó el suelo)
 export function risePose(at) { const q = ss(at / 0.42); return { w: 1 - ss((at - 0.16) / 0.3), lL: 1.35 * (1 - q * 0.5), kL: -1.5 * (1 - q * 0.4), lR: -0.15, kR: -1.35 * (1 - q), y: -0.42 * (1 - q), tz: -0.5 * (1 - q), aL: 0.8, aR: 0.35 }; }
