@@ -6,7 +6,7 @@ export const CUP_NAMES = ['Copa del Barrio', 'Copa de Bronce', 'Copa Nacional', 
 const BY_STAGE = { 'Segunda Categoría': 0, 'Serie B': 1, 'Serie A': 2, 'Copa Sudamericana': 3, 'Copa Libertadores': 4, 'Mundial de Clubes': 5, 'Modo Leyenda': 6, '⚡ Torneo Relámpago': 1 };
 export function cupDesign(stage) { const d = BY_STAGE[String(stage || '')]; return Number.isInteger(d) ? d : 2; }
 
-const metal = (c, em) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.85, roughness: 0.25, emissive: em || '#000000', emissiveIntensity: 0.3 });
+const metal = (c, em) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.7, roughness: 0.3, envMapIntensity: 1.7, emissive: new THREE.Color(em || '#000000').lerp(new THREE.Color(c), 0.45), emissiveIntensity: 0.34 });
 const matte = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 });
 const lathe = (pts, m, seg = 28) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), m); o.castShadow = true; return o; };
 const handles = (g, m, y, r, off, tube = 0.05) => { for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 18, Math.PI * 1.25), m); h.position.set(s * off, y, 0); h.rotation.z = s > 0 ? -Math.PI * 0.62 : Math.PI * 1.62; g.add(h); } };

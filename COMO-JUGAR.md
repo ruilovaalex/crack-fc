@@ -67,6 +67,11 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Estilo PS2 (diciembre 2026)
+- Jugadores, público, estadios, bus, calle y túnel con el mismo estilo. Menús y marcador nuevos: el menú también se maneja con las flechas y Enter.
+- **Filtro** (en el menú principal): Clásico PS2, Transmisión TV, Colores vivos o Sin filtro. **Gráficos**: Baja no usa filtro y es la más rápida; si cambias a Baja o desde Baja, recarga la página para el mejor suavizado.
+- Festejos con más movimiento. Al pitazo final los ganadores se juntan a celebrar y los que pierden se quedan apenados.
+
 ### Estadios con vida
 - **Vallas de publicidad nuevas:** carteles ilustrados con icono, texto y marco propio en cada estadio (pintados a mano en la cancha de tierra, neón en la sintética, grafiti en la calle, banderines de feria en provincia, guardas andinas en la altura, estilo surf en la playa). En el estadio grande y el moderno son **pantallas LED que rotan el anuncio**.
 - **Cada estadio tiene vida y algo único:** tierra (ceibo gigante, ropa tendida al viento, perros dormidos, vendedor de canguil), sintética (puente peatonal, tienditas, cometas, globos), calle (mural gigante, parrillas con humo, tienditas), provincia (iglesia con campana, noria de feria, banda de pueblo, banderines), grande (dirigible y banderas), altura (volcán nevado con humo, nubes, cóndores, llamas), moderno (cámara aérea sobre la cancha, banderas y LED que late), playa (olas, gaviotas, faro con luz giratoria, muelle, palmeras que se mueven).

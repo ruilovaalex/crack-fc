@@ -2,6 +2,7 @@
 // aves, nubes, olas, cometas, humo, noria...). Solo visual: no toca la simulación. Cada función devuelve "updaters" (t, dt).
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD } from '../sim/const.js';
+import { bystander, leafCrown } from './look.js';
 
 const mkTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...o });
@@ -140,8 +141,7 @@ function clouds(g, n, y0, spread, speed, col = '#ffffff', op = 0.85, sz = 1) {
 }
 function person(g, x, z, shirt, ry = 0, scale = 1, skin = '#c68642') {
   const p = new THREE.Group(); p.position.set(x, 0, z); p.rotation.y = ry; p.scale.setScalar(scale);
-  p.add(box(0.4, 0.7, 0.28, std(shirt), 0, 1.15, 0)); p.add(box(0.34, 0.8, 0.24, std('#2b3340'), 0, 0.4, 0));
-  const h = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), std(skin)); h.position.y = 1.7; p.add(h); g.add(p); return p;
+  p.add(bystander(shirt, '#2b3340', skin)); g.add(p); return p;
 }
 function dogLying(g, x, z, col, ry) { // perro dormido con cola que se mueve
   const d = new THREE.Group(); d.position.set(x, 0, z); d.rotation.y = ry; const fur = std(col);
@@ -212,8 +212,8 @@ export function addLife(g, type, ctx) {
       // ceibo gigante junto a la cancha, con vecinos a la sombra
       const tx = -L - 9, tz = WD + 9;
       g.add(cyl(0.7, 1.1, 6, std('#6b4a2b'), tx, 3, tz, 7));
-      for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const c = new THREE.Mesh(new THREE.IcosahedronGeometry(3.4, 0), std(i % 3 === 0 ? '#e86aa0' : '#3b8a3e')); c.position.set(tx + Math.cos(a) * 2.6, 7.4 + (i % 2) * 0.9, tz + Math.sin(a) * 2.6); g.add(c); }
-      const cc = new THREE.Mesh(new THREE.IcosahedronGeometry(4, 0), std('#3b8a3e')); cc.position.set(tx, 8.6, tz); g.add(cc);
+      for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; g.add(leafCrown(tx + Math.cos(a) * 2.6, 7.4 + (i % 2) * 0.9, tz + Math.sin(a) * 2.6, 3.6, i % 3 === 0 ? '#c76a92' : '#3b8a3e')); }
+      g.add(leafCrown(tx, 8.8, tz, 4.4, '#3b8a3e'));
       for (let i = 0; i < 6; i++) crowd.add([tx + 2 + i * 0.7, 0.45, tz - 2.2 + (i % 2) * 0.6]);
       ups.push(clothesLine(g, -16, -2, 3.4, -(WD + 9), cols));
       ups.push(clothesLine(g, 4, 17, 3.2, WD + 9, [...cols].reverse()));
@@ -248,7 +248,7 @@ export function addLife(g, type, ctx) {
       kiosk(g, -18, WD + 7.5, Math.PI, '#fde68a', '#ec4899', 'RECARGAS', '#f9a8d4'); kiosk(g, 17, WD + 7.5, Math.PI, '#bae6fd', '#f59e0b', 'SALCHIPAPAS', '#fde047');
       ups.push(grill(g, -4, WD + 6.5), grill(g, 6, WD + 6.5, 0.3));
       ups.push(balloons(g, [[-L - 3.6, -WD - 3.6, 0.5], [L + 3.6, -WD - 3.6, 0.5], [-L - 3.6, WD + 3.6, 0.5], [L + 3.6, WD + 3.6, 0.5], [0, -WD - 3.2, 0.5]], ['#ff4081', '#00e5ff', '#ffea00', '#76ff03']));
-      ups.push(bunting(g, -L - 3.6, WD + 3.6, L + 3.6, WD + 3.6, 7.5, ['#ff4081', '#00e5ff', '#ffea00', '#76ff03'], 0.8, 24));
+      ups.push(bunting(g, -L - 3.6, WD + 12, L + 3.6, WD + 12, 7.5, ['#ff4081', '#00e5ff', '#ffea00', '#76ff03'], 0.8, 24));
       ups.push(birds(g, 5, 0, 13, 20, 20, '#777', 0.7, 0.45), kites(g, 2, 0, WD + 5, 20));
       break;
     }
@@ -263,7 +263,7 @@ export function addLife(g, type, ctx) {
       ups.push((t) => { bell.rotation.z = Math.sin(t * 2.2) * 0.35; });
       ups.push(ferris(g, 24, 13, -(WD + 38), 9, ['#ef4444', '#facc15', '#3b82f6', '#22c55e']));
       ups.push(bunting(g, -L - 6, -(WD + 4.6), L + 6, -(WD + 4.6), 9, ['#ef4444', '#facc15', '#2563eb', '#22c55e', '#ffffff'], 1.2, 28));
-      ups.push(bunting(g, -L - 6, WD + 4.6, L + 6, WD + 4.6, 9, ['#ffffff', '#facc15', '#ec4899', '#22c55e'], 1.2, 28));
+      ups.push(bunting(g, -L - 6, WD + 15, L + 6, WD + 15, 9, ['#ffffff', '#facc15', '#ec4899', '#22c55e'], 1.2, 28));
       // banda de pueblo sobre la pista
       const bandCols = ['#b91c1c', '#b91c1c', '#b91c1c', '#b91c1c', '#b91c1c']; const mus = [];
       for (let i = 0; i < 5; i++) { const p = person(g, -8 + i * 1.5, WD + 5.4, bandCols[i], Math.PI, 1); p.add(cyl(0.12, 0.2, 0.6, std('#e6b422'), 0.35, 1.3, -0.2, 8)); mus.push(p); }
@@ -292,7 +292,7 @@ export function addLife(g, type, ctx) {
       ups.push(clouds(g, 6, 38, 220, 1.2, '#ffffff', 0.85, 1.2), clouds(g, 4, 26, 200, 2.2, '#f3f6fb', 0.7, 0.8));
       ups.push(birds(g, 3, 20, 34, -40, 60, '#1b1b1b', 2.6, 0.12, 1));
       ups.push(llama(g, -L - 8, 4, 0.3, '#e8dcc0'), llama(g, -L - 11, -5, 2.4, '#7a5a3a'), llama(g, -L - 7, 11, 0.9, '#f7f1e3'));
-      ups.push(bunting(g, -L, WD + 3.6, L, WD + 3.6, 6.5, ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#ec4899'], 0.9, 22));
+      ups.push(bunting(g, -L, WD + 12, L, WD + 12, 6.5, ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#ec4899'], 0.9, 22));
       break;
     }
     case 'mundial': {

@@ -56,7 +56,7 @@ export function clubStats(c, prof, role) {
 }
 
 /* ---------- TIENDA: accesorios para tu jugador (se pagan con la plata del club) ---------- */
-export const SHOP_SLOTS = { shoe: '👟 Chimpunes', band: '🎽 Vincha', glove: '🧤 Guantes', wrist: '⌚ Muñequeras', chain: '📿 Cadena' };
+export const SHOP_SLOTS = { shoe: 'Chimpunes', band: 'Vincha', glove: 'Guantes', wrist: 'Muñequeras', chain: 'Cadena' };
 export const SHOP = [
   { id: 'shoe:1', slot: 'shoe', v: 1, name: 'Chimpunes dorados', c: '#f5c542', cost: 320 },
   { id: 'shoe:2', slot: 'shoe', v: 2, name: 'Chimpunes plateados', c: '#d9dee5', cost: 220 },

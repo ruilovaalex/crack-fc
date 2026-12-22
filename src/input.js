@@ -2,9 +2,9 @@
 // Cada PC guarda sus teclas en localStorage (crackfc.keys); no toca la carrera.
 // Además de "mantenido", cuenta pulsaciones (shN/paN/drN) para que un toque corto nunca se pierda en la red.
 export const ACTIONS = [
-  ['up', '⬆️ Arriba'], ['down', '⬇️ Abajo'], ['left', '⬅️ Izquierda'], ['right', '➡️ Derecha'],
-  ['run', '🏃 Correr / Presión'], ['shoot', '⚽ Tiro / Despeje'], ['pass', '🎯 Pase / Barrida'], ['drib', '🌀 Regate'],
-  ['cam', '🎥 Cambiar cámara'], ['food', '🍲 Encebollado (medio tiempo)'],
+  ['up', 'Arriba'], ['down', 'Abajo'], ['left', 'Izquierda'], ['right', 'Derecha'],
+  ['run', 'Correr / Presión'], ['shoot', 'Tiro / Despeje'], ['pass', 'Pase / Barrida'], ['drib', 'Regate'],
+  ['cam', 'Cambiar cámara'], ['food', 'Encebollado (medio tiempo)'],
 ];
 export const DEFAULT_BINDS = {
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],

@@ -8,8 +8,8 @@ import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS,
   playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
 } from './career/career.js';
-import { setQuality, getQuality, refEvent } from './render/render.js';
-import { setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam } from './render/render.js';
+import { setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
+import { setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
@@ -90,6 +90,8 @@ function screen(name, html) {
   // si se vuelve a dibujar la misma pantalla (la sala se refresca cada 3 s), no perder dónde estabas
   const same = G.screen === name && !G.noKeep; G.noKeep = false;
   const sc = same ? [...ui.querySelectorAll('.panel, .scrl')].map((e) => e.scrollTop) : null, op = same ? [...ui.querySelectorAll('details')].map((e) => e.open) : null;
+  if (name !== 'menu' && name !== 'editor') setPreview(null); // el muñeco solo sale en el menú y en el editor
+  document.body.classList.remove('fin');
   G.screen = name; ui.innerHTML = `<div class="screen">${html}</div>`;
   if (same) { ui.querySelectorAll('.panel, .scrl').forEach((e, i) => { if (sc[i]) e.scrollTop = sc[i]; }); ui.querySelectorAll('details').forEach((e, i) => { if (op[i]) e.open = true; }); } updateMusic(); if (name !== 'match') rainSound(false);
   $('hud').classList.add('hide');
@@ -106,11 +108,11 @@ function bindChips(root, cb) {
     g.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); cb(g.dataset.chips, c.dataset.v);
   }));
 }
-const POS = [['POR', '🧤 Portero'], ['DEF', '🛡️ Defensa'], ['MED', '🎯 Medio'], ['DEL', '⚽ Delantero']];
+const POS = [['POR', 'Portero'], ['DEF', 'Defensa'], ['MED', 'Medio'], ['DEL', 'Delantero']];
 const SKINS = ['#ffdbac', '#f1c27d', '#e0ac69', '#c68642', '#a0662f', '#8d5524'];
 
 /* ================= EDITOR DE JUGADOR (primera pantalla) ================= */
-const CELEBS = ['🙌 Salto', '💃 Baile', '✈️ Avioncito', '🧎 De rodillas', '☝️ Al cielo', '🤖 Robot'];
+const CELEBS = ['Salto', 'Baile', 'Avioncito', 'De rodillas', 'Al cielo', 'Robot'];
 function showEditor(first) {
   const p = G.profile || newProfile(randKey(), { name: '', pos: 'DEL', num: 10, look: {} });
   const L = { ...p.look };
@@ -164,21 +166,25 @@ function showMenu() {
   stopVuvu(); closeDecision(); if (G.dec) { clearTimeout(G.dec.t1); clearTimeout(G.dec.t2); G.dec = null; }
   leaveNet(); G.role = null; G.m = null; G.quick = null;
   const has = !!loadCareer(store).career;
-  screen('menu', `<div class="panel" style="text-align:center">
-    <div class="logo">CRACK FC<small>CARRERA CON AMIGOS</small></div>
-    <div class="muted">Hola <b>${esc(G.profile.name)}</b> · ${esc(G.profile.pos)} · #${G.profile.num}</div>
-    ${(() => { const c = loadCareer(store).career; return c && c.trophies.length ? `<div class="mtro">${c.trophies.slice(-8).map((t) => `<span title="${esc(t.stage)}">${cupSVG(cupDesign(t.stage), 30)}<small>${esc(t.stage)}</small></span>`).join('')}</div>` : ''; })()}
-    <div class="menu-btns">
-      <button id="mHost">🏟️ ${has ? 'CONTINUAR CARRERA (abrir sala)' : 'CREAR CLUB (abrir sala)'}</button>
-      <button class="green" id="mJoin">🔗 UNIRME A LA SALA DE UN AMIGO</button>
-      <button class="alt" id="mQuick">⚡ Partido rápido vs bots</button>
-      <button class="alt" id="mFlash">🏆 Torneo rápido (con amigos, te da un código)</button>
-      <button class="alt" id="mEdit">🎨 Editar mi jugador</button>
-      <button class="alt" id="mAlbum">🖼️ Álbum de recuerdos</button>
-    </div>
-    <div class="keys menukeys"><button class="ctlbtn" id="mKeys">⌨️ Configurar teclas</button> <button class="ctlbtn" id="mFull">⛶ Pantalla completa</button> <button class="ctlbtn" id="mCtlBtn">🎮 Controles</button> <button class="ctlbtn" id="mMusic">${musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'}</button> <button class="ctlbtn" id="mGfx">🖥️ Gráficos: ${{ baja: 'Baja', media: 'Media', alta: 'Alta' }[getQuality()]}</button></div>
-    <p class="muted">v${VERSION}</p><p class="muted" style="font-size:10px;opacity:.6">Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</p></div>
+  const car = loadCareer(store).career, cc = (car && car.club && car.club.colors) || ['#e11d48', '#ffffff'], pr = G.profile;
+  const items = [
+    ['mHost', has ? 'CONTINUAR CARRERA' : 'CREAR CLUB', has ? 'Abre la sala de tu club para que entren tus amigos.' : 'Funda tu club y abre la sala para que entren tus amigos.'],
+    ['mJoin', 'UNIRME A UN AMIGO', 'Entra a la sala de un amigo con el código de su club.'],
+    ['mQuick', 'PARTIDO RÁPIDO', 'Un partido suelto contra bots, sin tocar tu carrera.'],
+    ['mFlash', 'TORNEO RÁPIDO', 'Copa de una noche con amigos: les pasas el código y listo.'],
+    ['mEdit', 'EDITAR JUGADOR', 'Cambia la cara, el pelo, el cuerpo y el festejo.'],
+    ['mAlbum', 'ÁLBUM DE RECUERDOS', 'Las fotos de sus goles, copas y celebraciones.'],
+  ];
+  screen('menu', `<div class="mm"><div class="mm-top"><div class="logo">CRACK FC<small>CARRERA CON AMIGOS</small></div></div>
+    <div class="mm-mid"><div class="menu-btns">${items.map(([id, l], i) => `<button id="${id}" style="--i:${i}">${l}</button>`).join('')}</div>
+    <div class="mm-help" id="mHelp">${items[0][2]}</div>
+    <div class="keys menukeys mm-opts"><button class="ctlbtn" id="mKeys">Configurar teclas</button><button class="ctlbtn" id="mCtlBtn">Controles</button><button class="ctlbtn" id="mFull">Pantalla completa</button><button class="ctlbtn" id="mMusic">${musicPref() ? 'Música: Sí' : 'Música: No'}</button><button class="ctlbtn" id="mGfx">Gráficos: ${{ baja: 'Baja', media: 'Media', alta: 'Alta' }[getQuality()]}</button><button class="ctlbtn" id="mFil">Filtro: ${FILTERS[getFilter()].name}</button></div></div>
+    <div class="mm-bot">v${VERSION} · Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</div>
+    <div class="mm-card"><div class="mn"><i>${pr.num | 0}</i>${esc(pr.name)}</div><div class="mp">${esc((POS.find((x) => x[0] === pr.pos) || [0, pr.pos])[1])}${car ? ' · ' + esc(car.club.name) : ''}</div>${car && car.trophies.length ? `<div class="mtro">${car.trophies.slice(-8).map((t) => `<span title="${esc(t.stage)}">${cupSVG(cupDesign(t.stage), 30)}<small>${esc(t.stage)}</small></span>`).join('')}</div>` : ''}</div></div>
     <div class="keys menuov"><div class="ctlbox hide" id="mCtl">${CONTROLS_HTML()}</div></div>`);
+  setPreview({ jersey: cc[0], shorts: cc[1], socks: cc[0], num: pr.num, numCol: '#fff', look: sanitizeLook(pr.look), keeper: pr.pos === 'POR' }, true);
+  setPreviewAnim(8, (pr.look && pr.look.celeb) || 0);
+  for (const [id, , h] of items) $(id).onmouseenter = $(id).onfocus = () => { if ($('mHelp')) $('mHelp').textContent = h; };
   $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
   $('mJoin').onclick = () => { audioInit(); showJoin(); };
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
@@ -187,16 +193,17 @@ function showMenu() {
   $('mAlbum').onclick = () => showAlbum(showMenu);
   controlsToggle('mCtlBtn', 'mCtl');
   $('mKeys').onclick = () => { G.keysBack = showMenu; showKeys(); };
-  $('mGfx').onclick = () => { const order = ['baja', 'media', 'alta'], q = order[(order.indexOf(getQuality()) + 1) % 3]; setQuality(q); try { localStorage.setItem('crackfc.gfx', q); } catch { /* */ } $('mGfx').textContent = '🖥️ Gráficos: ' + { baja: 'Baja', media: 'Media', alta: 'Alta' }[q]; };
+  $('mGfx').onclick = () => { const order = ['baja', 'media', 'alta'], q = order[(order.indexOf(getQuality()) + 1) % 3]; setQuality(q); try { localStorage.setItem('crackfc.gfx', q); } catch { /* */ } $('mGfx').textContent = 'Gráficos: ' + { baja: 'Baja', media: 'Media', alta: 'Alta' }[q]; };
+  $('mFil').onclick = () => { const o = Object.keys(FILTERS), k = o[(o.indexOf(getFilter()) + 1) % o.length]; setFilter(k); try { localStorage.setItem('crackfc.filter', k); } catch { /* */ } $('mFil').textContent = 'Filtro: ' + FILTERS[k].name; };
   $('mFull').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch { /* */ } };
-  $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? '🎵 Música: Sí' : '🔇 Música: No'; updateMusic(); };
+  $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? 'Música: Sí' : 'Música: No'; updateMusic(); };
 }
 
 function showCreateClub() {
   screen('club', `<div class="panel"><h2>Crea tu club</h2>
     <div class="row"><input id="cName" maxlength="22" placeholder="Nombre del club" value="Barrio FC" style="flex:1"><input id="cShort" maxlength="3" placeholder="ABC" value="BFC" style="width:70px"></div>
     <div class="row">Camiseta <input type="color" id="c1" value="#e11d48"> Short <input type="color" id="c2" value="#ffffff"></div>
-    <h3>Diseño de camiseta</h3>${chips('pat', KIT_PATTERNS.map((p) => [p, { liso: '⬛ Lisa', rayas: '▮▯ Rayas', franja: '◩ Franja', aros: '☰ Aros', mitades: '◧ Mitades', hombros: '⬒ Hombros' }[p]]), 'liso')}
+    <h3>Diseño de camiseta</h3>${chips('pat', KIT_PATTERNS.map((p) => [p, { liso: 'Lisa', rayas: 'Rayas', franja: 'Franja', aros: 'Aros', mitades: 'Mitades', hombros: 'Hombros' }[p]]), 'liso')}
     <p class="muted">Empiezan en <b>Segunda Categoría</b>. Ganen para subir: Serie B → Serie A → Sudamericana → Libertadores → Mundial de Clubes → Modo Leyenda.</p>
     <div class="row"><button id="cGo">¡Fundar club!</button><button class="alt" id="cImp">Importar copia</button><button class="alt" id="cBack">Volver</button></div>
     <input type="file" id="cFile" accept=".json" class="hide"><div class="err-txt" id="cErr"></div></div>`);
@@ -323,7 +330,7 @@ function crest(name, colors, big) {
   const ini = String(name || '?').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '?';
   return `<div class="crest${big ? ' big' : ''}" style="--c0:${c0};--c1:${c1}"><span>${esc(ini)}</span></div>`;
 }
-const HUB_TABS = [['partido', '⚽ Partido'], ['plantilla', '📊 Plantilla'], ['club', '🏗️ Club'], ['tienda', '🛍️ Tienda'], ['flash', '⚡ Relámpago'], ['vitrina', '🏅 Vitrina'], ['historia', '📜 Historia']];
+const HUB_TABS = [['partido', 'Partido'], ['plantilla', 'Plantilla'], ['club', 'Club'], ['tienda', 'Tienda'], ['flash', 'Relámpago'], ['vitrina', 'Vitrina'], ['historia', 'Historia']];
 function voteHTML(v) {
   const myName = G.profile.name, voted = v.yes.includes(myName) || v.no.includes(myName);
   return `<div class="votebar"><div class="vt1">🗳️ VOTACIÓN: <b>${esc(v.label)}</b> por 🪙 ${v.cost | 0} <span class="muted">· propuso ${esc(v.by)}</span></div>
@@ -344,8 +351,8 @@ function lobbyHTML(st, isHost) {
     <div class="codebar"><span class="muted">Código de la sala</span><span class="code-box">${esc(st.club.code)}</span></div>
     <div class="muted">${esc(st.status || '')}</div>
     ${vs}
-    ${isHost ? '<button id="lPlay" class="bigplay">⚽ ¡A JUGAR!</button>' : '<div class="waitp">⏳ Esperando a que el anfitrión pite el partido…</div>'}
-    <div class="row">${'<button class="alt" id="lAlb">🖼️ Álbum</button>'}${isHost ? '<button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : ''}<button class="alt" id="lBack">Salir</button></div>
+    ${isHost ? '<button id="lPlay" class="bigplay">¡A JUGAR!</button>' : '<div class="waitp">⏳ Esperando a que el anfitrión pite el partido…</div>'}
+    <div class="row">${'<button class="alt" id="lAlb">Álbum</button>'}${isHost ? '<button class="alt" id="lExp">Exportar copia</button><button class="alt" id="lImp">Importar</button>' : ''}<button class="alt" id="lBack">Salir</button></div>
     <input type="file" id="lFile" accept=".json" class="hide"><div class="err-txt" id="lErr"></div></div>`;
   let body = '';
   if (tab === 'partido') {
@@ -353,48 +360,48 @@ function lobbyHTML(st, isHost) {
     const sl = st.slots.map((s) => `<div class="slot ${s.key ? 'h' : ''} ${s.key === me ? 'mine' : ''}"><b>${s.role}</b><div class="nm">${s.name ? esc(s.name) : '🤖 Bot'}</div>${s.key ? `<div class="pg">Nv ${s.lvl}${s.ping ? ' · ' + s.ping + ' ms' : ''}</div>` : ''}</div>`).join('');
     body = `<div class="ladder">${lad}</div>
       ${st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
-      ${st.last ? `<h3>📋 Último partido</h3>${endStats(st.last)}` : ''}
+      ${st.last ? `<h3>Último partido</h3>${endStats(st.last)}` : ''}
       <h3>Alineación (los humanos van a su posición; el resto son bots)</h3><div class="slots">${sl}</div>
-      ${st.cal && st.cal.length ? `<h3>📅 Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
-      <h3>👥 En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`;
+      ${st.cal && st.cal.length ? `<h3>Calendario</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>` : ''}
+      <h3>En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`;
   } else if (tab === 'plantilla') {
     const sq = (st.squad || []).slice().sort((a, b) => (b.h - a.h) || ((b.t.g | 0) - (a.t.g | 0)));
     const mine = sq.find((x) => x.k && x.k === me);
     const box = (n, l) => `<div class="sbox"><b>${n | 0}</b><span>${l}</span></div>`;
-    body = (mine ? `<div class="mine-card"><div class="mc-h"><span class="mc-num">#${mine.num | 0}</span><div><div class="mc-n">${esc(mine.name)}</div><div class="muted">${esc(mine.pos || '')} · Nivel ${mine.lvl | 0} · ${mine.t.pj | 0} partidos · ${mine.t.w | 0} ganados</div></div></div>
+    body = (mine ? `<div class="mine-card"><div class="mc-h">${shopFig(((st.shop || {})[me] || { eq: {} }).eq, (st.club && st.club.colors) || [], true)}<span class="mc-num">#${mine.num | 0}</span><div><div class="mc-n">${esc(mine.name)}</div><div class="muted">${esc(mine.pos || '')} · Nivel ${mine.lvl | 0} · ${mine.t.pj | 0} partidos · ${mine.t.w | 0} ganados</div></div></div>
         <div class="sboxes">${box(mine.t.g, '⚽ Goles')}${box(mine.t.a, '🅰️ Asistencias')}${box(mine.t.sv, '🧤 Atajadas')}${box(mine.t.tk, '🛡️ Quites')}${box(mine.t.sh, '🎯 Tiros')}${box(mine.t.mvp, '⭐ Figura')}</div>
         <div class="muted">Esta temporada: ${mine.s.g | 0} goles · ${mine.s.a | 0} asist. · ${mine.s.pj | 0} partidos</div></div>` : '')
-      + (sq.some((x) => x.inj) ? `<h3>🏥 Enfermería</h3><div class="infirm">${sq.filter((x) => x.inj).map((x) => `<div class="injc">${CRUTCH_SVG}<div><b>${esc(x.name)}</b><div class="muted">${esc(x.pos || '')} · fuera ${x.inj | 0} partido${x.inj > 1 ? 's' : ''} más</div><div class="muted">Juega un suplente en su lugar.</div></div></div>`).join('')}</div>` : '')
-      + `<h3>📊 Números de todo el equipo (también los bots)</h3><table class="stt"><tr><th>Jugador</th><th>PJ</th><th>⚽</th><th>🅰️</th><th>🧤</th><th>🛡️</th><th>⭐</th><th>Temporada</th></tr>
+      + (sq.some((x) => x.inj) ? `<h3>Enfermería</h3><div class="infirm">${sq.filter((x) => x.inj).map((x) => `<div class="injc">${CRUTCH_SVG}<div><b>${esc(x.name)}</b><div class="muted">${esc(x.pos || '')} · fuera ${x.inj | 0} partido${x.inj > 1 ? 's' : ''} más</div><div class="muted">Juega un suplente en su lugar.</div></div></div>`).join('')}</div>` : '')
+      + `<h3>Números de todo el equipo (también los bots)</h3><table class="stt"><tr><th>Jugador</th><th>PJ</th><th>⚽</th><th>🅰️</th><th>🧤</th><th>🛡️</th><th>⭐</th><th>Temporada</th></tr>
       ${sq.map((x) => `<tr class="${x.k && x.k === me ? 'me' : ''} ${x.h ? '' : 'bot'}"><td>${x.h ? '' : x.inj ? '🩼 ' : '🤖 '}<b>${esc(x.name)}</b>${x.inj ? ` <span class="injt">lesionado · vuelve en ${x.inj | 0}</span>` : ''} <span class="muted">${esc(x.pos || '')}${x.h ? ' · Nv ' + (x.lvl | 0) : ''}</span></td><td>${x.t.pj | 0}</td><td>${x.t.g | 0}</td><td>${x.t.a | 0}</td><td>${x.t.sv | 0}</td><td>${x.t.tk | 0}</td><td>${x.t.mvp | 0}</td><td class="muted">${x.s.g | 0} ⚽ · ${x.s.a | 0} 🅰️</td></tr>`).join('')}</table>
       <div class="muted">Los quites y tiros se empiezan a contar desde esta versión.</div>`;
   } else if (tab === 'club') {
     body = `${st.meters ? `<div class="meters big"><span>📣 Popularidad <b>${st.meters.fame}</b></span><span>💪 Moral <b>${st.meters.moral}</b></span><span>🏢 Directiva <b>${st.meters.board}</b></span>${st.sponsor ? `<span>🤝 ${esc(st.sponsor.brand)} (${st.sponsor.left})</span>` : ''}</div>` : ''}
       <div class="muted">${nOn > 1 ? '🗳️ Cualquiera puede proponer una compra y todos votan: gana la mayoría (si empatan, decide el anfitrión).' : 'Juntan 🪙 ganando partidos.'}</div>
-      ${st.up ? `<h3>🏗️ Mejoras del club</h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : vbtn('up', u.k, u.cost)}</div>`).join('')}</div>` : ''}
-      ${st.stad ? `<h3>🏟️ Estadio y utilería</h3><div class="ups"><div class="up"><div><b>🏟️ ${esc(st.stad.name)}</b><div class="muted">${st.stad.next ? 'Siguiente: ' + esc(st.stad.next.name) + ' (los partidos en casa se juegan aquí)' : '¡El mejor estadio!'}</div></div>${st.stad.next ? vbtn('stad', '', st.stad.next.cost) : '<span class="muted">MÁX</span>'}</div>${(st.gear || []).map((g) => `<div class="up"><div><b>${esc(g.name)}</b><div class="muted">${esc(g.desc)}</div></div>${g.have ? '<span class="muted">✅ Lo tienen</span>' : vbtn('gear', g.k, g.cost)}</div>`).join('')}</div>` : ''}`;
+      ${st.up ? `<h3>Mejoras del club</h3><div class="ups">${st.up.map((u) => `<div class="up"><div><b>${esc(u.name)}</b> <span class="stars">${'★'.repeat(u.lvl)}${'☆'.repeat(UP_MAX - u.lvl)}</span><div class="muted">${esc(u.desc)}</div></div>${u.cost == null ? '<span class="muted">MÁX</span>' : vbtn('up', u.k, u.cost)}</div>`).join('')}</div>` : ''}
+      ${st.stad ? `<h3>Estadio y utilería</h3><div class="ups"><div class="up"><div><b>🏟️ ${esc(st.stad.name)}</b><div class="muted">${st.stad.next ? 'Siguiente: ' + esc(st.stad.next.name) + ' (los partidos en casa se juegan aquí)' : '¡El mejor estadio!'}</div></div>${st.stad.next ? vbtn('stad', '', st.stad.next.cost) : '<span class="muted">MÁX</span>'}</div>${(st.gear || []).map((g) => `<div class="up"><div><b>${esc(g.name)}</b><div class="muted">${esc(g.desc)}</div></div>${g.have ? '<span class="muted">✅ Lo tienen</span>' : vbtn('gear', g.k, g.cost)}</div>`).join('')}</div>` : ''}`;
   } else if (tab === 'flash') {
     const F = st.flash, fc = G.flashCfg || (G.flashCfg = { n: 4, d: 2, h: 90 });
     const opt = (k, v, l) => `<button class="fopt ${fc[k] === v ? 'on' : ''}" data-fk="${k}" data-fv="${v}">${l}</button>`;
     const tn = (i) => F.teams[i] ? `<span class="fdot" style="background:${esc(F.teams[i].colors[0])}"></span>${esc(F.teams[i].short || F.teams[i].name)}` : '<span class="muted">—</span>';
     if (!F) {
-      body = `<h3 style="margin-top:0">⚡ Torneo Relámpago</h3><div class="muted">Un torneo de una sola noche: eliminación directa contra equipos del juego. <b>No cambia tu carrera</b> (ni monedas, ni nivel, ni trofeos). Perfecto cuando hay poco tiempo.</div>
+      body = `<h3 style="margin-top:0">Torneo Relámpago</h3><div class="muted">Un torneo de una sola noche: eliminación directa contra equipos del juego. <b>No cambia tu carrera</b> (ni monedas, ni nivel, ni trofeos). Perfecto cuando hay poco tiempo.</div>
         ${isHost ? `<h3>Equipos</h3><div class="row">${opt('n', 4, '4 equipos · 2 partidos')}${opt('n', 6, '6 equipos')}${opt('n', 8, '8 equipos · 3 partidos')}</div>
         <h3>Dificultad</h3><div class="row">${FLASH_DIFF.map((d) => opt('d', d.k, d.name)).join('')}</div>
         <h3>Duración de cada partido</h3><div class="row">${opt('h', 60, '2 min')}${opt('h', 90, '3 min')}${opt('h', 120, '4 min')}</div>
-        <div class="row" style="margin-top:14px"><button class="bigplay" id="fNew">⚡ ¡Armar torneo!</button></div>` : '<div class="waitp">El anfitrión puede armar un Torneo Relámpago desde aquí.</div>'}`;
+        <div class="row" style="margin-top:14px"><button class="bigplay" id="fNew">¡Armar torneo!</button></div>` : '<div class="waitp">El anfitrión puede armar un Torneo Relámpago desde aquí.</div>'}`;
     } else {
       const cols = F.rounds.map((Rr, ri) => `<div class="bcol"><div class="bh">${esc(F.names[ri] || 'Final')}</div>${Rr.map((Mt) => `<div class="bm ${(Mt.a === 0 || Mt.b === 0) ? 'us' : ''}">${[Mt.a, Mt.b].map((x, k) => `<div class="bt ${Mt.w === x && Mt.w != null ? 'win' : Mt.w != null ? 'lose' : ''}">${x < 0 ? '<span class="muted">pase directo</span>' : tn(x)}<b>${(k === 0 ? Mt.sa : Mt.sb) ?? ''}</b></div>`).join('')}${Mt.pen ? `<div class="bp">penales ${Mt.pen[0]}-${Mt.pen[1]}</div>` : ''}</div>`).join('')}</div>`).join('');
       const fin = F.champ != null ? (F.champ === 0 ? '<div class="fres ok">🏆 ¡CAMPEONES DEL TORNEO RELÁMPAGO!</div>' : `<div class="fres">🏆 Ganó ${esc(F.teams[F.champ].name)}</div>`) : F.out ? '<div class="fres bad">❌ Quedaron eliminados</div>' : '';
-      body = `<h3 style="margin-top:0">⚡ Torneo Relámpago <span class="muted">· ${F.n} equipos · ${(FLASH_DIFF.find((d) => d.k === F.diff) || {}).name || ''}</span></h3>
+      body = `<h3 style="margin-top:0">Torneo Relámpago <span class="muted">· ${F.n} equipos · ${(FLASH_DIFF.find((d) => d.k === F.diff) || {}).name || ''}</span></h3>
         <div class="bracket">${cols}</div>${fin}
-        ${F.next && !F.out && F.champ == null ? `<div class="vscard" style="margin-top:12px"><div class="vsm">${esc(F.next.round)}</div><div class="vsi">Rival: <b style="color:${esc(F.next.colors[0])}">${esc(F.next.name)}</b>${F.next.nick ? ' · "' + esc(F.next.nick) + '"' : ''} · <span class="stars">${'★'.repeat(F.next.stars)}${'☆'.repeat(5 - F.next.stars)}</span></div>${isHost ? '<button class="bigplay" id="fPlay">⚽ ¡Jugar: ' + esc(F.next.round) + '!</button>' : '<div class="waitp">⏳ El anfitrión inicia el partido…</div>'}</div>` : ''}
+        ${F.next && !F.out && F.champ == null ? `<div class="vscard" style="margin-top:12px"><div class="vsm">${esc(F.next.round)}</div><div class="vsi">Rival: <b style="color:#fff;border-bottom:3px solid ${esc(F.next.colors[0])}">${esc(F.next.name)}</b>${F.next.nick ? ' · "' + esc(F.next.nick) + '"' : ''} · <span class="stars">${'★'.repeat(F.next.stars)}${'☆'.repeat(5 - F.next.stars)}</span></div>${isHost ? '<button class="bigplay" id="fPlay">¡Jugar: ' + esc(F.next.round) + '!</button>' : '<div class="waitp">⏳ El anfitrión inicia el partido…</div>'}</div>` : ''}
         ${isHost ? '<div class="row" style="margin-top:10px"><button class="alt" id="fEnd">' + (F.out || F.champ != null ? '🔁 Armar otro torneo' : '🚪 Abandonar torneo') + '</button></div>' : ''}`;
     }
   } else if (tab === 'tienda') {
     const mine = (st.shop || {})[me] || { inv: [], eq: {} };
     const kit = (st.club && st.club.colors) || ['#e11d48', '#ffffff'];
-    body = `<div class="shop-top">${shopFigSVG(mine.eq, kit)}<div><h3 style="margin-top:0">🛍️ Tienda del club</h3><div class="muted">Accesorios para tu jugador. Se pagan con la plata del club (hay 🪙 ${st.money | 0}). Lo que te pones se ve en los partidos y tus amigos lo ven.</div></div></div>
+    body = `<div class="shop-top">${shopFig(mine.eq, kit)}<div><h3 style="margin-top:0">Tienda del club</h3><div class="muted">Accesorios para tu jugador. Se pagan con la plata del club (hay 🪙 ${st.money | 0}). Lo que te pones se ve en los partidos y tus amigos lo ven.</div></div></div>
       ${Object.entries(SHOP_SLOTS).map(([slot, lbl]) => `<h3>${lbl}</h3><div class="shopg">${SHOP.filter((x) => x.slot === slot).map((x) => { const has = mine.inv.includes(x.id), on = (mine.eq[slot] | 0) === x.v; return `<div class="shopi ${on ? 'on' : ''}"><span class="sw" style="background:${x.c}"></span><div class="sn">${esc(x.name)}</div>${on ? `<button class="alt sbtn" data-sh="${x.id}" data-act="off">Quitar</button>` : has ? `<button class="sbtn" data-sh="${x.id}" data-act="eq">Ponérmelo</button>` : `<button class="sbtn buy" data-sh="${x.id}" data-act="buy" ${(st.money | 0) < x.cost ? 'disabled' : ''}>🪙 ${x.cost}</button>`}</div>`; }).join('')}</div>`).join('')}`;
   } else if (tab === 'vitrina') {
     body = (st.trophyList || []).length || (st.showcase || []).length ? `<div class="vit">${(st.trophyList || []).length ? `<div class="vt">${st.trophyList.map((t) => `<span class="vtr">${cupSVG(cupDesign(t), 34)} ${esc(t)}</span>`).join('')}</div>` : ''}${(st.showcase || []).map((e) => `<div class="vs"><div class="vh"><b>${esc(e.title)}</b> <span>${esc(e.result)}</span></div>${e.awards.length ? e.awards.map((a) => `<div class="va">${esc(a.label)}: <b>${a.bot ? '🤖 ' : ''}${esc(a.name)}</b> <span class="muted">${a.val} ${esc(a.unit || '')}</span></div>`).join('') : '<div class="muted">sin premios esta vez</div>'}</div>`).join('')}</div>` : '<div class="muted">Todavía no hay copas. ¡A ganarlas!</div>';
@@ -426,13 +433,10 @@ function doShop(key, id, act) {
   else if (key === G.profile.key) { const e = $('lErr'); if (e) e.textContent = r.why; }
   sendLobby(); renderLobby();
 }
-// tu jugador con lo que tiene puesto (dibujito de la tienda)
-function shopFigSVG(eq, kit) {
-  const C = (slot) => { const it = SHOP.find((x) => x.slot === slot && x.v === (eq[slot] | 0)); return it ? it.c : null; };
-  const sk = esc((G.profile.look && G.profile.look.skin) || '#c68642'), hc = esc((G.profile.look && G.profile.look.hairC) || '#1a1a1a');
-  const shoe = C('shoe') || esc((G.profile.look && G.profile.look.boots) || '#111111'), band = C('band'), glove = C('glove'), wrist = C('wrist'), chain = C('chain');
-  const k0 = esc(kit[0] || '#e11d48'), k1 = esc(kit[1] || '#ffffff');
-  return `<svg class="shopfig" width="110" height="170" viewBox="0 0 110 170" aria-hidden="true"><ellipse cx="55" cy="164" rx="30" ry="5" fill="rgba(0,0,0,.35)"/><circle cx="55" cy="24" r="15" fill="${sk}"/><path d="M40 20q15-18 30 0v-4q-15-12-30 0z" fill="${hc}"/>${band ? `<rect x="39" y="15" width="32" height="5" rx="2" fill="${band}"/>` : ''}<rect x="50" y="37" width="10" height="6" fill="${sk}"/>${chain ? `<path d="M46 42q9 10 18 0" stroke="${chain}" stroke-width="2.5" fill="none"/><rect x="53" y="49" width="4" height="4" fill="${chain}" transform="rotate(45 55 51)"/>` : ''}<path d="M32 44h46l6 44h-58z" fill="${k0}"/><rect x="18" y="46" width="12" height="40" rx="5" fill="${sk}"/><rect x="80" y="46" width="12" height="40" rx="5" fill="${sk}"/><rect x="18" y="46" width="12" height="16" rx="4" fill="${k0}"/><rect x="80" y="46" width="12" height="16" rx="4" fill="${k0}"/>${wrist ? `<rect x="17" y="76" width="14" height="6" fill="${wrist}"/><rect x="79" y="76" width="14" height="6" fill="${wrist}"/>` : ''}<circle cx="24" cy="90" r="${glove ? 7 : 5}" fill="${glove || sk}"/><circle cx="86" cy="90" r="${glove ? 7 : 5}" fill="${glove || sk}"/><rect x="34" y="88" width="42" height="20" fill="${k1}"/><rect x="37" y="108" width="14" height="40" fill="${k1}"/><rect x="59" y="108" width="14" height="40" fill="${k1}"/><rect x="33" y="146" width="20" height="10" rx="3" fill="${shoe}"/><rect x="57" y="146" width="20" height="10" rx="3" fill="${shoe}"/></svg>`;
+// tu jugador en 3D con lo que tiene puesto
+function shopFig(eq, kit, bust) {
+  const p = G.profile, look = sanitizeLook({ ...p.look }), url = playerCard({ jersey: kit[0] || '#e11d48', shorts: kit[1] || '#ffffff', socks: kit[0] || '#e11d48', num: p.num, numCol: '#fff', look: { ...look, ...eq }, keeper: p.pos === 'POR' }, bust ? 200 : 260, bust ? 200 : 380, bust);
+  return url ? `<img class="shopfig${bust ? ' bust' : ''}" src="${url}" alt="">` : '';
 }
 function renderLobby() {
   if (G.screen !== 'lobby') return;
@@ -647,10 +651,10 @@ function guestMsg(d) {
 /* ================= PARTIDO RÁPIDO (solo vs bots) ================= */
 function showQuick() {
   screen('quick', `<div class="panel"><h2>Partido rápido</h2>
-    <h3>Dificultad del rival</h3>${chips('lv', [[2, 'Barrio'], [4, 'Serie B'], [6, 'Serie A'], [8, 'Libertadores'], [10, 'Leyenda']], 5)}
+    <h3>Dificultad del rival</h3>${chips('lv', [[2, 'Barrio'], [4, 'Serie B'], [6, 'Serie A'], [8, 'Libertadores'], [10, 'Leyenda']], 6)}
     <h3>Duración</h3>${chips('half', [[60, '2 min'], [90, '3 min'], [150, '5 min']], 90)}
-    <h3>Cancha</h3>${chips('venue', [['rnd', '🎲 Al azar'], ...VENUE_KEYS.map((k) => [k, VENUES[k].label])], 'rnd')}
-    <div class="row" style="margin-top:12px"><button id="qGo">⚽ Jugar</button><button class="alt" id="qBack">Volver</button></div></div>`);
+    <h3>Cancha</h3>${chips('venue', [['rnd', 'Al azar'], ...VENUE_KEYS.map((k) => [k, VENUES[k].label])], 'rnd')}
+    <div class="row" style="margin-top:12px"><button id="qGo">JUGAR</button><button class="alt" id="qBack">Volver</button></div></div>`);
   const q = { lv: 6, half: 90, venue: 'rnd' }; bindChips(ui, (k, v) => { q[k] = k === 'venue' ? v : +v; });
   $('qBack').onclick = showMenu;
   $('qGo').onclick = () => startQuick(q);
@@ -731,7 +735,7 @@ function endIntro() {
 }
 // la ayuda de controles siempre muestra las teclas que cada uno configuró
 const CONTROLS = () => [
-  ['⚽ ATACANDO', [
+  ['ATACANDO', [
     [keysOf('shoot'), 'Tiro'],
     [keysOf('pass'), 'Pase (mantén = largo)'],
     [keysOf('run'), 'Correr'],
@@ -739,12 +743,12 @@ const CONTROLS = () => [
     [keysOf('shoot'), 'Balón alto: cabezazo / chilena (de espaldas)'],
     [keysOf('pass'), 'Desde la banda (mantén): centro'],
   ]],
-  ['🛡️ DEFENDIENDO', [
+  ['DEFENDIENDO', [
     [keysOf('pass'), 'Barrida'],
     [keysOf('shoot'), 'Despeje / quitarla al pie'],
     [keysOf('run'), 'Presión / hombro a hombro'],
   ]],
-  ['🎮 GENERAL', [
+  ['GENERAL', [
     [[keysOf('left'), keysOf('up'), keysOf('down'), keysOf('right')].join(' '), 'Moverse'],
     [keysOf('cam'), 'Cambiar cámara'],
     [keysOf('food'), 'Encebollado (medio tiempo)'],
@@ -756,7 +760,7 @@ const CONTROLS_HTML = () => CONTROLS().map(([t, rows]) => `<div class="ctlsec"><
 function showKeys() {
   const back = G.keysBack || showMenu;
   const row = ([a, l]) => { const b = getBinds()[a] || []; return `<div class="krow"><span class="kl">${l}</span><button class="kbtn" data-a="${a}" data-s="0">${b[0] ? esc(keyLabel(b[0])) : '—'}</button><button class="kbtn alt2" data-a="${a}" data-s="1">${b[1] ? esc(keyLabel(b[1])) : '+ otra'}</button>${b[1] ? `<button class="kx" data-a="${a}" title="Quitar la segunda">✕</button>` : ''}</div>`; };
-  screen('keys', `<div class="panel"><h2>⌨️ Configurar teclas</h2><p class="muted">Toca un botón y presiona la tecla que quieras. Se guarda solo en esta PC (no cambia la carrera). Esc, Enter y M están reservadas.</p>
+  screen('keys', `<div class="panel"><h2>Configurar teclas</h2><p class="muted">Toca un botón y presiona la tecla que quieras. Se guarda solo en esta PC (no cambia la carrera). Esc, Enter y M están reservadas.</p>
     <div class="klist">${ACTIONS.map(row).join('')}</div><div class="err-txt" id="kMsg"></div>
     <div class="row"><button id="kOk">✅ Listo</button><button class="alt" id="kReset">↩️ Teclas de fábrica</button></div></div>`);
   const msg = (t) => { const e = $('kMsg'); if (e) e.textContent = t; };
@@ -865,7 +869,7 @@ function buildHud(cfg) {
     <div class="ping" id="hPing"></div><div class="count" id="hCount"></div><div class="endbox" id="hEnd"></div>
     <div class="bars"><div class="lbl" id="hMe"></div><div class="lbl">STAMINA <span class="slidecd" id="hSlide">BARRIDA</span></div><div class="bar"><i id="hSta"></i></div><div class="lbl">FUERZA <span class="slidecd" id="hPowL"></span></div><div class="bar pow"><i id="hPow"></i></div></div>
     <canvas id="hMini" class="minimap" width="264" height="166"></canvas><div id="celPick" class="celpick hide"></div>
-    <div class="keys"><button class="ctlbtn" id="hCtlBtn" tabindex="-1">🎮 Controles</button><div class="ctlbox hide" id="hCtl">${CONTROLS_HTML()}</div></div>`;
+    <div class="keys"><button class="ctlbtn" id="hCtlBtn" tabindex="-1">Controles</button><div class="ctlbox hide" id="hCtl">${CONTROLS_HTML()}</div></div>`;
   controlsToggle('hCtlBtn', 'hCtl');
 }
 let hudLast = '';
@@ -895,10 +899,11 @@ function updateHud() {
   if (G.role === 'guest') { const rtt = G.net ? G.net.rtt : 0; $('hPing').textContent = (rtt < 120 ? '🟢 ' : rtt < 250 ? '🟡 ' : '🔴 ') + rtt + ' ms'; }
   else if (G.role === 'host') { const n = G.net ? G.net.count() : 0; $('hPing').textContent = `👥 ${n} amigo${n === 1 ? '' : 's'}`; }
   else $('hPing').textContent = G.paused ? '⏸ PAUSA · Esc seguir · M menú' : '';
+  document.body.classList.toggle('fin', m.ph === PH.END && !G.rep);
   if (m.ph === PH.END && m.result) {
     const w = m.result.winner;
     const R = m.result, mv = R.recs && R.mvp != null ? R.recs[R.mvp] : null;
-    const mvpHTML = mv ? `<div class="mvp"><div class="mvp-l">⭐ MEJOR JUGADOR</div><div class="mvp-n" style="--c:${esc((G.cfg.teams[mv.t] || {}).colors?.[0] || '#facc15')}">${esc(mv.name)}</div><div class="mvp-s"><span>⚽ ${mv.g | 0} goles</span><span>🅰️ ${mv.a | 0} asist.</span><span>🧤 ${mv.sv | 0} atajadas</span><span>🛡️ ${mv.tk | 0} quites</span></div></div>` : '';
+    const mvpHTML = mv ? `<div class="mvp"><div class="mvp-l">⭐ MEJOR JUGADOR</div><div class="mvp-n" style="--c:${esc((G.cfg.teams[mv.t] || {}).colors?.[0] || '#facc15')}">${esc(mv.name)}</div><div class="mvp-s"><span>⚽ ${mv.g | 0} ${(mv.g | 0) === 1 ? 'gol' : 'goles'}</span><span>🅰️ ${mv.a | 0} asist.</span><span>🧤 ${mv.sv | 0} ${(mv.sv | 0) === 1 ? 'atajada' : 'atajadas'}</span><span>🛡️ ${mv.tk | 0} ${(mv.tk | 0) === 1 ? 'quite' : 'quites'}</span></div></div>` : '';
     if (G.endKey !== m.tick) { G.endKey = m.tick; $('hEnd').innerHTML = (w < 0 ? 'EMPATE' : `🏆 GANA ${esc(G.cfg.teams[w].name)}`) + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '') + mvpHTML; }
   } else if (m.ph === PH.HALF || G.paused) {
     // MEDIO TIEMPO o PAUSA: la tabla con los números de todos, en vivo
@@ -962,7 +967,7 @@ function handleEvent(e) {
 function matchOver() {
   const m = G.m;
   if (G.role === 'solo') {
-    $('hEnd').innerHTML += `<div style="margin-top:20px;pointer-events:auto"><button id="qAgain">🔁 Revancha</button> <button class="alt" id="qMenu">Menú</button></div>`;
+    $('hEnd').innerHTML += `<div style="margin-top:20px;pointer-events:auto"><button id="qAgain">REVANCHA</button> <button class="alt" id="qMenu">MENÚ</button></div>`;
     $('qAgain').onclick = () => startQuick(G.quick); $('qMenu').onclick = showMenu;
     return;
   }
@@ -1395,6 +1400,13 @@ setInterval(() => { if (G.rep && performance.now() / 1000 - G.rep.t0 > G.rep.dur
 setInterval(simTick, 1000 / 60);
 const firstGesture = () => { audioInit(); updateMusic(); window.removeEventListener('pointerdown', firstGesture, true); window.removeEventListener('keydown', firstGesture, true); };
 window.addEventListener('pointerdown', firstGesture, true); window.addEventListener('keydown', firstGesture, true);
+// el menú principal también se maneja con las flechas y Enter, como en consola
+window.addEventListener('keydown', (e) => {
+  if (G.screen !== 'menu' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  const bs = [...ui.querySelectorAll('.menu-btns button')]; if (!bs.length) return;
+  const i = bs.indexOf(document.activeElement), d = e.key === 'ArrowDown' ? 1 : -1;
+  bs[i < 0 ? 0 : (i + d + bs.length) % bs.length].focus(); sfx('click', 0.2);
+}, true);
 // clic de botones del menú
 document.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('button'); if (b && !b.disabled) sfx(b.classList.contains('upb') ? 'ok' : 'click', b.classList.contains('upb') ? 0.6 : 0.35); }, true);
 function frame(now) {
@@ -1419,7 +1431,7 @@ function frame(now) {
 /* ================= arranque ================= */
 try {
   initRender($('gl'), $('labels'));
-  try { setQuality(localStorage.getItem('crackfc.gfx') || 'media'); } catch { /* */ }
+  try { setQuality(localStorage.getItem('crackfc.gfx') || 'media'); setFilter(localStorage.getItem('crackfc.filter') || 'retro'); } catch { /* */ }
   G.profile = loadProfile();
   window.__booted = true; $('boot').remove();
   if (!G.profile) showEditor(true); else showMenu();
