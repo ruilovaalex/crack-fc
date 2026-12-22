@@ -1,6 +1,6 @@
 // Constantes y utilidades compartidas por la simulación (sin DOM ni three.js).
 import { TUNE } from './tune.js';
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 // Cancha (metros). x = largo (el equipo 0 ataca hacia +x), z = ancho.
 export const L = 28;          // medio largo
@@ -55,6 +55,7 @@ export function makeRng(seed) {
   };
   r.range = (a0, b0) => a0 + (b0 - a0) * r();
   r.pick = (arr) => arr[Math.floor(r() * arr.length)];
+  r.get = () => a; r.set = (v) => { a = v >>> 0; }; // para copiar el partido a otra PC
   return r;
 }
 

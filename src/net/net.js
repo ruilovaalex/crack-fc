@@ -8,8 +8,8 @@ export const peerIdFor = (code) => PREFIX + String(code).toLowerCase().replace(/
 function log(...a) { try { window.__log && window.__log('[net] ' + a.join(' ')); } catch { /* nada */ } }
 
 export class Host {
-  constructor(code, handlers) {
-    this.code = code; this.h = handlers; this.conns = new Map(); this.dead = false; this.tries = 0; this.ready = false;
+  constructor(code, handlers, claim) { // claim: sala de relevo, si ya la tomó otro no se insiste
+    this.claim = !!claim; this.code = code; this.h = handlers; this.conns = new Map(); this.sw = setInterval(() => this.sweep(), 1000); this.swT = performance.now(); this.dead = false; this.tries = 0; this.ready = false;
     this.open();
   }
   open() {
@@ -17,11 +17,15 @@ export class Host {
     const P = window.Peer;
     if (!P) { this.h.onError && this.h.onError('No cargó PeerJS (¿sin internet?)'); return; }
     this.peer = new P(peerIdFor(this.code), { debug: 0 });
-    this.peer.on('open', () => { this.ready = true; this.tries = 0; log('sala abierta', this.code); this.h.onOpen && this.h.onOpen(); });
+    this.peer.on('open', () => { this.ready = true; this.claim = false; this.tries = 0; log('sala abierta', this.code); this.h.onOpen && this.h.onOpen(); });
     this.peer.on('connection', (c) => this.accept(c));
-    this.peer.on('disconnected', () => { log('desconectado del servidor de señal, reintento'); if (!this.dead) setTimeout(() => { try { this.peer.reconnect(); } catch { /* */ } }, 1500); });
+    this.peer.on('disconnected', () => { log('desconectado del servidor de señal, reintento'); if (!this.dead) { clearTimeout(this.rc); this.rc = setTimeout(() => this.again(), 1500); } });
     this.peer.on('error', (e) => {
       log('error', e.type);
+      if (this.dead) return;
+      if (this.claim) { const t = e.type === 'unavailable-id'; this.close(); this.h.onTaken && this.h.onTaken(t); return; }
+      // con amigos conectados NO se destruye nada: ellos hablan directo con esta PC, sin pasar por ese servidor
+      if (this.count() && e.type !== 'peer-unavailable') { clearTimeout(this.rc); this.rc = setTimeout(() => this.again(), 3000); return; }
       if (e.type === 'unavailable-id' && this.tries++ < 8) { // la sala quedó "ocupada" de la vez anterior: esperar y reintentar
         this.h.onStatus && this.h.onStatus('Recuperando la sala… (' + this.tries + ')');
         try { this.peer.destroy(); } catch { /* */ }
@@ -33,9 +37,19 @@ export class Host {
       } else if (e.type !== 'peer-unavailable') this.h.onError && this.h.onError('Error de red: ' + e.type);
     });
   }
+  again() { try { if (!this.dead && this.peer && this.peer.disconnected && !this.peer.destroyed) this.peer.reconnect(); } catch { /* */ } }
+  // conexiones muertas que nunca avisaron: se cierran a los 12 s. Si fue ESTA PC la que se durmió, no se culpa a nadie.
+  sweep() {
+    const now = performance.now(), slept = now - this.swT > 4000; this.swT = now;
+    for (const c of [...this.conns.values()]) { if (slept) c._rx = now; else if (now - (c._rx || now) > 12000) { try { c.close(); } catch { /* */ } this.drop(c); } }
+  }
+  drop(c) { const key = c._key; if (key && this.conns.get(key) === c) { this.conns.delete(key); log('sale', key); this.h.onLeave && this.h.onLeave(key); } }
+  // mayor silencio de ese amigo en los últimos 2-4 s
+  gap(key) { const c = this.conns.get(key); if (!c) return 1e9; const now = performance.now(); if (now - (c._gt || 0) > 2000) { c._g1 = c._g0 || 0; c._g0 = 0; c._gt = now; } return Math.max(c._g0 || 0, c._g1 || 0, now - (c._rx || now)); }
   accept(c) {
     let key = null;
     c.on('data', (d) => {
+      { const now = performance.now(); if (c._rx) c._g0 = Math.max(c._g0 || 0, now - c._rx); c._rx = now; }
       if (!d || typeof d !== 'object') return;
       if (d.t === 'hello') {
         if (key) return; // una conexión solo se presenta una vez (no puede cambiarse de jugador)
@@ -52,15 +66,25 @@ export class Host {
       }
       if (!key || this.conns.get(key) !== c) return;
       if (d.t === 'ping') { c.send({ t: 'pong', c: d.c }); if (Number.isFinite(d.rtt)) this.h.onPing && this.h.onPing(key, d.rtt); return; }
+      if (d.t === 'bye') { try { c.close(); } catch { /* */ } this.drop(c); return; }
       this.h.onMsg && this.h.onMsg(key, d);
     });
-    c.on('close', () => { if (key && this.conns.get(key) === c) { this.conns.delete(key); log('sale', key); this.h.onLeave && this.h.onLeave(key); } });
+    c.on('close', () => this.drop(c));
     c.on('error', () => { /* se maneja en close */ });
   }
   send(key, o) { const c = this.conns.get(key); if (c && c.open) try { c.send(o); } catch { /* */ } }
   broadcast(o) { for (const c of this.conns.values()) if (c.open) try { c.send(o); } catch { /* */ } }
+  // foto del partido: a quien tiene la línea atascada se le saltan fotos viejas (no los eventos) para que no acumule retraso
+  sendSnap(s) {
+    for (const c of this.conns.values()) {
+      if (!c.open) continue;
+      if (c.dataChannel && c.dataChannel.bufferedAmount > 40000) { if (s.ev.length) c._ev = (c._ev || []).concat(s.ev).slice(-120); continue; }
+      let o = s; if (c._ev) { o = { ...s, ev: c._ev.concat(s.ev) }; c._ev = null; }
+      try { c.send(o); } catch { /* */ }
+    }
+  }
   count() { return this.conns.size; }
-  close() { this.dead = true; for (const c of this.conns.values()) try { c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
+  close() { this.dead = true; clearInterval(this.sw); clearTimeout(this.rc); for (const c of this.conns.values()) try { c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
 }
 
 export class Guest {
@@ -74,40 +98,48 @@ export class Guest {
     const P = window.Peer;
     if (!P) { this.h.onError && this.h.onError('No cargó PeerJS (¿sin internet?)'); return; }
     try { this.peer && this.peer.destroy(); } catch { /* */ }
-    this.peer = new P({ debug: 0 });
+    const peer = this.peer = new P({ debug: 0 });
+    clearTimeout(this.ot); this.ot = setTimeout(() => { if (!this.connected && this.peer === peer) this.retry('No contesta'); }, 9000); // nunca quedarse colgado conectando
     this.peer.on('open', () => {
+      if (this.dead || this.peer !== peer || this.connected) return;
       const c = this.peer.connect(peerIdFor(this.code), { reliable: true, serialization: 'json' });
       this.c = c;
-      c.on('open', () => { this.connected = true; this.tries = 0; this.lastRx = performance.now(); c.send({ t: 'hello', v: VERSION, key: this.key, prof: this.prof }); this.h.onOpen && this.h.onOpen(); });
+      c.on('open', () => { if (this.dead || this.c !== c) return; clearTimeout(this.ot); this.connected = true; this.gone = false; this.tries = 0; this.lastRx = performance.now(); c.send({ t: 'hello', v: VERSION, key: this.key, prof: this.prof }); this.h.onOpen && this.h.onOpen(); });
       c.on('data', (d) => {
+        if (this.dead || this.c !== c) return;
         this.lastRx = performance.now();
         if (!d || typeof d !== 'object') return;
         if (d.t === 'pong') { this.rtt = Math.round(performance.now() - d.c); return; }
         if (d.t === 'deny') { this.dead = true; this.h.onError && this.h.onError(d.why || 'No se pudo entrar'); return; }
+        if (d.t === 'bye') { this.gone = true; this.lost('El anfitrión salió'); return; }
         this.h.onMsg && this.h.onMsg(d);
       });
-      c.on('close', () => { this.connected = false; this.retry('Se cortó la conexión'); });
+      c.on('close', () => { if (this.c === c && this.connected) this.lost('Se cortó la conexión'); });
       c.on('error', () => { /* close */ });
     });
     this.peer.on('error', (e) => {
       log('error', e.type);
+      if (this.dead || this.peer !== peer) return;
+      if (this.connected && this.c && this.c.open) return; // falló el servidor de encuentro, pero el partido va directo entre PCs: seguir
+      if (e.type === 'peer-unavailable') this.gone = true;
       if (e.type === 'peer-unavailable') this.retry('No encuentro la sala ' + this.code + '. ¿Axel ya la abrió?');
       else this.retry('Error de red: ' + e.type);
     });
   }
+  lost(why) { this.retry(why); this.h.onLost && this.h.onLost(); }
   retry(why) {
     if (this.dead) return;
     this.connected = false;
     this.tries++;
     this.h.onStatus && this.h.onStatus(why + ' · reintentando (' + this.tries + ')…');
-    clearTimeout(this.rt);
-    this.rt = setTimeout(() => this.open(), Math.min(6000, 1500 + this.tries * 500));
+    clearTimeout(this.rt); clearTimeout(this.ot);
+    this.rt = setTimeout(() => this.open(), this.tries === 1 ? 300 : Math.min(6000, 1000 + this.tries * 500));
   }
   beat() {
     if (!this.connected || !this.c || !this.c.open) return;
     try { this.c.send({ t: 'ping', c: performance.now(), rtt: this.rtt }); } catch { /* */ }
-    if (performance.now() - this.lastRx > 8000) { try { this.c.close(); } catch { /* */ } this.retry('El anfitrión no responde'); }
+    if (performance.now() - this.lastRx > (this.h.patience ? this.h.patience() : 8000)) { const c = this.c; this.c = null; try { c.close(); } catch { /* */ } this.lost('El anfitrión no responde'); }
   }
   send(o) { if (this.c && this.c.open) try { this.c.send(o); } catch { /* */ } }
-  close() { this.dead = true; clearInterval(this.hb); clearTimeout(this.rt); try { this.c && this.c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
+  close() { this.dead = true; clearInterval(this.hb); clearTimeout(this.rt); clearTimeout(this.ot); try { this.c && this.c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
 }

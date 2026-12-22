@@ -902,9 +902,10 @@ export function draw(m, dt, t, me, opts = {}) {
     el.style.left = ((tmpV.x + 1) / 2 * W) + 'px'; el.style.top = ((1 - tmpV.y) / 2 * H) + 'px';
     const txt = p.human ? (i === me ? '▼ ' : '') + p.name : (opts.showBots ? p.name : '');
     const cls = 'lab' + (i === me ? ' me' : '');
-    if (el._t !== txt + cls + (p.call ? 1 : 0)) {
-      el._t = txt + cls + (p.call ? 1 : 0); el.className = cls;
-      el.textContent = (p.call ? '🙋 ' : '') + txt;
+    const sg = p.sig === 2 ? '📶❗ ' : p.sig === 3 ? '💤 ' : p.sig === 4 ? '🤖 ' : '';
+    if (el._t !== txt + cls + sg + (p.call ? 1 : 0)) {
+      el._t = txt + cls + sg + (p.call ? 1 : 0); el.className = cls;
+      el.textContent = sg + (p.call ? '🙋 ' : '') + txt;
       el.style.color = i === me ? '#ffd62e' : p.human ? '#7dd3fc' : 'rgba(255,255,255,.65)';
     }
   });
