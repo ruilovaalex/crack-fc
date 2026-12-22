@@ -30,10 +30,24 @@ function base(bg, fogFar) {
 function kitFig(kit, look, num, keeper) {
   const k = kit || {}, c0 = (k.colors && k.colors[0]) || '#e11d48', c1 = (k.colors && k.colors[1]) || '#ffffff';
   const kc = typeof keeper === 'string' ? keeper : '#f2c200';
-  const f = D.buildFigure({ jersey: keeper ? kc : c0, jersey2: keeper ? '#222222' : c1, shorts: keeper ? '#222222' : c1, socks: keeper ? kc : c1, pattern: keeper ? 'hombros' : (k.pattern || 'liso'), num: num || 10, numCol: keeper ? '#111' : undefined, crest: (k.name || '').slice(0, 2).toUpperCase(), look, keeper: !!keeper });
+  const f = D.buildFigure({ jersey: keeper ? kc : c0, jersey2: keeper ? '#222222' : c1, shorts: keeper ? '#222222' : c1, socks: keeper ? kc : c1, pattern: keeper ? 'hombros' : (k.pattern || 'liso'), num: num || 10, numCol: keeper ? '#111' : undefined, crest: (k.name || '').slice(0, 2).toUpperCase(), badge: k.badge, clubName: k.name, look, keeper: !!keeper });
   scene.add(f.root); return f;
 }
 const lookFor = (look, name) => look || D.botLook([...String(name || 'x')].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) * 7919 % 9973);
+
+// vestuario del club (lo usan la charla y la fiesta)
+function vest(club, c0, c1) {
+  const tile = tex(256, 256, (c) => { c.fillStyle = '#8f989f'; c.fillRect(0, 0, 256, 256); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { c.fillStyle = `hsl(205 8% ${54 + ((x * 7 + y * 5) % 4) * 3}%)`; c.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); } }); tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set(7, 7);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), std('#ffffff', { map: tile, roughness: 0.4 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
+  const wall = std('#cfd3cc'), low = std(c0); box(16, 5, 0.3, wall, 0, 2.5, -4); for (const s of [-1, 1]) { box(0.3, 5, 12, wall, s * 7, 2.5, 2); box(0.06, 1.1, 12, low, s * 6.84, 0.55, 2); }
+  const lock = tex(128, 256, (c, w, h) => { c.fillStyle = '#5d6875'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2a3038'; c.lineWidth = 5; c.strokeRect(3, 3, w - 6, h - 6); c.fillStyle = '#2f3740'; for (let i = 0; i < 5; i++) c.fillRect(30, 24 + i * 11, w - 60, 5); c.fillStyle = '#c9ced4'; c.fillRect(w - 26, h * 0.5, 9, 24); c.fillStyle = c0; c.fillRect(10, h * 0.33, w - 20, 26); }), lm = std('#ffffff', { map: lock }), ls = std('#4d5763');
+  for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.3, 0.55), [ls, ls, ls, ls, lm, ls]); m.position.set(-5.9 + i * 1.07, 1.15, -3.55); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.72), new THREE.MeshLambertMaterial({ map: shirtTex(c0, c1, [9, 1, 7, 4, 11, 8][i]), alphaTest: 0.5, side: THREE.DoubleSide })); s.position.set(-5.35 + i * 2.14, 1.42, -3.24); s.rotation.z = (i % 2 ? 1 : -1) * 0.05; scene.add(s); } // camisetas colgadas
+  const wood = std('#7b5533'); box(11, 0.08, 0.5, wood, 0, 0.47, -2.55); for (let i = 0; i < 5; i++) box(0.08, 0.45, 0.42, ls, -4.8 + i * 2.4, 0.23, -2.55);
+  for (const [x, z, r] of [[-3.1, -2.5, 0.2], [2.2, -2.55, 1], [4.4, -1.9, 0.6]]) { const b = box(0.7, 0.3, 0.32, std(x > 0 ? '#20262f' : c0), x, z < -2 ? 0.66 : 0.16, z); b.rotation.y = r; } // bolsos
+  const bn = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.35), cloth('¡' + String(club.name || 'CAMPEONES').toUpperCase().slice(0, 18) + '!', c0, c1)); bn.position.set(0, 3.55, -3.82); scene.add(bn);
+  return ls;
+}
 
 export function cineStop() {
   if (!scene) { cur = null; return; }
@@ -217,7 +231,7 @@ const BUILD = {
         if (w) { holder.remove(w.root); w.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); scene.remove(holder); }
         holder = new THREE.Group(); scene.add(holder);
         w = kitFig(club, lookFor(a && a.look, a && a.name), 10, false); scene.remove(w.root); holder.add(w.root);
-        w.rx = 0; w.rz = 14; w.rf = -Math.PI / 2; wT = 0; conf.visible = false; w.celeb = (a && Number.isInteger(a.celeb)) ? a.celeb : Math.floor(Math.random() * 6);
+        w.rx = 0; w.rz = 14; w.rf = -Math.PI / 2; wT = 0; conf.visible = false; w.celeb = (a && Number.isInteger(a.celeb)) ? a.celeb : [0, 1, 2, 3, 4, 5, 18, 21, 22][Math.floor(Math.random() * 9)];
       },
       update(dt, t) {
         beams.forEach((b, i) => { b.rotation.z = Math.sin(t * 0.8 + i * 2) * 0.35; });
@@ -293,15 +307,7 @@ const BUILD = {
   party(sp) {
     base('#0a0812'); sun(3, 9, 6, 9, '#ffe2bd', 0.9);
     const club = sp.kit || {}, [c0, c1] = colsOf(club);
-    const tile = tex(256, 256, (c) => { c.fillStyle = '#8f989f'; c.fillRect(0, 0, 256, 256); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { c.fillStyle = `hsl(205 8% ${54 + ((x * 7 + y * 5) % 4) * 3}%)`; c.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); } }); tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set(7, 7);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), std('#ffffff', { map: tile, roughness: 0.4 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
-    const wall = std('#cfd3cc'), low = std(c0); box(16, 5, 0.3, wall, 0, 2.5, -4); for (const s of [-1, 1]) { box(0.3, 5, 12, wall, s * 7, 2.5, 2); box(0.06, 1.1, 12, low, s * 6.84, 0.55, 2); }
-    const lock = tex(128, 256, (c, w, h) => { c.fillStyle = '#5d6875'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2a3038'; c.lineWidth = 5; c.strokeRect(3, 3, w - 6, h - 6); c.fillStyle = '#2f3740'; for (let i = 0; i < 5; i++) c.fillRect(30, 24 + i * 11, w - 60, 5); c.fillStyle = '#c9ced4'; c.fillRect(w - 26, h * 0.5, 9, 24); c.fillStyle = c0; c.fillRect(10, h * 0.33, w - 20, 26); }), lm = std('#ffffff', { map: lock }), ls = std('#4d5763');
-    for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.3, 0.55), [ls, ls, ls, ls, lm, ls]); m.position.set(-5.9 + i * 1.07, 1.15, -3.55); m.castShadow = m.receiveShadow = true; scene.add(m); }
-    for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.72), new THREE.MeshLambertMaterial({ map: shirtTex(c0, c1, [9, 1, 7, 4, 11, 8][i]), alphaTest: 0.5, side: THREE.DoubleSide })); s.position.set(-5.35 + i * 2.14, 1.42, -3.24); s.rotation.z = (i % 2 ? 1 : -1) * 0.05; scene.add(s); } // camisetas colgadas
-    const wood = std('#7b5533'); box(11, 0.08, 0.5, wood, 0, 0.47, -2.55); for (let i = 0; i < 5; i++) box(0.08, 0.45, 0.42, ls, -4.8 + i * 2.4, 0.23, -2.55);
-    for (const [x, z, r] of [[-3.1, -2.5, 0.2], [2.2, -2.55, 1], [4.4, -1.9, 0.6]]) { const b = box(0.7, 0.3, 0.32, std(x > 0 ? '#20262f' : c0), x, z < -2 ? 0.66 : 0.16, z); b.rotation.y = r; } // bolsos
-    const bn = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.35), cloth('¡' + String(club.name || 'CAMPEONES').toUpperCase().slice(0, 18) + '!', c0, c1)); bn.position.set(0, 3.55, -3.82); scene.add(bn);
+    const ls = vest(club, c0, c1);
     const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), std('#dfe7f2', { metalness: 1, roughness: 0.15, flatShading: true })); ball.position.set(0, 4.3, 0.5); scene.add(ball); box(0.03, 1, 0.03, ls, 0, 5, 0.5);
     const cols = ['#ff2d55', '#2dd4ff', '#a3ff2d', '#ffd62e', '#b54dff'];
     const lights = cols.map((c) => { const l = new THREE.SpotLight(c, 30, 20, 0.5, 0.6); l.position.set(0, 4.3, 0.5); scene.add(l); scene.add(l.target); return l; });
@@ -322,6 +328,39 @@ const BUILD = {
     };
   },
 
+  // ===== CHARLA EN EL VESTUARIO: el DT habla, los jugadores escuchan en la banca y salen gritando =====
+  locker(sp) {
+    base('#0d1016'); sun(3, 9, 6, 9, '#ffe9c8', 1.5); const club = sp.kit || {}, [c0, c1] = colsOf(club), looks = sp.looks || []; vest(club, c0, c1);
+    const figs = []; for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], i === 0 ? '#f2c200' : false); f.rx = -3 + i * 1.5; f.rz = -2.45; f.rf = Math.PI / 2; figs.push(f); }
+    const dt3 = D.buildFigure({ jersey: '#4b5f80', jersey2: '#f1f5f9', shorts: '#2c3850', socks: '#2c3850', pattern: 'liso', num: 0, crest: 'DT', look: { skin: '#d6a77a', hair: 2, hairC: '#6b7280', body: 2, height: 1, beard: 3, boots: '#111111' } }); scene.add(dt3.root); dt3.rx = 0; dt3.rz = 0.2; dt3.rf = -Math.PI / 2;
+    return {
+      update(dt, t) {
+        const T = this.t, up = T > 4.1, w = Math.max(0, Math.min(1, (T - 4.1) / 0.9));
+        figs.forEach((f, i) => { if (!up) { move(f, 37, i, t, dt, { still: 1 }); return; } const a = Math.PI * (1.12 + i * 0.19), tx = Math.cos(a) * 1.25, tz = 0.2 + Math.sin(a) * 1.1, x0 = -3 + i * 1.5, z0 = -2.45; f.rx = x0 + (tx - x0) * w; f.rz = z0 + (tz - z0) * w; f.rf = Math.atan2(0.2 - f.rz, -f.rx); if (w < 1) D.animFig(f, fake(i, 0, (tx - x0) / 0.9, (tz - z0) / 0.9), t, dt); else move(f, 14, i, t, dt, { still: 1 }); });
+        dt3.rf = -Math.PI / 2 + Math.sin(T * 0.9) * 0.5 * (up ? 0 : 1); move(dt3, up ? 14 : T < 2.2 ? 15 : 33, 5, up ? t : Math.min(t, t), dt);
+        if (T < 2.1) { cam.position.set(1.5 - T * 0.15, 1.95, 2.9); cam.lookAt(-0.3, 1.05, -1.6); } else if (T < 4.1) { const q = (T - 2.1) / 2; cam.position.set(-3 + q * 5, 1.25, -0.35); cam.lookAt(-3 + q * 5.6, 0.95, -2.5); } else { cam.position.set(Math.sin(T * 0.5) * 0.8, 1.9, 4.3 - (T - 4.1) * 0.35); cam.lookAt(0, 1.2, -0.2); }
+      },
+    };
+  },
+
+  // ===== VUELTA OLÍMPICA: el equipo corre con la copa frente a la tribuna =====
+  lap(sp) {
+    base('#a9cbe4', 130); sky(); sun(-7, 13, 12, 20); const club = sp.kit || {}, [c0, c1] = colsOf(club), looks = sp.looks || [], R = Math.random; pitch(90, 60, 0); const pts = [];
+    box(80, 1.1, 0.3, std('#30353e'), 0, 0.55, -5.6); for (let r = 0; r < 9; r++) { box(80, 0.5, 0.95, std('#5a606b'), 0, 0.95 + r * 0.6, -6.6 - r * 0.95); for (let x = -34; x < 34; x += 0.6) if (R() < 0.92) pts.push([x + R() * 0.12, 1.2 + r * 0.6, -6.6 - r * 0.95, (R() - 0.5) * 0.4]); }
+    for (let i = 0; i < 12; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.9), cloth(['¡CAMPEONES!', String(club.name || 'CRACK FC').toUpperCase().slice(0, 18), 'DALE CAMPEÓN', 'DEL BARRIO AL CIELO'][i % 4], i % 2 ? c0 : '#15181f', '#ffffff')); p.position.set(-31 + i * 5.6, 0.55, -5.42); scene.add(p); }
+    const fansF = fans(pts, [c0, c1, c0]), figs = []; for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], i === 0 ? '#f2c200' : false); f.rf = 0; figs.push(f); }
+    const cup = cupModel(sp.design); cup.scale.setScalar(0.34); scene.add(cup); const conf = confetti(500, ['#f5c542', '#ffffff', c0], [-20, 20], 9, [-5, 4], 0.1), OX = [-2.6, -1.2, 0.6, -1.3, -2.9], OZ = [-0.9, 0.9, 0, -1.2, 0.7], V = 3.9;
+    return {
+      update(dt, t) {
+        const T = this.t, x = -13 + T * V, lead = figs[2]; fansF(t, 0.95); conf(dt);
+        figs.forEach((f, i) => { f.rx = x + OX[i] + Math.sin(T * 1.1 + i) * 0.25; f.rz = OZ[i] - 1.2; D.animFig(f, fake(i + (i === 2 ? 1 : 0), 8, V, 0, 0), t, dt); });
+        cup.position.set(lead.rx + 0.12, 2.02 + Math.abs(Math.sin(T * 8)) * 0.05, lead.rz); cup.rotation.y = T * 1.2;
+        for (const a of [lead.armL, lead.armR]) a.rotation.set(0, 0, 2.75);
+        if (T < 3.4) { cam.position.set(x + 4.4, 1.5, 4.4); cam.lookAt(x - 0.4, 1.35, -1.6); } else { cam.position.set(x - 1.5 + (T - 3.4) * 0.6, 3, 7.4); cam.lookAt(x - 0.6, 1.7, -3); }
+      },
+    };
+  },
+
   // ===== FOTO OFICIAL: 2 filas (atrás de pie, adelante agachados), cuenta 3-2-1 y flash =====
   photo(sp) {
     base('#a9cbe4', 130); sky(false); sun(-7, 13, 12, 13);
@@ -332,7 +371,7 @@ const BUILD = {
     ['CHULPI COLA', 'CRACK FC', 'ENCEBOLLADO TV', 'BANCO DEL BARRIO', String(club.name || 'CRACK FC').toUpperCase().slice(0, 18), 'CANGUIL TV', 'CHULPI COLA'].forEach((s, i) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1), cloth(s, ['#14305e', c0, '#1d5c34', '#15181f'][i % 4], '#ffffff')); p.position.set(-17.4 + i * 5.8, 0.55, -9.4); scene.add(p); box(5.7, 1.05, 0.12, std('#20242b'), -17.4 + i * 5.8, 0.52, -9.5); });
     const fansF = fans(pts, [c0, c1, c0]);
     const figs = [], looks = sp.looks || [], pos = [[-0.78, -0.85], [0, -0.95], [0.78, -0.85], [-0.62, 0.1], [0.62, 0.1]]; // atrás 3 abrazados, adelante 2 agachados
-    for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], i === 0 ? '#f2c200' : false); f.rx = pos[i][0]; f.rz = pos[i][1]; f.rf = Math.PI / 2 - pos[i][0] * 0.12; f.front = i >= 3; figs.push(f); }
+    for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], i === 0 ? '#f2c200' : false); f.rx = pos[i][0]; f.rz = pos[i][1]; f.rf = Math.PI / 2 - pos[i][0] * 0.12; f.front = i >= 3; f.pz = sp.poses ? sp.poses[i] | 0 : looks[i] ? looks[i].pose | 0 : 0; if (f.front && f.pz) { f.rx = Math.sign(f.rx) * 1.55; f.rz = -0.5; } figs.push(f); }
     let cup = null; if (sp.cup) { cup = cupModel(sp.design); cup.scale.setScalar(0.36); cup.position.set(0, 0.11, 0.45); cup.traverse((o) => { o.castShadow = true; }); scene.add(cup); }
     const ph = D.buildFigure({ jersey: '#3a3f47', jersey2: '#1b1d22', shorts: '#22252b', socks: '#111', pattern: 'liso', num: 0, crest: '', look: D.botLook(77) }); scene.add(ph.root); ph.rx = 2.5; ph.rz = 3.2; ph.rf = Math.atan2(-3.4, -2.5);
     const cb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.2), std('#15171a')); cb.position.set(0.3, 0.72, 0); ph.chest.add(cb); // cámara a la altura de los ojos
@@ -341,7 +380,7 @@ const BUILD = {
     return {
       update(dt, t) {
         fansF(t, 0.75);
-        figs.forEach((f, i) => { if (this.t > 3.45) move(f, [0, 10, 0, 14, 14][i], i * 3 + 1, t, dt, { off: i * 0.13, still: 1 }); else move(f, f.front ? 9 : 17, i === 3 ? 1 : i === 4 ? 0 : i, t, dt, { side: i === 0 ? 1 : i === 2 ? -1 : 0 }); });
+        figs.forEach((f, i) => { if (this.t > 3.45) move(f, [0, 10, 0, 14, 14][i], i * 3 + 1, t, dt, { off: i * 0.13, still: 1 }); else if (f.pz) move(f, [0, 8, 14, 11, 4][f.pz], i * 3, t, dt, { still: 1 }); else move(f, f.front ? 9 : 17, i === 3 ? 1 : i === 4 ? 0 : i, t, dt, { side: i === 0 ? 1 : i === 2 ? -1 : 0 }); });
         move(ph, 16, 90, t, dt);
         if (cup) cup.rotation.y = Math.sin(t) * 0.2;
         if (!shot && this.t >= 3.1) { shot = true; flashL.intensity = 0.8; try { if (sp.onSnap) { cam.position.set(0, 1.45, 5.2); cam.lookAt(0, 0.98, -0.5); D.present(scene, cam); sp.onSnap(D.renderer.domElement.toDataURL('image/jpeg', 0.88)); } } catch { /* */ } flashL.intensity = 3.5; }

@@ -245,6 +245,12 @@ function mkPost() {
   return { quad, sc, cam, main: rt({ depthBuffer: true, samples: msaa }), a: rt(), b: rt(), bright, blur, fin, w: 0, h: 0 };
 }
 const sz = new THREE.Vector2();
+// prepara los programas de la tarjeta gráfica sin trabar la página (se usa en la pantalla de carga)
+export async function precompile(renderer, scene, camera, allow) {
+  const old = renderer.getRenderTarget(); let p = null;
+  try { if (allow && cur !== 'off') { if (!post) post = mkPost(); renderer.setRenderTarget(post.main); } p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(old); }
+  await p;
+}
 export function present(renderer, scene, camera, allow = true) {
   // la pantalla ya no se suaviza dos veces: con filtro lo hace 'main'; en baja, el propio lienzo
   const plain = cur === 'off'; if (!allow || (plain && renderer.getContext().getContextAttributes().antialias)) { renderer.info.autoReset = true; renderer.render(scene, camera); return; }

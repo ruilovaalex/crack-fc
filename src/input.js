@@ -4,11 +4,12 @@
 export const ACTIONS = [
   ['up', 'Arriba'], ['down', 'Abajo'], ['left', 'Izquierda'], ['right', 'Derecha'],
   ['run', 'Correr / Presión'], ['shoot', 'Tiro / Despeje'], ['pass', 'Pase / Barrida'], ['drib', 'Regate'],
+  ['ask', 'Pedir desmarque'],
   ['cam', 'Cambiar cámara'], ['food', 'Encebollado (medio tiempo)'],
 ];
 export const DEFAULT_BINDS = {
   up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-  run: ['ShiftLeft', 'ShiftRight'], shoot: ['Space'], pass: ['KeyS'], drib: ['KeyD'], cam: ['KeyC'], food: ['KeyE'],
+  run: ['ShiftLeft', 'ShiftRight'], shoot: ['Space'], pass: ['KeyS'], drib: ['KeyD'], cam: ['KeyC'], food: ['KeyE'], ask: ['KeyQ'],
 };
 const RESERVED = ['Escape', 'Enter', 'KeyM', 'Tab', 'F5', 'F11', 'F12'];
 const KSTORE = 'crackfc.keys';
@@ -18,6 +19,7 @@ function loadBinds() {
   try {
     const o = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(KSTORE)) || 'null');
     if (o && typeof o === 'object') for (const [a] of ACTIONS) if (Array.isArray(o[a])) { const v = o[a].filter((c) => typeof c === 'string' && c.length < 30 && !RESERVED.includes(c)).slice(0, 2); if (v.length) b[a] = v; }
+    for (const [a] of ACTIONS) if (a !== 'ask' && b[a].includes('KeyQ') && !(o && o.ask)) b.ask = []; // si ya usabas la Q, sigue siendo tuya
   } catch { /* teclas por defecto */ }
   return b;
 }
@@ -50,7 +52,7 @@ export function keyLabel(code) {
 export const keysOf = (a) => (binds[a] && binds[a].length ? binds[a].map(keyLabel).join(' / ') : '— sin tecla —');
 
 const keys = {};
-const st = { shN: 0, paN: 0, drN: 0 };
+const st = { shN: 0, paN: 0, drN: 0, ruN: 0 };
 let onKey = null, capture = null;
 export function setKeyHandler(fn) { onKey = fn; }
 // la pantalla de configurar teclas captura la siguiente tecla
@@ -68,6 +70,7 @@ addEventListener('keydown', (e) => {
     if (a === 'shoot' && !down('shoot')) st.shN++;
     if (a === 'pass' && !down('pass')) st.paN++;
     if (a === 'drib' && !down('drib')) st.drN++;
+    if (a === 'ask' && !down('ask')) st.ruN++;
   }
   keys[e.code] = true;
   if (!e.repeat && onKey) onKey(e.code, e, a);
@@ -83,7 +86,7 @@ export function readInput() {
   return {
     x, z, sp: down('run') ? 1 : 0,
     sh: down('shoot') ? 1 : 0, pa: down('pass') ? 1 : 0, dr: down('drib') ? 1 : 0,
-    shN: st.shN, paN: st.paN, drN: st.drN,
+    shN: st.shN, paN: st.paN, drN: st.drN, ruN: st.ruN,
   };
 }
 // Copia segura de una entrada que llega por la red (el anfitrión no confía en nada).
@@ -92,5 +95,5 @@ export function cleanInput(d, prev) {
   let x = Math.max(-1, Math.min(1, num(d.x))), z = Math.max(-1, Math.min(1, num(d.z)));
   const n = Math.hypot(x, z); if (n > 1) { x /= n; z /= n; }
   const cnt = (v, p) => { v = Math.floor(num(v)); return v >= p && v - p < 1000 ? v : p; };
-  return { x, z, sp: d.sp ? 1 : 0, sh: d.sh ? 1 : 0, pa: d.pa ? 1 : 0, dr: d.dr ? 1 : 0, shN: cnt(d.shN, prev.shN || 0), paN: cnt(d.paN, prev.paN || 0), drN: cnt(d.drN, prev.drN || 0) };
+  return { x, z, sp: d.sp ? 1 : 0, sh: d.sh ? 1 : 0, pa: d.pa ? 1 : 0, dr: d.dr ? 1 : 0, shN: cnt(d.shN, prev.shN || 0), paN: cnt(d.paN, prev.paN || 0), drN: cnt(d.drN, prev.drN || 0), ruN: cnt(d.ruN, prev.ruN || 0) };
 }

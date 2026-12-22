@@ -20,6 +20,7 @@
 | **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuesta stamina; si no tocas balón es falta) |
 | **Shift** | **Correr** | **Presión**: vas solo encima del rival que lleva el balón |
 | **D** | **Regate** | — |
+| **Q** | **Pedir que un compañero pique al espacio** | — |
 | C | Cambiar cámara | |
 
 **Barrida:** la 2ª falta es amarilla. La 4ª es roja, y ese jugador **ya no puede barrer** en todo el partido.
@@ -66,6 +67,14 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.
 
 ## Novedades
+
+### Versión 1.2 (para probar)
+- **Retos** en el menú: seis entrenamientos con medallas, desafío del día y partido leyenda.
+- **Clásico** contra tu rival de siempre, y camiseta y escudo propios en la pestaña Club.
+- **Q** pide a un compañero que pique. Cerca del rival, si te quedas quieto o retrocedes, tu jugador lo mira de frente. Si un pase te pasa cerca, puedes cortarlo.
+- Choques con peso, la red cede con el tiro y el balón rebota en los jugadores caídos.
+- Animaciones nuevas: pases, tiros, taco, caídas, cansancio, arquero y reclamos.
+- Mini cinemáticas de bronca, perro, dron, VAR, tarjetas y final. La calidad baja sola si la PC no alcanza.
 
 ### Estilo PS2 (diciembre 2026)
 - Jugadores, público, estadios, bus, calle y túnel con el mismo estilo. Menús y marcador nuevos: el menú también se maneja con las flechas y Enter.

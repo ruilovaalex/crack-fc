@@ -2,6 +2,7 @@
 // Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
 import { sanitizeExtras, settleAfterMatch } from './events.js';
 import { fanWall } from './wall.js';
+import { sanitizeBadge } from './crest.js';
 import { makeRng, clamp } from '../sim/const.js';
 import { POOLS, ALL_TEAMS, STAGES, PAPERS, teamById } from '../data/teams.js';
 
@@ -103,7 +104,14 @@ export function shopAction(c, key, id, act) {
 /* ---------- perfiles de jugador ---------- */
 // Cualquier nombre: letras, números, emojis y símbolos. Solo se quitan caracteres invisibles/de control
 // y < > & " ' ` (para que nunca rompan la pantalla).
-export const KIT_PATTERNS = ['liso', 'rayas', 'franja', 'aros', 'mitades', 'hombros'];
+export const KIT_PATTERNS = ['liso', 'rayas', 'franja', 'aros', 'mitades', 'hombros', 'cuadros', 'uve', 'degradado', 'rayitas'];
+export const PATTERN_LBL = { liso: 'Lisa', rayas: 'Rayas', franja: 'Franja', aros: 'Aros', mitades: 'Mitades', hombros: 'Hombros', cuadros: 'Cuadros', uve: 'Uve', degradado: 'Degradado', rayitas: 'Rayitas' };
+export function setClubLook(c, o) { // camiseta y escudo propios
+  const hx = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+  if (o.colors) c.club.colors = [hx(o.colors[0], c.club.colors[0]), hx(o.colors[1], c.club.colors[1])];
+  if (KIT_PATTERNS.includes(o.pattern)) c.club.pattern = o.pattern;
+  if (o.badge !== undefined) c.club.badge = sanitizeBadge(o.badge);
+}
 export function sanitizeName(s, max = 20) {
   const t = [...String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Cf}<>&"'`\u2028\u2029]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
   return t || 'JUGADOR';
@@ -127,9 +135,13 @@ export function sanitizeLook(l = {}) {
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
   const int = (v, a, b, d) => (Number.isFinite(+v) ? clamp(Math.round(+v), a, b) : d);
   return {
-    skin: hex(l.skin, '#c68642'), hair: int(l.hair, 0, 11, 1), hairC: hex(l.hairC, '#1a1a1a'),
-    body: int(l.body, 0, 2, 1), height: int(l.height, 0, 2, 1), beard: int(l.beard, 0, 3, 0),
-    boots: hex(l.boots, '#111111'), acc: int(l.acc, 0, 4, 0), sleeve: int(l.sleeve, 0, 1, 0), celeb: int(l.celeb, 0, 5, 0),
+    skin: hex(l.skin, '#c68642'), hair: int(l.hair, 0, 13, 1), hairC: hex(l.hairC, '#1a1a1a'),
+    body: int(l.body, 0, 2, 1), height: int(l.height, 0, 2, 1), beard: int(l.beard, 0, 6, 0),
+    boots: hex(l.boots, '#111111'), acc: int(l.acc, 0, 4, 0), sleeve: int(l.sleeve, 0, 1, 0), celeb: int(l.celeb, 0, 30, 0),
+    // detalles de la etapa 3 (los que no existían antes toman el valor de siempre)
+    tall: int(l.tall, 0, 100, int(l.height, 0, 2, 1) * 50), wide: int(l.wide, 0, 100, int(l.body, 0, 2, 1) * 50), mus: int(l.mus, 0, 100, 50), legs: int(l.legs, 0, 100, 50),
+    face: int(l.face, 0, 4, 0), nose: int(l.nose, 0, 4, 0), brow: int(l.brow, 0, 4, 0), eyes: int(l.eyes, 0, 3, 0), eyeC: hex(l.eyeC, '#3b2212'), mouth: int(l.mouth, 0, 3, 0), mark: int(l.mark, 0, 4, 0),
+    tat: int(l.tat, 0, 3, 0), tatS: int(l.tatS, 0, 2, 0), sock: int(l.sock, 0, 1, 0), tuck: int(l.tuck, 0, 1, 0), run: int(l.run, 0, 4, 0), pose: int(l.pose, 0, 4, 0),
     shoe: int(l.shoe, 0, 6, 0), band: int(l.band, 0, 5, 0), glove: int(l.glove, 0, 4, 0), wrist: int(l.wrist, 0, 3, 0), chain: int(l.chain, 0, 1, 0),
   };
 }
@@ -186,6 +198,8 @@ export function startTour(c) {
   const owed = Object.keys(c.rivalry || {}).filter((id) => { const v = c.rivalry[id]; return v.lost > v.won && pool.some((t) => t.id === id) && !rivals.includes(id); })
     .sort((a, b) => (c.rivalry[b].lost - c.rivalry[b].won) - (c.rivalry[a].lost - c.rivalry[a].won));
   if (owed.length && rivals.length) rivals[Math.min(rivals.length - 1, nGroup > 0 ? nGroup - 1 : rivals.length - 1)] = owed[0];
+  // el rival de toda la vida vuelve en cada torneo con fase de grupos: EL CLÁSICO
+  if (c.classic && nGroup >= 2 && nGroup < 99 && teamById(c.classic) && !rivals.includes(c.classic)) rivals[0] = c.classic;
   c.season = c.season && c.season.stage === c.stage && c.season.attempt === attempt ? c.season : { stage: c.stage, attempt, st: {} };
   // en la eliminatoria, los rivales más fuertes del sorteo al final
   const g = rivals.slice(0, nGroup);
@@ -233,8 +247,11 @@ export function nextFixture(c) {
   const ko = !st.legend && T.idx >= nGroup;
   const round = st.legend ? `Leyenda · partido ${c.legend.played + 1}` : ko ? st.ko[T.idx - st.group] : `Fecha ${T.idx + 1} de ${st.group}`;
   const rv = rivalryOf(c, rival.id);
-  const lv = (st.legend ? Math.min(11, 9.5 + c.legend.streak * 0.1) : rival.lv) + (rv.revenge ? 0.4 : 0);
-  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx, rivalry: rv };
+  const classic = !!c.classic && rival.id === c.classic && rv.lost + rv.won + (rv.drawn | 0) > 0;
+  // el rival clásico crece a la par de ustedes: juega al nivel de los demás del torneo
+  const base = classic && !st.legend ? Math.max(rival.lv, T.rivals.filter((id) => id !== c.classic).reduce((s, id) => s + ((teamById(id) || rival).lv), 0) / Math.max(1, T.rivals.filter((id) => id !== c.classic).length)) : rival.lv;
+  const lv = (st.legend ? Math.min(11, 9.5 + c.legend.streak * 0.1) : base) + (rv.revenge ? 0.4 : 0);
+  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx, rivalry: rv, classic };
 }
 
 // Puntos e info rápida del torneo actual para la pantalla
@@ -340,8 +357,9 @@ export function recordResult(c, res) {
   const rvBefore = rivalryOf(c, rival.id);
   if (!win && !draw) { const v = c.rivalry[rival.id] || (c.rivalry[rival.id] = { lost: 0, won: 0 }); v.lost++; }
   else if (win && c.rivalry[rival.id]) c.rivalry[rival.id].won++;
+  if (!c.classic && (!win && !draw || c.matchNo >= 2)) { c.classic = rival.id; if (!c.rivalry[rival.id]) c.rivalry[rival.id] = { lost: 0, won: win ? 1 : 0 }; }
   const revengeDone = win && rvBefore.revenge;
-  const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1) + (revengeDone ? 60 * (c.stage + 1) : 0);
+  const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1) + (revengeDone ? 60 * (c.stage + 1) : 0) + (win && fx.classic ? 90 * (c.stage + 1) : 0);
   c.money += money;
   let settle = null;
   try { settle = settleAfterMatch(c, res, win, draw); } catch { settle = null; }
@@ -443,6 +461,8 @@ export function validateCareer(o) {
     if (!o || typeof o !== 'object' || o.v !== SAVE_VERSION) return null;
     if (!o.club || typeof o.club.name !== 'string' || !Array.isArray(o.club.colors)) return null;
     if (!KIT_PATTERNS.includes(o.club.pattern)) o.club.pattern = 'liso';
+    o.club.badge = sanitizeBadge(o.club.badge);
+    if (!teamById(o.classic)) o.classic = null;
     if (!Number.isInteger(o.stage) || o.stage < 0 || o.stage >= STAGES.length) return null;
     if (!o.tour || !Array.isArray(o.tour.rivals) || !Number.isInteger(o.tour.idx)) return null;
     if (o.tour.rivals.some((id) => !teamById(id))) return null;

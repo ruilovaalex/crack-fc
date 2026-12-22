@@ -3,7 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#04101f">
 <title>CRACK FC Carrera</title>
+<style>
+  body { margin: 0; background: #04101f; }
+  .ld { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 6vw 9vh; color: #fff; overflow: hidden; font-family: Bahnschrift, 'Arial Narrow', Arial, sans-serif; font-stretch: 80%;
+    background: linear-gradient(100deg, transparent 58%, rgba(225,29,72,.85) 58.2%, rgba(225,29,72,.85) 59.4%, #ffd62e 59.6%, #ffd62e 60.6%, transparent 60.8%), repeating-linear-gradient(100deg, rgba(255,255,255,.025) 0 40px, transparent 40px 80px), linear-gradient(160deg, #0b2a4d, #04101f 65%); transition: opacity .35s; }
+  .ld.out { opacity: 0; pointer-events: none; }
+  .ld .lt { font-size: clamp(44px, 9vw, 110px); font-weight: 700; font-style: italic; line-height: .95; text-shadow: 3px 4px 0 #e11d48; }
+  .ld .ls { font-size: clamp(14px, 2vw, 22px); font-weight: 700; font-style: italic; letter-spacing: 3px; color: #ffd62e; margin: 6px 0 auto; padding-bottom: 5vh; }
+  .ld .lm { display: flex; justify-content: space-between; gap: 20px; font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+  .ld .lm b { color: #ffd62e; font-size: 22px; font-style: italic; }
+  .ld .lb { height: 16px; background: rgba(0,0,0,.55); border: 1px solid #3b6c9e; transform: skewX(-18deg); overflow: hidden; }
+  .ld .lb i { display: block; height: 100%; width: 0; background: linear-gradient(180deg, #fff3b0, #ffd62e 48%, #f0a30a 52%, #ffc62b); transition: width .18s linear; }
+  .ld .lk { min-height: 22px; margin-top: 12px; font-size: 15px; color: #b9d2ec; }
+  .ld button { font: 700 18px Bahnschrift, Arial; padding: 9px 26px; margin-top: 10px; cursor: pointer; background: #ffd62e; border: 0; }
+</style>
 <link rel="stylesheet" href="src/ui/style.css">
 <link rel="stylesheet" href="src/ui/ps2.css">
 </head>
@@ -15,16 +30,49 @@
 <div id="toast"></div>
 <div id="news" class="hide"></div>
 <div id="err" class="hide"></div>
-<div id="boot">Cargando CRACK FC…</div>
+<div id="boot" class="ld"><div class="lt">CRACK FC</div><div class="ls">CARRERA CON AMIGOS</div><div class="lm"><span id="bTxt">Preparando…</span><b id="bPct">0%</b></div><div class="lb"><i id="bBar"></i></div><div class="lk" id="bKB"></div></div>
 <script>
   // Si algo revienta antes de que cargue el juego, que no quede pantalla en blanco.
   window.__bootErr = function (m) {
-    var b = document.getElementById('boot');
-    b.innerHTML = '⚠️ No se pudo cargar el juego.<br><small>' + String(m).replace(/</g, '&lt;') + '</small><br><button onclick="location.reload()">Reintentar</button>';
+    var b = document.getElementById('boot'); if (!b) return;
+    b.innerHTML = '<div class="lt">CRACK FC</div><div class="ls">NO SE PUDO CARGAR</div><div>' + String(m).replace(/</g, '&lt;') + '</div><div><button onclick="location.reload()">Reintentar</button></div>';
   };
   window.addEventListener('error', function (e) { if (!window.__booted) window.__bootErr(e.message || e); });
+  window.__bootP = function (p, t, k) { var $ = function (i) { return document.getElementById(i); }; if (!$('bBar')) return; $('bBar').style.width = (p * 100).toFixed(1) + '%'; $('bPct').textContent = Math.round(p * 100) + '%'; if (t) $('bTxt').textContent = t; if (k !== undefined) $('bKB').textContent = k; };
 </script>
-<script src="vendor/peerjs.min.js"></script>
-<script type="module" src="src/main.js"></script>
+<script type="module">
+  // 1) descarga con barra real  2) comprueba cada archivo y guarda la versión completa  3) arranca el juego
+  const P = window.__bootP, local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.search.includes('sw=1');
+  const url = (f) => new URL(f, location.href.split(/[?#]/)[0]).href, wait = (ms) => new Promise((r) => setTimeout(r, ms)), nextTry = (fn) => fn().catch(() => wait(600).then(fn));
+  const boot = async () => {
+    let man = null; try { man = await Promise.race([nextTry(async () => (await fetch(url('files.json'), { cache: 'no-cache' })).json()), wait(7000)]); } catch { /* sin lista: se carga directo */ }
+    if (man && Array.isArray(man.files)) {
+      window.__build = man.v; const total = man.files.reduce((a, f) => a + f[1], 0), kb = (n) => (n / 1048576).toFixed(1) + ' MB'; let got = 0, ok = true, fresh = 0;
+      const prog = () => P(0.75 * Math.min(1, got / total), fresh ? 'Descargando el juego…' : 'Abriendo el juego…', fresh ? kb(got) + ' de ' + kb(total) : '');
+      let cache = null, old = []; if (!local && 'caches' in window) { try { cache = await caches.open('crackfc-' + man.v); for (const n of await caches.keys()) if (/^crackfc-/.test(n) && n !== 'crackfc-meta' && n !== 'crackfc-' + man.v) old.push(await caches.open(n)); } catch { cache = null; } }
+      const hash = async (b) => (window.crypto && crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16) : null);
+      const one = async ([f, n, h]) => {
+        const u = url(f);
+        try {
+          if (cache) {
+            if (await cache.match(u)) { got += n; prog(); return; }
+            for (const c of old) { const r = await c.match(u); if (r && await hash(await r.clone().arrayBuffer()) === h) { await cache.put(u, r); got += n; prog(); return; } } // no cambió desde la versión anterior
+          }
+          fresh++; let b = null;
+          for (const q of ['', '?v=' + h]) { const r = await nextTry(() => fetch(u + q, { cache: 'no-cache' })); if (!r.ok) throw new Error(r.status); b = await r.arrayBuffer(); if (local || !h || (await hash(b) ?? h) === h) break; b = q ? null : b; }
+          if (!b) { ok = false; } else if (cache) await cache.put(u, new Response(b, { headers: { 'Content-Type': /\.js$/.test(f) ? 'text/javascript; charset=utf-8' : /\.css$/.test(f) ? 'text/css; charset=utf-8' : /\.mp3$/.test(f) ? 'audio/mpeg' : 'application/octet-stream' } }));
+        } catch { ok = false; }
+        got += n; prog();
+      };
+      const q = man.files.slice(); await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await one(q.shift()); }));
+      if (cache && ok) { try { await (await caches.open('crackfc-meta')).put(url('__activa'), new Response(man.v)); for (const n of await caches.keys()) if (/^crackfc-/.test(n) && n !== 'crackfc-meta' && n !== 'crackfc-' + man.v) await caches.delete(n); } catch { /* */ } }
+    }
+    if (!local && 'serviceWorker' in navigator) { try { await Promise.race([(async () => { await navigator.serviceWorker.register('sw.js'); const r = await navigator.serviceWorker.ready; r.active && r.active.postMessage('activa'); if (!navigator.serviceWorker.controller) await new Promise((k) => navigator.serviceWorker.addEventListener('controllerchange', k, { once: true })); })(), wait(2500)]); } catch { /* sin guardado, igual funciona */ } }
+    P(0.8, 'Calentando motores…', '');
+    await new Promise((k, no) => { const s = document.createElement('script'); s.src = 'vendor/peerjs.min.js'; s.onload = k; s.onerror = k; document.head.appendChild(s); });
+    await import(url('src/main.js'));
+  };
+  boot().catch((e) => window.__bootErr(e && e.message || e));
+</script>
 </body>
 </html>

@@ -12,7 +12,7 @@ function loadAll() {
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
       .then((ab) => AC.decodeAudioData(ab))
       .then((b) => { BUF[n] = b; if (n === 'amb') startAmb(); })
-      .catch(() => { /* se queda el sintetizado */ });
+      .catch(() => { BAD.add(n); /* se queda el sintetizado */ });
   }
 }
 // ambiente del estadio en bucle (reemplaza el ruido sintetizado cuando carga)
@@ -24,6 +24,7 @@ function startAmb() {
     crowdG.gain.setValueAtTime(AMB_BASE * vol, AC.currentTime);
   } catch { /* */ }
 }
+export const audioReady = () => !AC || FILES.every((n) => BUF[n] || BAD.has(n)); const BAD = new Set();
 export function audioInit() {
   if (!AC) {
     try {

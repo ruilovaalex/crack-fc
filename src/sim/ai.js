@@ -63,6 +63,7 @@ export function botThink(m, p, dt) {
   const carrier = b.owner >= 0 ? m.P[b.owner] : null;
   if (carrier === p) { withBall(m, p, s); return; }
   if (!carrier && airPlay(m, p, s)) return;
+  if (p.runT > 0 && p.runTo && (!carrier || carrier.t === p.t)) { setMove(p, p.runTo[0], p.runTo[1], true, 0.8); return; } // le pidieron que pique
   if (carrier && carrier.t === p.t) { shape(m, p, s, true); return; }
   if (isChaser(m, p)) { chase(m, p, s, carrier); return; }
   shape(m, p, s, false);

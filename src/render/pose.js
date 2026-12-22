@@ -117,6 +117,58 @@ const MOVES = {
   // 16 FOTÓGRAFO, 17 ABRAZADOS para la foto (side: lado con el brazo libre)
   16(f, T, n) { const b = stand(f, T); hips(f, 0, -0.07, 0, 0, 0, -0.06); foot(f, -1, 0.12, 0, -0.13, 0, 0.2); foot(f, 1, -0.12, 0, 0.13, 0, -0.2); spine(f, 0, 0, -0.05 + b * 0.006); look(f, 0, 0, -0.02); for (const s of [-1, 1]) hand(f, s, 0.29, 0.2, -0.1, -0.1, -1, 0.6); },
   17(f, T, n, o) { const b = stand(f, T); look(f, 0, 0, 0.05); for (const s of [-1, 1]) if (s === o.side) { if (s < 0) hand(f, s, 0.13, -0.42, -0.02, -0.7, 0, 0.9); else hand(f, s, 0.05, -0.55, 0.1); } else hand(f, s, -0.12, 0.03 + b * 0.004, 0.42, -0.4, -1, 0.3); },
+  // 18 GIRO: corre el aire, gira en el salto y cae plantado con los brazos abajo
+  18(f, T, n) {
+    const u = T * 1.05, j = hop(f, Math.min(1.1, u), 0.5, 0, 0), e = sm(0.3, 0.84, u), k = sm(0.8, 0.95, u), b = Math.sin(T * 2.2) * 0.012; sway(f, 0, 0, 0, e * 2 * PI);
+    if (k > 0) { hips(f, 0, -0.1 * k + b, 0, 0, 0, 0.05 * k); for (const s of [-1, 1]) foot(f, s, 0, 0, s * mix(0.14, 0.3, k), 0, -s * 0.35 * k); spine(f, 0, 0, 0.16 * k + b); look(f, 0, 0, 0.2 * k); }
+    for (const s of [-1, 1]) hand(f, s, mix(mix(0.1, -0.02, j.up), -0.16, k), mix(mix(-0.5, 0.5, j.up), -0.5, k), mix(0.14, 0.26, k), -0.5, -0.2, 0.8);
+  },
+  // 19 ARQUERO: tensa el arco y suelta la flecha
+  19(f, T, n) {
+    const P = 2.1, u = T % P, dr = sm(0.15, 0.95, u) * (1 - sm(1.12, 1.18, u)), re = sm(1.12, 1.2, u) * (1 - sm(1.7, 2.1, u)); stand(f, T); hips(f, -0.04 * dr, -0.1, 0, 0, 0.75, 0.04 * dr); foot(f, -1, 0.24, 0, -0.1, 0, 0.15); foot(f, 1, -0.24, 0, 0.12, 0, -0.7);
+    spine(f, 0, 0.35, 0.06 * dr); look(f, 0, -0.95, 0.12); hand(f, -1, 0.3, 0.2, 0.44, -0.2, -1, 0.3); hand(f, 1, mix(0.28, -0.02, dr) - 0.1 * re, 0.16, mix(-0.4, 0.06, dr) + 0.16 * re, -0.5, 0.2, 1);
+  },
+  // 20 BEBÉ: mece los brazos de lado a lado
+  20(f, T, n) { const w = Math.sin(T * 3.1); stand(f, T); hips(f, 0, -0.05 - 0.02 * Math.abs(w), w * 0.07, -w * 0.1, w * 0.12, -0.02); foot(f, -1, 0.02, 0, -0.16, 0, 0.2); foot(f, 1, -0.02, 0, 0.16, 0, -0.2); spine(f, w * 0.16, w * 0.3, -0.06); look(f, -w * 0.08, w * 0.1, -0.28); hand(f, -1, 0.3, -0.2 + 0.05 * w, -0.14, -0.2, -0.8, 0.8); hand(f, 1, 0.24, -0.25 - 0.05 * w, -0.16, -0.2, -0.8, 0.8); },
+  // 21 CORAZÓN con las manos sobre el pecho y luego arriba
+  21(f, T, n) { const P = 3, u = T % P, k = back((u - 0.5) / 0.5) * (1 - sm(2.6, 3, u)), pu = Math.max(0, Math.sin(T * 7)) * 0.02; stand(f, T); spine(f, 0, 0, 0.02 + 0.1 * k); look(f, 0, 0, 0.18 * k); for (const s of [-1, 1]) hand(f, s, 0.28 + pu, mix(-0.12, 0.36, k), -0.15 + pu, -0.1, mix(-1, -0.4, k), 1); },
+  // 22 REVERENCIA: un brazo a la barriga, saluda al público agachándose
+  22(f, T, n) { const P = 2.6, u = T % P, k = sm(0.25, 0.85, u) * (1 - sm(1.4, 2.1, u)), s = Math.floor(T / P) % 2 ? -1 : 1; stand(f, T); hips(f, -0.12 * k, -0.06 * k, 0, 0, 0, -0.62 * k); foot(f, -s, 0.12, 0, -s * 0.12); foot(f, s, -0.16, 0, s * 0.14, 0, -s * 0.4); spine(f, 0, 0, -0.3 * k); look(f, 0, 0, -0.2 * k + 0.08); hand(f, s, mix(0.08, 0.2, k), mix(-0.5, -0.24, k), mix(0.12, -0.2, k), -0.3, -0.7, 0.8); hand(f, -s, mix(0.05, -0.12, k), mix(-0.5, 0.02, k), mix(0.14, 0.5, k), -0.4, -0.6, 0.6); },
+  // ===== BRONCA (T = segundos de pelea) =====
+  // 23 el que empieza, 24 el que responde
+  23(f, T, n, o) {
+    const me = o.b ? 1 : 0, bump = (a, b, c) => sm(a, b, T) * (1 - sm(b, c, T)), sh = me ? bump(1.62, 1.84, 2.15) : bump(0.92, 1.12, 1.45), hit = me ? bump(1.08, 1.24, 1.7) : bump(1.8, 1.96, 2.4), gr = sm(2.35, 2.65, T) * (1 - sm(3.75, 4.1, T)), he = sm(3.9, 4.3, T);
+    const w = Math.sin(T * 13 + me * 2), tg = Math.sin(T * 7.5 + me * PI) * gr, yell = Math.max(0, Math.sin(T * 9 + me * 1.7)) * (1 - gr * 0.5), card = sm(me ? 5.35 : 4.7, me ? 5.6 : 4.95, T);
+    hips(f, 0.05 + 0.12 * sh - 0.14 * hit + 0.05 * tg - 0.06 * he, -0.05 - 0.07 * sh - 0.05 * gr - 0.03 * hit, 0.03 * tg, 0.08 * tg, 0.12 * tg, -0.05 - 0.26 * sh + 0.36 * hit - 0.12 * gr + 0.05 * he);
+    foot(f, -1, 0.14 + 0.1 * sh - 0.16 * hit, 0.05 * hit, -0.13, 0, 0.2); foot(f, 1, -0.16 - 0.05 * sh - 0.1 * hit + 0.12 * gr, 0, 0.14, -0.25 * sh, -0.3);
+    spine(f, 0.1 * tg, 0.25 * tg, 0.08 - 0.12 * sh + 0.12 * hit + 0.05 * yell); look(f, 0, -0.1 * tg, -0.12 - 0.12 * yell + 0.25 * hit);
+    for (const s of [-1, 1]) {
+      let x = 0.02, y = -0.5 + 0.02 * w, z = 0.24; // brazos abiertos y pecho afuera
+      x = mix(x, 0.52, sh); y = mix(y, -0.03, sh); z = mix(z, 0.12, sh); x = mix(x, 0.2, hit); y = mix(y, 0.1, hit); z = mix(z, 0.42, hit);
+      x = mix(x, 0.4 + 0.05 * tg * s, gr); y = mix(y, -0.12 + 0.04 * w, gr); z = mix(z, 0.08, gr);
+      const jab = Math.max(0, Math.sin(T * 8)) * 0.1; if (s > 0) { x = mix(x, 0.46 + jab, he * (1 - card)); y = mix(y, 0.08 + jab * 0.3, he * (1 - card)); z = mix(z, 0.05, he * (1 - card)); } else { x = mix(x, 0.22, he * (1 - card)); y = mix(y, -0.3, he * (1 - card)); }
+      x = mix(x, me ? 0.12 : 0.05, card); y = mix(y, me ? -0.12 : 0.3, card); z = mix(z, me ? 0.42 : -0.1, card); // «¿y yo qué hice?» / manos a la cabeza
+      hand(f, s, x, y, z, -0.4, -0.7, 0.7);
+    }
+  },
+  24(f, T, n, o) { MOVES[23](f, T, n, { b: 1 }); },
+  // 25 lo agarra por la espalda, 26 pide calma, 27 manos a la cabeza, 28 manos en la cintura mirando, 29 se ríe y señala
+  25(f, T, n) { const w = Math.sin(T * 6 + n); hips(f, -0.08, -0.1, 0.02 * w, 0, 0.05 * w, 0.12); foot(f, -1, 0.16, 0, -0.17, 0, 0.2); foot(f, 1, -0.22, 0, 0.17, 0, -0.3); spine(f, 0, 0.08 * w, 0.02); look(f, 0.15, 0.25, 0); hand(f, -1, 0.44, -0.1, -0.08, -0.2, -0.6, 1); hand(f, 1, 0.42, -0.2, -0.06, -0.2, -0.6, 1); },
+  26(f, T, n) { stand(f, T); hips(f, 0.03, -0.08, 0, 0, 0, -0.08); foot(f, -1, 0.12, 0, -0.14, 0, 0.2); foot(f, 1, -0.14, 0, 0.14, 0, -0.2); const w = Math.sin(T * 5 + n) * 0.07; spine(f, 0, 0, -0.03); look(f, 0, Math.sin(T * 1.7 + n) * 0.3, 0); for (const s of [-1, 1]) hand(f, s, 0.44, -0.1 + w, 0.12, -0.4, -0.5, 0.9); },
+  27(f, T, n) { const b = stand(f, T); spine(f, 0, 0, 0.06); look(f, 0, Math.sin(T * 0.9 + n) * 0.2, 0.05); for (const s of [-1, 1]) hand(f, s, 0.03, 0.31 + b * 0.005, -0.1, -0.1, 0.1, 1); },
+  28(f, T, n) { const b = stand(f, T); look(f, 0, Math.sin(T * 0.5 + n) * 0.15, 0); for (const s of [-1, 1]) hand(f, s, 0.03, -0.42 + b * 0.005, 0.0, -0.5, 0, 1); },
+  29(f, T, n) { const h = Math.abs(Math.sin(T * 8 + n)) * 0.05, k = 0.5 + 0.5 * Math.sin(T * 0.9 + n); stand(f, T); hips(f, -0.05, -0.08 - h, 0, 0, 0, -0.18 * k); foot(f, -1, 0.06, 0, -0.14, 0, 0.2); foot(f, 1, -0.06, 0, 0.14, 0, -0.2); spine(f, 0, 0, -0.1 * k + h); look(f, 0, 0, 0.12 * k); hand(f, 1, 0.5, 0.06 + h, 0.06, -0.4, -0.6, 0.6); hand(f, -1, 0.17, -0.3 + h, -0.12, -0.3, -0.7, 0.8); },
+  // 30 ABRAZO apretado, 31 ÁRBITRO: pita, separa y muestra, 32 mano al oído y dibuja la pantalla del VAR, 33 reclama a los gritos
+  30(f, T, n) { const w = Math.sin(T * 2.2 + n) * 0.05; stand(f, T); hips(f, 0.05, -0.03, w, -w, 0, -0.07); foot(f, -1, 0.03, 0, -0.11); foot(f, 1, -0.05, n % 2 ? 0.05 : 0, 0.11, n % 2 ? -0.4 : 0); spine(f, w, 0, -0.05); look(f, 0.2 * (n % 2 ? 1 : -1), 0.2, 0.05); hand(f, -1, 0.4, 0.05, -0.12, -0.1, -0.5, 1); hand(f, 1, 0.38, -0.1, -0.1, -0.1, -0.5, 1); },
+  31(f, T, n) { const wh = 1 - sm(1.7, 2.1, T), sp = sm(2.1, 2.5, T) * (1 - sm(4.1, 4.4, T)), c = sm(4.4, 4.7, T); stand(f, T); foot(f, -1, 0.1, 0, -0.15, 0, 0.2); foot(f, 1, -0.1, 0, 0.15, 0, -0.2); spine(f, 0, 0, 0.05 * wh); look(f, 0, 0, 0.02); hand(f, 1, mix(mix(0.05, 0.2, wh), 0.12, c), mix(mix(mix(-0.5, 0.17, wh), 0.02, sp), 0.57, c), mix(mix(mix(0.1, -0.2, wh), 0.54, sp), 0.06, c), -0.4, -0.7, 0.7); hand(f, -1, mix(0.06, 0.14, c), mix(mix(-0.5, 0.02, sp), -0.3, c), mix(0.12, 0.54, sp), -0.4, -0.7, 0.7); },
+  32(f, T, n) { const k = sm(1.5, 1.8, T), a = (T - 1.8) * 4.2, q = k * (T > 1.8 && a < 2 * PI ? 1 : 0); stand(f, T); look(f, 0.1 * (1 - k), 0.15 * (1 - k), 0); hand(f, 1, mix(0.06, 0.44, k), mix(0.24, 0.05 + 0.18 * Math.sin(a) * q, k), mix(-0.02, 0.05 + 0.2 * Math.cos(a) * q, k), -0.4, -0.5, 0.9); hand(f, -1, mix(0.05, 0.44, k), mix(-0.5, 0.05 + 0.18 * Math.sin(a) * q, k), mix(0.12, 0.05 + 0.2 * Math.cos(a) * q, k), -0.4, -0.6, 0.9); },
+  33(f, T, n) { const w = Math.sin(T * 6), j = Math.max(0, Math.sin(T * 9)) * 0.1, c = sm(3.1, 3.4, T); stand(f, T); hips(f, 0.05 * (1 - c), -0.05, 0.03 * w * (1 - c), 0, 0.1 * w * (1 - c), -0.1 * (1 - c)); foot(f, -1, 0.12, 0, -0.14, 0, 0.2); foot(f, 1, -0.12, 0, 0.14, 0, -0.3); spine(f, 0, 0.1 * w * (1 - c), -0.02); look(f, 0, 0, -0.08 - j + 0.2 * c); hand(f, 1, mix(0.42 + j, 0.03, c), mix(0.12 + j, 0.3, c), mix(0.08, -0.1, c), -0.4, -0.6, 0.8); hand(f, -1, mix(0.2, 0.03, c), mix(-0.15 + 0.1 * w, 0.3, c), mix(0.4, -0.1, c), -0.4, -0.6, 0.8); },
+  // 34 CAÍDO de espaldas sobándose, 35 sentado en el pasto (derrota), 36 mano en el pecho (himno), 37 sentado en la banca, 38 da la mano
+  34(f, T, n) { const w = Math.sin(T * 3); hips(f, -0.1, -0.86, 0, 0, 0, 1.42); foot(f, -1, 0.75, 0.02, -0.16); foot(f, 1, 0.55 + 0.05 * w, 0.02, 0.15); f.legR.shin.foot && f.legR.shin.foot.rotation.set(0, 0, 0.4); spine(f, 0, 0, -0.15); look(f, 0, 0.3 * w, -0.3); hand(f, -1, 0.05, 0.35, 0.1); hand(f, 1, 0.3, 0.2, -0.1); },
+  35(f, T, n) { const b = Math.sin(T * 1.5 + n) * 0.012; hips(f, -0.12, -0.87, 0, 0, 0, 0.1); foot(f, -1, 0.42, 0, -0.2, 0, 0.1); foot(f, 1, 0.5, 0, 0.18, 0, -0.1); spine(f, 0, 0, -0.42 + b); look(f, 0, Math.sin(T * 0.5 + n) * 0.15, -0.45); if (n % 2) for (const s of [-1, 1]) hand(f, s, 0.18, 0.18, -0.1, -0.1, -0.5, 1); else for (const s of [-1, 1]) hand(f, s, 0.45, -0.2, 0.0, -0.3, -0.6, 0.8); },
+  36(f, T, n) { const b = stand(f, T); look(f, 0, Math.sin(T * 0.3 + n) * 0.06, 0.1); spine(f, 0, 0, 0.05 + b * 0.01); hand(f, 1, 0.2, -0.13 + b * 0.004, -0.27, -0.3, -0.8, 0.7); hand(f, -1, 0.05, -0.555, 0.09, -0.6, 0, 0.5); },
+  37(f, T, n) { const b = Math.sin(T * 1.7 + n) * 0.012, k = n % 3; hips(f, -0.02, -0.5, 0, 0, 0, k === 1 ? 0.12 : -0.15); foot(f, -1, 0.42, 0, -0.17, 0, 0.1); foot(f, 1, 0.38 + (k === 2 ? 0.02 * Math.sin(T * 9) : 0), 0, 0.17, 0, -0.1); spine(f, 0, 0, (k === 1 ? 0.05 : -0.22) + b); look(f, 0, Math.sin(T * 0.6 + n) * 0.25, k === 1 ? 0.05 : 0.15); if (k === 0) for (const s of [-1, 1]) hand(f, s, 0.36, -0.36, -0.08, -0.2, -0.5, 1); else if (k === 1) for (const s of [-1, 1]) hand(f, s, 0.3, -0.45, 0.03, -0.4, -0.4, 0.9); else for (const s of [-1, 1]) hand(f, s, 0.44, -0.62, 0.02, -0.4, -0.2, 0.9); },
+  38(f, T, n) { const k = sm(0.6, 1.1, T) * (1 - sm(2.6, 3, T)), sh = Math.sin(T * 9) * 0.03 * k; stand(f, T); hips(f, 0.05 * k, -0.03, 0, 0, 0, -0.06 * k); foot(f, -1, 0.1 * k, 0, -0.12); foot(f, 1, -0.1 * k, 0, 0.12); look(f, 0, 0, -0.02); hand(f, 1, mix(0.05, 0.47, k), mix(-0.55, -0.22 + sh, k), mix(0.1, -0.02, k), -0.5, -0.6, 0.6); hand(f, -1, 0.05, -0.55, 0.1); },
   // 15 HABLA: gestos suaves con las manos (entrevista, presentador)
   15(f, T, n, o) { const b = stand(f, T), g = (k) => 0.5 + 0.5 * Math.sin(T * k + n); look(f, Math.sin(T * 1.7) * 0.05, Math.sin(T * 0.8 + n) * 0.28, 0.03 + Math.sin(T * 2.9) * 0.05); spine(f, 0, Math.sin(T * 0.8 + n) * 0.1, -0.03 + b * 0.015); hand(f, 1, 0.24 + 0.1 * g(2.1), -0.3 + 0.18 * g(2.7), 0.02 + 0.14 * g(1.7), -0.6, -0.6, 0.6); if (o.mic) hand(f, -1, 0.2, 0.1, -0.12, -0.3, -0.9, 0.6); else hand(f, -1, 0.2 + 0.07 * g(1.9), -0.36 + 0.1 * g(2.3), 0.04, -0.6, -0.6, 0.6); },
 };
@@ -138,6 +190,9 @@ export function celebrate(f, kind, T, n, v, dt, o = {}) {
   const h = Math.min(dt, 0.033); r.v += ((-vy * 0.055 - r.x) * 190 - r.v * 15) * h; r.x = cl(r.x + r.v * h, -0.3, 0.3);
   if (kind !== 5) { f.chest.rotation.z += r.x * 0.6; f.head.rotation.z += r.x * 0.8; }
 }
+
+// gesto con tiempo propio (escenas del partido)
+export function act(f, kind, T, n, o = {}) { resetJoints(f); (MOVES[kind] || MOVES[12])(f, Math.max(0, T), n | 0, o); }
 
 // mezcla entre animaciones distintas: guarda la postura y la lleva a la nueva sin saltos
 const list = (f) => f.jl || (f.jl = [f.tilt, f.chest, f.head, f.legL, f.legR, f.legL.shin, f.legR.shin, f.legL.shin.foot, f.legR.shin.foot, f.armL, f.armR, f.armL.fore, f.armR.fore].filter(Boolean));
