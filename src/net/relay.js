@@ -9,13 +9,14 @@ export const PEND_KEY = 'crackfc.pend'; // en la PC de los amigos: resultado por
 export const RELAY_MAX = 2; // con 3 jugadores solo puede haber dos relevos seguidos
 export const relayRoom = (code, n) => code + 'relevo' + n;
 
-const SKIP = new Set(['cfg', 'hist', 'look', 'ev']);
+const SKIP = new Set(['cfg', 'hist', 'look', 'ev', 'dtl']);
 export function packMatch(m) {
-  return JSON.parse(JSON.stringify({ r: m.rng.get(), m }, (k, v) => (SKIP.has(k) || k[0] === '_' ? undefined : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v)));
+  return JSON.parse(JSON.stringify({ r: m.rng.get(), sty: ((m.cfg && m.cfg.teams) || []).map((t, i) => (i === 0 && m.dtl && m.dtl.was !== null ? m.dtl.was : t.style) || ''), m }, (k, v) => (SKIP.has(k) || k[0] === '_' ? undefined : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v)));
 }
 export function unpackMatch(cfg, d) {
   const m = createMatch(cfg), s = d.m;
   for (const k in s) if (k !== 'P' && k !== 'ball') m[k] = s[k];
+  if (Array.isArray(d.sty) && cfg.teams) d.sty.slice(0, 2).forEach((y, i) => { if (cfg.teams[i] && typeof y === 'string') cfg.teams[i].style = y.slice(0, 20) || undefined; }); // la táctica votada sigue con el relevo
   Object.assign(m.ball, s.ball);
   s.P.forEach((q, i) => { const p = m.P[i]; if (!p) return; Object.assign(p, q); p.hist = []; if (p.ai && p.ai.shotSeen) p.ai.shotSeen = m.ball.shot; });
   m.rng.set(d.r); m.ev = []; setFlip(sideFlip(m));

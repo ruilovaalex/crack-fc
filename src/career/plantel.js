@@ -33,7 +33,8 @@ export function sign(c, id) {
   const f = market(c).find((x) => x.id === id); if (!f) return { ok: false, why: 'Ese jugador ya no está disponible' }; if (c.money < f.cost) return { ok: false, why: 'Faltan monedas' };
   const out = squadNow(c)[f.s].n; c.money -= f.cost; put(c, f.s, f); return { ok: true, name: f.n, out };
 }
-function put(c, s, f) { c.sq = c.sq && typeof c.sq === 'object' ? c.sq : {}; const old = squadNow(c)[s].n; if (c.inj) delete c.inj[old]; c.sq[s] = { n: f.n, b: f.b, ...(f.g ? { g: 1 } : {}) }; }
+const fresh = (c, tag) => { const have = new Set(squadNow(c).map((x) => x.n)); for (const t of ['', '~', '~~']) { const l = clubSquad(code(c) + tag + t).filter((n) => !have.has(n)); if (l.length > 1) return l; } return clubSquad(code(c) + tag); }; // nombres que no estén ya en el equipo
+function put(c, s, f) { if (c.vac === s) delete c.vac; c.sq = c.sq && typeof c.sq === 'object' ? c.sq : {}; const old = squadNow(c)[s].n; if (c.inj) delete c.inj[old]; c.sq[s] = { n: f.n, b: f.b, ...(f.g ? { g: 1 } : {}) }; }
 export function growSquad(c) { for (const s in c.sq || {}) if (c.sq[s].g) { c.sq[s].b = Math.round(Math.min(1.2, c.sq[s].b + 0.08) * 100) / 100; } } // las promesas mejoran con cada partido
 
 /* ---------- DECISIONES DEL DT: votan todos; si empatan, decide él ---------- */
@@ -47,7 +48,7 @@ const tacDec = (title, text, ks, rec) => ({ kind: 'dt', title, text, rec: Math.m
 export function dtPre(c, fx, seed) {
   if (!fx) return null; const r = makeRng((seed ^ 0x77aa) >>> 0); r();
   if (c.vac != null && c.sq && c.sq[c.vac]) { // se fue alguien: el DT trae opciones
-    const s = c.vac, was = c.sq[s].n; delete c.vac; const nm = clubSquad(code(c) + '+' + c.matchNo), k = (c.stage | 0) + 1;
+    const s = c.vac, was = c.sq[s].n; delete c.vac; const nm = fresh(c, '+' + c.matchNo), k = (c.stage | 0) + 1;
     const op = [{ n: nm[0], b: 0.9, cost: 380 * k, t: 'figura' }, { n: nm[1], b: 0.4, cost: 160 * k, t: 'cumplidor' }].filter((o) => c.money >= o.cost);
     if (op.length) return { kind: 'dt', title: '📋 EL DT PIDE UN REFUERZO', text: `Falta un ${ROL[s]} de nivel. El DT trajo nombres y quiere saber qué opina el vestuario.`, rec: 0,
       choices: [...op.map((o) => ({ label: `✍️ Fichar a ${o.n} (${o.t}) · 🪙 ${o.cost}`, e: { money: -o.cost, moral: 1 }, put: { s, n: o.n, b: o.b } })), { label: `🌱 Confiar en ${was}, el juvenil`, e: { moral: 3 }, put: { s, n: was, b: 0.1, g: 1 } }] };
@@ -64,7 +65,7 @@ export function dtPost(c, res, seed) {
   const r = makeRng((seed ^ 0x33cc) >>> 0); r(); const no = c.matchNo | 0;
   if (no < 2 || no - (Number.isFinite(+c.trf) ? +c.trf : -9) < 3 || r() > 0.42) return null; c.trf = no;
   const sq = squadNow(c).filter((x) => !(c.inj && c.inj[x.n])); if (!sq.length) return null; const q = sq[Math.floor(r() * sq.length)], k = (c.stage | 0) + 1;
-  const T = ALL_TEAMS[Math.floor(r() * ALL_TEAMS.length)], pay = Math.round((170 + 230 * Math.max(0, q.b) + r() * 90) * k / 10) * 10, raise = Math.round(pay * 0.35 / 10) * 10, kid = clubSquad(code(c) + '-' + no)[0];
+  const T = ALL_TEAMS[Math.floor(r() * ALL_TEAMS.length)], pay = Math.round((170 + 230 * Math.max(0, q.b) + r() * 90) * k / 10) * 10, raise = Math.round(pay * 0.35 / 10) * 10, kid = fresh(c, '-' + no)[0];
   const ch = [{ label: `💰 Venderlo por 🪙 ${pay} (sube el juvenil ${kid})`, e: { money: pay, moral: -2 }, put: { s: q.s, n: kid, b: -0.3, g: 1 }, vac: q.s }];
   if (c.money >= raise) ch.push({ label: `📈 Subirle el sueldo · 🪙 ${raise}`, e: { money: -raise, moral: 3 }, put: { s: q.s, n: q.n, b: Math.min(1.2, q.b + 0.25), g: q.g ? 1 : 0 } });
   ch.push({ label: '🙅 "No se vende"', e: { board: -2, moral: 1 }, risk: { s: q.s, n: kid, p: q.b >= 0.6 ? 0.35 : 0.2, who: q.n } });

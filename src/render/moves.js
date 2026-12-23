@@ -97,7 +97,7 @@ export function floorFix(rx, ry, rz, ty, lL, kL, lR, kR, lying) {
 const mixN = (a, b, k) => a + (b - a) * k;
 export function gaitLen(v, side, back, run) { return clamp(0.75 + 0.27 * v, 0.9, 3) * (1 - 0.42 * side) * (1 - 0.3 * back) * (run === 2 ? 0.74 : run === 1 || run === 3 ? 1.07 : 1); } // metros por cada dos pasos
 const GO = { lL: 0, kL: 0, lR: 0, kR: 0, xL: 0, xR: 0, pL: 0, pR: 0, y: 0 };
-export function gait(th, vx, vz, C, T, legL, legR, down, turn, K) { // K: regate en curso (mueve los pies y la cadera) // T: inclinación y posición del cuerpo
+export function gait(th, vx, vz, C, T, legL, legR, down, turn, K, A) { // K: regate en curso (mueve los pies y la cadera) // T: inclinación y posición del cuerpo
   const V = Math.hypot(vx, vz), g = clamp(V / 0.8, 0, 1), cx = V > 0.01 ? vx / V : 1, cz = V > 0.01 ? vz / V : 0, D = clamp(0.64 - 0.042 * V, 0.3, 0.6), len = D * C, o = GO;
   const cX = Math.cos(T.rx), sX = Math.sin(T.rx), cZ = Math.cos(T.rz), sZ = Math.sin(T.rz), H = 0.972 - 0.02 * g - 0.0065 * V - down, bob = -Math.cos(2 * th) * (-0.02 + 0.007 * V) * g;
   o.y = H + bob - HIP * cZ * cX; const ry = T.ry || 0, cY = Math.cos(ry), sY = Math.sin(ry), mg = clamp(V / 1.5, 0, 1), hx = T.x - HIP * sZ, hz = T.z + sX * HIP * cZ;
@@ -107,6 +107,12 @@ export function gait(th, vx, vz, C, T, legL, legR, down, turn, K) { // K: regate
     else { const k = (p - D) / (1 - D), e = k * k * (3 - 2 * k), m = -0.5 * C * (1 - D); d = -0.56 * len + len * e + m * k * (2 * k * k - 3 * k + 1); y += 0.085 * (1 - k) * g + Math.sin(Math.PI * Math.pow(k, 0.8)) * ((0.05 + 0.042 * V) * g + 0.05 * turn * (1 - g)); pit = mixN(-0.6 - 0.05 * V, 0.16, ss((k - 0.15) / 0.8)) * g; }
     d *= g; const sp = s * mixN(0.13, 0.085, clamp(V / 5, 0, 1)); let px = hx * mg * 0.9 + d * cx + 0.03 * (1 - g) * s + sp * sY, pz = hz * mg * 0.6 + d * cz + sp * cY;
     if (K) { const F = s < 0 ? K.L : K.R; px += F[0] * cY + F[2] * sY; pz += -F[0] * sY + F[2] * cY; y += F[1]; pit -= F[1] * 0.9; }
+    if (A) { // pie apoyado = clavado en el pasto aunque el cuerpo gire o frene (máximo 28 cm); en el aire vuelve a su sitio
+      const q = s < 0 ? A.L : A.R, F = K ? (s < 0 ? K.L : K.R) : null, st = p < D * 0.92 && (!F || Math.hypot(F[0], F[1], F[2]) < 0.06), wx = A.x + px * A.c - pz * A.s, wz = A.z + px * A.s + pz * A.c;
+      if (st) { if (!q.on) { q.on = 1; q.x = wx + q.cx; q.z = wz + q.cz; } q.cx = q.x - wx; q.cz = q.z - wz; const l = Math.hypot(q.cx, q.cz); if (l > 0.28) { q.cx *= 0.28 / l; q.cz *= 0.28 / l; q.x = wx + q.cx; q.z = wz + q.cz; } }
+      else { q.on = 0; const e = Math.max(0, 1 - A.dt * 13); q.cx *= e; q.cz *= e; }
+      px += q.cx * A.c + q.cz * A.s; pz += -q.cx * A.s + q.cz * A.c;
+    }
     // cadera de esta pierna en el mundo del jugador, y objetivo visto desde el cuerpo inclinado
     const jx = -HIP * sZ * cY + z0 * sY, jz = HIP * sZ * sY + z0 * cY, ax = T.x + jx, ay = o.y + HIP * cZ * cX - jz * sX, az = T.z + HIP * cZ * sX + jz * cX, wx = px - ax, wy = y - ay, wz = pz - az, y1 = wy * cX + wz * sX, z1 = -wy * sX + wz * cX, x1 = wx * cY - z1 * sY, zl = wx * sY + z1 * cY, x = x1 * cZ + y1 * sZ, yl = Math.min(-0.3, -x1 * sZ + y1 * cZ);
     const yy = Math.hypot(yl, zl), q = clamp(Math.hypot(x, yy), 0.4, L1 + L2 - 0.004), a = Math.atan2(x, yy) + Math.acos(clamp((L1 * L1 + q * q - L2 * L2) / (2 * L1 * q), -1, 1)), kn = Math.acos(clamp((L1 * L1 + L2 * L2 - q * q) / (2 * L1 * L2), -1, 1)) - Math.PI, ab = -Math.atan2(zl, -yl);

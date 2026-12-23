@@ -267,7 +267,7 @@ export function doShot(m, p, c, opts = {}) {
       if (aerial) { const tz = (kk.z > 0 ? -1 : 1) * (GW - 0.8) * (0.45 + r() * 0.55); a0 = Math.atan2(tz - p.z, gx - p.x); }
       const T = Math.max(0.15, dg / sp); vy = clamp((1.0 - b.y) / T + 0.5 * GRAV * T, -4, 5);
     }
-    else if (opts.lift && !nearK) { kind = 2; }
+    else if (opts.lift && (!nearK || (m.fk && m.fk.pen))) { kind = 2; }
     else if (!opts.low && kOff > 3.8 && dg > 11 && c > 0.35 && !kk.human) { kind = 2; }
     else if (!opts.low && kOff > 3.8 && dg > 11 && c > 0.35 && kk.human && kOff > 6) { kind = 2; }
     else if (Math.abs(p.z) > GW + 4.5 && dg < 24) { kind = 3; }
@@ -304,7 +304,7 @@ export function doShot(m, p, c, opts = {}) {
     }
     // PICADITA: el arquero salió encima y vienes tranquilo → se la picas por arriba
     const kdist = hyp(kk.x - p.x, kk.z - p.z);
-    if ((kind === 1 || kind === 7) && !opts.volley && !opts.clear && !opts.low && (opts.lift ? (nearK && kdist > 1.2) :
+    if ((kind === 1 || kind === 7) && !(m.fk && m.fk.pen) && !opts.volley && !opts.clear && !opts.low && (opts.lift ? (nearK && kdist > 1.2) :
         (kOff > 2.2 && kdist < 6.5 && kdist > 1.4 && dg < 15 && (p.human ? !p.in.sp : r() < 0.25 + 0.35 * Math.min(1, p.lv / 10))))) {
       kind = 8; spin = 0; sp = clamp(dg / 1.05, 7, 13); const T = dg / sp, gE = GRAV - 1.1 * 0.16 * sp;
       vy = (1.0 - b.y + 0.5 * gE * T * T) / T; a0 = Math.atan2(clamp(p.z * 0.3, -1, 1) - p.z, gx - p.x);

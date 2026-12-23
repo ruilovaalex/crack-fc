@@ -33,7 +33,8 @@ export function dtPress(m, i, n, r = Math.random) {
     return 'capitan';
   }
   if (m.elapsed < S.next) return 'espera';
-  S.v.set(i, { n, t: m.elapsed }); const ag = [...S.v.values()].filter((v) => v.n === n && m.elapsed - v.t < VOTE).length, team = m.P.filter((q) => q.t === 0 && (q.human || q.ctl)).length;
+  const o = S.v.get(i); if (o && m.elapsed - o.t < (o.n === n ? 3 : 0.4)) return 'espera'; // apretar mil veces no llena la pantalla
+  S.v.set(i, { n, t: m.elapsed }); const ag = [...S.v.values()].filter((v) => v.n === n && m.elapsed - v.t < VOTE).length, team = m.P.filter((q) => q.t === 0 && (q.human || q.i === i)).length; // el que se cayó no cuenta
   if (ag < Math.min(2, team)) { say(m, '🗣️ ' + p.name + ' pide: ' + GRITOS[n].name + ' (falta otro)'); return 'voto'; }
   const T = m.cfg.teams[0]; if (S.was === null) S.was = T.style || ''; T.style = GRITOS[n].sty; S.set1 = T.style; S.end = m.elapsed + HOLD; S.next = m.elapsed + WAIT; S.v.clear();
   m.ev.push({ k: 'dtg', n }); return 'grito';

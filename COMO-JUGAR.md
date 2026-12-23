@@ -195,3 +195,8 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Decisiones:** a veces hay entrevista antes del partido o algo después (camiseta, escándalo, patrocinio). Responde uno de los que están en la sala, al azar; los demás miran.
 - **Estadio y utilería:** se compran en la sala con monedas (solo el que abre la sala).
 - **Álbum de recuerdos:** fotos de copas, de la novia y del equipo antes de las finales; se guarda en cada PC.
+
+### Versión 1.7.1: arreglos
+- El penal cargado ahora va adonde apuntas (fuerte y elevado).
+- Movimientos más suaves: el cuerpo ya no salta al tocar el balón, los pies no patinan al girar y el arquero estira las manos hasta la pelota.
+- En línea: las compras a medias ya no sacan a nadie del partido y las votaciones no se quedan pegadas si se cae el anfitrión.

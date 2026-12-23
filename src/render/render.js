@@ -480,10 +480,15 @@ let animHook = null; export function setLabBall(b) { BL = b; if (b && (!ballMesh
 const EZ = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, SOFT = new Set([0, 1, 12, 13, 22, 24]), ease1 = (a, b, k) => (a || 0) + (b - (a || 0)) * Math.min(1, k);
 // EL PIE VA A LA PELOTA: en cada toque (y un instante antes, cuando la alcanza) un pie llega de verdad al balón; si queda lejos, el cuerpo da un pasito
 const TOCA = new Set([0, 2, 12, 13, 17, 18, 22, 24]), TC = { i: -1, at: -9, x: 0, y: 0, z: 0, vx: 0, vz: 0 }, toP = new THREE.Vector3();
-function seeTouch(b, bp, t) { // la pelota cambió de golpe de velocidad cerca de un jugador = la tocó
+function seeTouch(b, bp, t, P) { // la pelota cambió de golpe de velocidad cerca de un jugador = la tocó
   const dv = Math.hypot(b.vx - TC.vx, b.vz - TC.vz); TC.vx = b.vx; TC.vz = b.vz; if (dv < 0.9 || b.hold) return;
-  const i = b.owner >= 0 ? b.owner : b.lastTouch, f = figs[i], hi = bp.y > 0.75; if (!f || Math.hypot(bp.x - f.rx, bp.z - f.rz) > 1.5 || hi && f.animCode !== 15 && f.animCode !== 16) return;
-  TC.hi = hi; TC.i = i; TC.at = t; TC.x = bp.x; TC.y = bp.y; TC.z = bp.z;
+  const i = b.owner >= 0 ? b.owner : b.lastTouch, f = figs[i], an = P[i] ? P[i].anim : -1, punt = bp.y > 0.75 && an === 2 && P[i].role === 'POR', hi = bp.y > 0.75 && !punt; if (!f || Math.hypot(bp.x - f.rx, bp.z - f.rz) > 1.5 || hi && f.animCode !== 15 && f.animCode !== 16 && an !== 15 && an !== 16) return;
+  TC.hi = hi; TC.punt = punt; TC.i = i; TC.at = t; TC.x = bp.x; TC.y = punt ? Math.min(bp.y, 0.62) : bp.y; TC.z = bp.z;
+}
+// el cuerpo se acerca al balón deslizándose, nunca de un salto (S: cuánto se corrió, en metros del mundo)
+function glide(f, dt, x, y, z, sp) {
+  const S = f.gl || (f.gl = new THREE.Vector3()), dx = x - S.x, dy = y - S.y, dz = z - S.z, d = Math.hypot(dx, dy, dz), k = d > 1e-4 ? Math.min(1, sp * dt / d) : 1, c = Math.cos(f.rf), s = Math.sin(f.rf);
+  S.x += dx * k; S.y += dy * k; S.z += dz * k; f.glOn = true; f.tilt.position.x += S.x * c + S.z * s; f.tilt.position.z += -S.x * s + S.z * c; f.tilt.position.y += S.y;
 }
 function footTouch(f, p, st, at, t, dt, v) {
   const bp = ballMesh.position, c = Math.cos(f.rf), s = Math.sin(f.rf), age = t - TC.at, hit = !TC.hi && TC.i === p.i && age >= 0 && age < 0.2; let w = 0; toP.copy(bp);
@@ -493,9 +498,9 @@ function footTouch(f, p, st, at, t, dt, v) {
   }
   f.tw = (f.tw || 0) + (w - (f.tw || 0)) * Math.min(1, dt * (w > (f.tw || 0) ? (st === 2 ? 60 : 45) : 14)); if (f.tw < 0.02) { f.tF = 0; return; }
   if (w < 0.02 && f.tp) toP.copy(f.tp); else (f.tp || (f.tp = new THREE.Vector3())).copy(toP);
-  let dx = toP.x - f.rx, dz = toP.z - f.rz; const d = Math.hypot(dx, dz) || 1, lz = -dx * s + dz * c; if (d > 1.6) { f.tw = 0; return; }
+  let dx = toP.x - f.rx, dz = toP.z - f.rz; const d = Math.hypot(dx, dz) || 1, lz = -dx * s + dz * c; if (d > 1.95) { f.tw = 0; return; }
   if (!f.tF) f.tF = st === 2 || st === 24 || st === 18 ? (f.mir ? -1 : 1) : lz < -0.09 ? -1 : lz > 0.09 ? 1 : f.legL.rotation.z > f.legR.rotation.z ? -1 : 1; // el pie del lado de la pelota, o el que ya iba adelante
-  const lun = (st === 2 ? clamp(d - 0.48, 0, 0.72) : clamp(d - 0.56, 0, 0.5)) * f.tw; f.tilt.position.x += (dx * c + dz * s) / d * lun; f.tilt.position.z += lz / d * lun; f.tilt.position.y -= lun * 0.22;
+  const lun = (st === 2 ? clamp(d - 0.48, 0, 1) : clamp(d - 0.56, 0, 0.5)) * f.tw; glide(f, dt, dx / d * lun, -lun * 0.22, dz / d * lun, st === 2 ? 11 : 8);
   toP.x -= dx / d * 0.17; toP.z -= dz / d * 0.17; toP.y -= 0.04; footTo(f, f.tF > 0, toP, Math.min(1, f.tw), footV);
 }
 // ninguna parte del cuerpo queda por debajo del pasto
@@ -508,21 +513,21 @@ function noSink(f) {
   if (lo < 0) f.tilt.position.y += Math.min(0.7, -lo);
 }
 // lleva el cuerpo hasta que la frente (o las manos) toquen de verdad el balón
-function bodyTo(f, from, to, w, max) {
-  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, d = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, max / d) * w, c = Math.cos(f.rf), s = Math.sin(f.rf);
-  f.tilt.position.x += (dx * c + dz * s) * k; f.tilt.position.z += (-dx * s + dz * c) * k; f.tilt.position.y += Math.max(dy * k, -0.25);
+function bodyTo(f, from, to, w, max, dt, sp) {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, d = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, max / d) * w; glide(f, dt, dx * k, Math.max(dy * k, -0.25), dz * k, sp);
 }
 const hA = new THREE.Vector3(), hB = new THREE.Vector3(); let holdW = 0;
 function headTouch(f, p, t, dt) {
   const age = t - TC.at, hit = TC.hi && TC.i === p.i && age >= 0 && age < 0.24, near = !hit && BL.owner < 0 && Math.hypot(ballMesh.position.x - f.rx, ballMesh.position.z - f.rz) < 1.3;
   const w = hit ? 1 - clamp((age - 0.05) / 0.19, 0, 1) : near ? 0.6 : 0; f.hw = (f.hw || 0) + (w - (f.hw || 0)) * Math.min(1, dt * (hit && age < 0.04 ? 60 : 16)); if (f.hw < 0.02 || !f.head) return;
   if (hit) hB.set(TC.x, TC.y, TC.z); else if (near) hB.copy(ballMesh.position); else if (f.hp) hB.copy(f.hp); else return; (f.hp || (f.hp = new THREE.Vector3())).copy(hB);
-  f.tilt.updateWorldMatrix(true, true); hA.set(0.2, 0.1, 0); f.head.localToWorld(hA); bodyTo(f, hA, hB, f.hw, 0.8);
+  f.tilt.updateWorldMatrix(true, true); hA.set(0.2, 0.1, 0); f.head.localToWorld(hA); bodyTo(f, hA, hB, f.hw, 0.9, dt, 10);
 }
 function handReach(f, dt, max) {
   if (!f.armL.fore) return; f.tilt.updateWorldMatrix(true, true); hA.set(0, -0.36, 0); f.armL.fore.localToWorld(hA); hB.set(0, -0.36, 0); f.armR.fore.localToWorld(hB); hA.add(hB).multiplyScalar(0.5);
-  const d = hA.distanceTo(ballMesh.position), w = clamp((2.1 - d) / 0.9, 0, 1); f.gw2 = (f.gw2 || 0) + (w - (f.gw2 || 0)) * Math.min(1, dt * 18); if (f.gw2 > 0.02) bodyTo(f, hA, ballMesh.position, f.gw2, max);
+  const d = hA.distanceTo(ballMesh.position), w = clamp((2.1 - d) / 0.9, 0, 1); f.gw2 = (f.gw2 || 0) + (w - (f.gw2 || 0)) * Math.min(1, dt * 18); if (f.gw2 > 0.02) bodyTo(f, hA, ballMesh.position, f.gw2, max, dt, 13);
 }
+function anchor(f, dt) { const A = f.anc || (f.anc = { L: { on: 0, x: 0, z: 0, cx: 0, cz: 0 }, R: { on: 0, x: 0, z: 0, cx: 0, cz: 0 } }); A.x = f.rx; A.z = f.rz; A.c = Math.cos(f.rf); A.s = Math.sin(f.rf); A.dt = dt; return A; }
 export function animFig(f, p, t, dt) {
   const v = Math.hypot(p.vx, p.vz), k = Math.min(1, v / 6.5), amp = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5);
   const vf = p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf), vl = -p.vx * Math.sin(f.rf) + p.vz * Math.cos(f.rf), mv = v > 0.6;
@@ -552,7 +557,7 @@ export function animFig(f, p, t, dt) {
   } else if (p.anim === 8 && f.celK !== p.celeb) { startFade(f); f.animT = 0; f.celT0 = 0; } // cambia de festejo
   else f.animT += dt;
   f.celK = p.celeb;
-  resetJoints(f);
+  resetJoints(f); f.glOn = false;
   const py = Math.max(0, p.y || 0), vyR = (py - (f.py ?? py)) / Math.max(dt, 1e-3);
   if ((f.py || 0) > 0.06 && py <= 0.01) f.landT = 0.18; // aterrizaje
   f.py = py; f.landT = Math.max(0, (f.landT || 0) - dt);
@@ -686,7 +691,7 @@ export function animFig(f, p, t, dt) {
     f.idl = ease1(f.idl, id, dt * 4); const sw = Math.sin(t * 0.7 + p.i * 2.1) * f.idl; f.tilt.position.z += sw * 0.035; f.tilt.rotation.x += sw * 0.02;
     s.x += (f.tilt.rotation.x - s.x) * kk; s.z += (f.tilt.rotation.z - s.z) * kk; f.tilt.rotation.x = s.x; f.tilt.rotation.z = s.z;
     const w = st === 1 ? clamp((v - 0.5) / 1.5, 0, 0.85) : 1 - 0.7 * (rn ? f.wF || 0 : 0), fw = st === 12 ? null : footwork(f, p, BL, ph * 1.3, v, vf, t, dt, st === 22), dn = (fw && !(tk && st !== 24) ? fw.hy : 0) + (st === 13 ? 0.13 : st === 22 ? 0.08 : 0) + 0.06 * (f.wT || 0) + 0.012 * Math.sin(t * 1.9 + p.i) * f.idl + 0.1 * (f.landT || 0) / 0.18 + (tk ? tk.hy : 0);
-    const o = gait(ph * 1.3, f.gvx, f.gvz, gaitLen(v, wS, wB, f.run | 0), { rx: s.x, ry: f.tilt.rotation.y, rz: s.z, x: f.tilt.position.x, z: f.tilt.position.z }, f.legL, f.legR, dn, clamp((Math.abs(f.turnS || 0) - 0.6) / 2, 0, 1), fw && (!tk || st === 24) ? addFeet(tk, fw) : tk); if (fw && BL && BL.owner === p.i && (!tk || st === 24)) f.fwB = fw;
+    const o = gait(ph * 1.3, f.gvx, f.gvz, gaitLen(v, wS, wB, f.run | 0), { rx: s.x, ry: f.tilt.rotation.y, rz: s.z, x: f.tilt.position.x, z: f.tilt.position.z }, f.legL, f.legR, dn, clamp((Math.abs(f.turnS || 0) - 0.6) / 2, 0, 1), fw && (!tk || st === 24) ? addFeet(tk, fw) : tk, anchor(f, dt)); if (fw && BL && BL.owner === p.i && (!tk || st === 24)) f.fwB = fw;
     if (f.rc && fw) { const R = f.rc, q = R.w * (1 - 0.45 * clamp((v - 4) / 4, 0, 1)); aL = mx1(aL, R.aL, q); aR = mx1(aR, R.aR, q); eL = mx1(eL, R.e, q); eR = mx1(eR, R.e, q); f.armL.rotation.x = mx1(f.armL.rotation.x, R.oL, q); f.armR.rotation.x = mx1(f.armR.rotation.x, -R.oR, q); }
     lL = mx1(lL, o.lL, w); lR = mx1(lR, o.lR, w); kL = mx1(kL, o.kL, w); kR = mx1(kR, o.kR, w); f.tilt.position.y = mx1(f.tilt.position.y, o.y, w); gL = o.xL * w; gR = o.xR * w; f.gw = w; f.gpL = o.pL; f.gpR = o.pR;
   } else { f.smN = false; f.fw = null; f.rc = null; }
@@ -735,8 +740,9 @@ export function animFig(f, p, t, dt) {
   if (BL && (st === 15 || st === 16)) headTouch(f, p, t, dt); else f.hw = 0;
   if (st === 11 && BL && at > 0.04) { // las manos del arquero buscan el balón
     footV.copy(ballMesh.position); f.tilt.updateWorldMatrix(true, false); f.tilt.worldToLocal(footV); const dx = footV.x, dy = footV.y - 1.57, d = Math.hypot(dx, dy); f.hq = ease1(at < 0.06 ? 0 : f.hq, d < 1.6 && dy > -0.6 ? 0.7 : 0, dt * 9); if (f.hq > 0.01) { f.ha = ease1(f.hq < 0.12 ? 2.9 : f.ha, clamp(Math.atan2(dx, -dy), 1.3, 3.3), dt * 14); const a = f.ha, q = f.hq; f.armL.rotation.z += (a - f.armL.rotation.z) * q; f.armR.rotation.z += (a - f.armR.rotation.z) * q; }
-    handReach(f, dt, 0.75);
+    handReach(f, dt, 1.3);
   }
+  if (!f.glOn && f.gl && f.gl.lengthSq() > 1e-5) glide(f, dt, 0, 0, 0, 5);
   if (tk && f.head) f.head.rotation.y = tk.hd - f.chest.rotation.y * 0.6;
   if (f.head) { const R = f.rc, y = R ? R.hz : 0, z = R ? (R.look < 0 ? -0.34 * -R.look : 0.2 * R.look) : 0, k = Math.min(1, dt * 16); f.hY = (f.hY || 0) + (y - (f.hY || 0)) * k; f.hZ = (f.hZ || 0) + (z - (f.hZ || 0)) * k; f.head.rotation.y += f.hY; f.head.rotation.z += f.hZ; }
   if (st === 0 || st === 13) reactPose(f, t, dt, v); else if (f.rk && st !== 7) f.rk = null;
@@ -870,7 +876,7 @@ export function draw(m, dt, t, me, opts = {}) {
   if (preview) preview.root.visible = false;
   ballMesh.visible = true; ballShadow.visible = true; trail.visible = true;
   const k = Math.min(1, dt * (opts.smooth ? 14 : 30));
-  endScene(m, dt); BL = endS ? endS.b : m.ball; if (m.ph === 'play') seeTouch(BL, ballMesh.position, t);
+  endScene(m, dt); BL = endS ? endS.b : m.ball; if (m.ph === 'play') seeTouch(BL, ballMesh.position, t, m.P);
   m.P.forEach((p0, i) => {
     figT[i] = p0.t;
     const f = figs[i], p = endS ? endS.P[i] : p0; if (!f || !p) return;
@@ -925,6 +931,7 @@ export function draw(m, dt, t, me, opts = {}) {
   const bS = sceneNow() ? 0.34 : camMode === 3 ? 0.38 : camMode === 0 || camMode === 4 ? 0.52 : 0.44, vr = BR * 1.15 * bS; ballMesh.scale.setScalar(bS);
   const of = !endS && b.owner >= 0 ? figs[b.owner] : null, kt = of && (of.fwB || of.tk); ballOfX += ((kt ? kt.bx * Math.cos(of.rf) - kt.bz * Math.sin(of.rf) : 0) - ballOfX) * Math.min(1, dt * 26); ballOfZ += ((kt ? kt.bx * Math.sin(of.rf) + kt.bz * Math.cos(of.rf) : 0) - ballOfZ) * Math.min(1, dt * 26); // en los regates el balón va con el pie
   ballMesh.position.lerp(tmpV.set(bx + ballOfX, Math.max(vr, b.y - BR + vr), bz + ballOfZ), opts.smooth ? Math.min(1, dt * 20) : 1);
+  if (TC.punt && t - TC.at < 0.12 && t >= TC.at && !b.hold) ballMesh.position.y -= 0.42 * (1 - (t - TC.at) / 0.12); // el arquero la suelta y le pega abajo
   { const g = b.hold && b.owner >= 0 ? figs[b.owner] : null; holdW += ((g && g.animCode === 12 && g.armL.fore ? 1 : 0) - holdW) * Math.min(1, dt * 14); // el arquero la tiene de verdad entre las manos
     if (g && holdW > 0.02 && g.armL.fore) { g.root.updateWorldMatrix(true, true); hA.set(0, -0.3, 0); g.armL.fore.localToWorld(hA); hB.set(0, -0.3, 0); g.armR.fore.localToWorld(hB); hA.add(hB).multiplyScalar(0.5); ballMesh.position.lerp(hA, holdW); } }
   for (const side of [-1, 1]) { // la red se infla donde pega el balón
