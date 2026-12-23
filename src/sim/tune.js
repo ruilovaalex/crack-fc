@@ -1,16 +1,16 @@
 // Valores de "sensación" de movimiento, tiros e IA (sin DOM: lo usa la simulación).
 // BASE = lo aprobado y publicado. ANTES = el comportamiento anterior (solo para comparar en la página de prueba).
-export const ANTES = { runUp: 27, runUpPace: 0.09, brake: 50, turnBase: 52, turnMin: 24, leadRun: 0.85, leadSprint: 1.15, touchSprint: 0.6, touchRun: 0.38, touchWalk: 0.28, overChance: 1, overBoost: 2.6, shotHold: 0, holdTime: 0.3, aiSmart: 0, passSpeed: 1 };
+export const ANTES = { runUp: 27, runUpPace: 0.09, brake: 50, turnBase: 52, turnMin: 24, leadRun: 0.85, leadSprint: 1.15, touchSprint: 0.6, touchRun: 0.38, touchWalk: 0.28, overChance: 1, overBoost: 2.6, shotHold: 0, holdTime: 0.3, aiSmart: 0, pace: 1, passSpeed: 1 };
 export const BASE = {
-  runUp: 32,        // arranque: aceleración base (m/s²)
+  runUp: 28,        // arranque: aceleración base (m/s²)
   runUpPace: 0.1,   // arranque extra por velocidad del jugador
-  brake: 40,        // freno al soltar / ir contra el movimiento
+  brake: 42,        // freno al soltar / ir contra el movimiento
   turnBase: 48,     // agilidad de giro parado (baja con la velocidad)
   turnMin: 20,      // giro mínimo a toda velocidad
   leadRun: 1.3,     // distancia máx. del balón al pie, corriendo (m)
   leadSprint: 1.8, // idem, esprintando
-  touchSprint: 1.15, // largo del toquecito esprintando (m)
-  touchRun: 0.7,    // idem corriendo
+  touchSprint: 0.55, // largo del toquecito esprintando (m)
+  touchRun: 0.36,   // idem corriendo
   touchWalk: 0.32,  // idem caminando / cerca del arco
   latAssist: 0.5,   // cuánto vuelve solo el balón a tu línea (1 = imán, 0 = nada)
   turnAssist: 1.0,  // cuánto se abre solo hacia donde giras (rad/s)
@@ -20,6 +20,7 @@ export const BASE = {
   shotHold: 1,      // tiro: toque = raso y fuerte, mantener = elevado/picada
   holdTime: 0.3,    // menos que esto = tiro normal raso; mantener más carga un tiro elevado más fuerte (a tope a los 0,9 s)
   aiSmart: 1,       // IA con noción de fútbol: 0 apagada · 1 todos · 2 solo equipo 0 · 3 solo equipo 1 (para medir)
+  pace: 0.84,       // ritmo del juego: 1 = como la 1.5, menos = más pausado (el reloj del partido no cambia)
   passSpeed: 1,     // multiplicador de la fuerza de los pases rasos
 };
 export const TUNE = { ...BASE };
@@ -30,9 +31,9 @@ const mixK = (a, b, k) => a + (b - a) * k;
 export function gkSkill(lv) {
   const k = Math.max(0, Math.min(1, ((lv || 5) - 1) / 9));
   return { k,
-    react: mixK(0.3, 0.07, k),  // segundos en leer un tiro
-    pos: mixK(1.3, 0.08, k),    // error al ubicarse (m)
-    read: mixK(2.3, 0.15, k),    // error al calcular a dónde va (m)
+    react: mixK(0.3, 0.12, k),  // segundos en leer un tiro
+    pos: mixK(1.3, 0.25, k),    // error al ubicarse (m)
+    read: mixK(2.3, 0.4, k),    // error al calcular a dónde va (m)
     time: mixK(0.35, 0.04, k),   // mal cálculo al salir (s)
     ext: mixK(-0.34, 0.08, k),   // alcance extra de las manos (m)
     grab: mixK(-5, 3, k),        // qué tan fuerte puede venir un tiro para que lo atrape

@@ -1,6 +1,7 @@
 // Predicción local para invitados: tu jugador responde al instante en tu pantalla
 // y se va corrigiendo suave hacia lo que dice el anfitrión (que sigue mandando).
 import { hyp, statMul, steer } from '../sim/const.js';
+import { TUNE } from '../sim/tune.js';
 
 // animaciones en las que manda el anfitrión (barrida, caída, estirada, regate con impulso...)
 const SERVER_ANIMS = new Set([3, 4, 5, 6, 7, 9, 10, 11, 14, 15, 16, 19, 20, 21, 23]);
@@ -15,13 +16,14 @@ export function predStep(pr, m, me, inp, rtt, dt) {
   const p = m.P[me];
   if (!p || !pr.on) return;
   if (m.slowT > 0) dt *= 0.4; // tiempo bala
-  const lead = Math.min(0.25, (rtt || 0) / 2000); // medio ping: dónde está ya en el anfitrión
+  const pc = m.ph === 'play' ? TUNE.pace : 1, rdt = dt; dt *= pc; // mismo ritmo que el anfitrión
+  const lead = Math.min(0.25, (rtt || 0) / 2000) * pc; // medio ping: dónde está ya en el anfitrión
   const sx = pr.sx + pr.svx * lead, sz = pr.sz + pr.svz * lead;
   let ix = inp.x || 0, iz = inp.z || 0; const mm = hyp(ix, iz);
   if (mm > 1) { ix /= mm; iz /= mm; }
   const b = m.ball, rivalBall = b.owner >= 0 && m.P[b.owner] && m.P[b.owner].t !== p.t;
   // cuando el juego te mueve solo (ayudas, presión con Shift) o estás en una acción especial, manda el anfitrión
-  const auto = mm < 0.15 || (inp.sp && rivalBall) || m.ph !== 'play' || SERVER_ANIMS.has(p.anim) || (p.y || 0) > 0.02;
+  const auto = mm < 0.15 || (inp.sp && rivalBall) || m.ph !== 'play' || m.outI === me || SERVER_ANIMS.has(p.anim) || (p.y || 0) > 0.02;
   if (auto) {
     const k = Math.min(1, dt * 12);
     pr.x += (sx - pr.x) * k; pr.z += (sz - pr.z) * k; pr.vx = pr.svx; pr.vz = pr.svz;
@@ -33,7 +35,7 @@ export function predStep(pr, m, me, inp, rtt, dt) {
     // corrección suave hacia el anfitrión; si se fue muy lejos, salto directo
     const ex = sx - pr.x, ez = sz - pr.z, e = hyp(ex, ez);
     if (e > 3) { pr.x = sx; pr.z = sz; }
-    else { const k = Math.min(1, dt * (e > 1.2 ? 6 : 2.5)); pr.x += ex * k; pr.z += ez * k; }
+    else { const k = Math.min(1, rdt * (e > 1.2 ? 6 : 2.5)); pr.x += ex * k; pr.z += ez * k; }
   }
   pr.dx = pr.x - pr.sx; pr.dz = pr.z - pr.sz;
 }

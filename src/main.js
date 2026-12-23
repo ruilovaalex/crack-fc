@@ -6,7 +6,7 @@ import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './da
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS, PATTERN_LBL, setClubLook,
-  prefixStore, SOLO_PREFIX, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, matchdays, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, clubStats,
+  prefixStore, SOLO_PREFIX, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, matchdays, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, mateIqFor, clubStats,
 } from './career/career.js';
 import { suggestQuality, setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
 import { vidaFlash, vidaCaps, setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, confetti, shake, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, sceneGoal, sceneReset, warmMatch } from './render/render.js';
@@ -600,13 +600,13 @@ function buildCfg(fx, slots, seed, half) {
     const lv = mateLvFor(c, fx.mateLv, ROLES[s]);
     if (key && c.players[key]) { const pr = c.players[key]; return { name: pr.name, human: true, ctl: key, stats: clubStats(c, pr, ROLES[s]), look: lookWithShop(pr), num: pr.num, lv }; }
     const cs = clubSquad(c.club.code || c.club.name);
-    if (cs[s] && c.inj && c.inj[cs[s]]) { const sl2 = Math.max(0.5, lv - 0.5); return { name: 'Sup. ' + BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(sl2), num: [12, 13, 14, 15, 16][s], lv: sl2 }; } // está lesionado: juega un suplente
-    return { name: cs[s] || BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(lv), num: [1, 4, 8, 6, 9][s], lv };
+    if (cs[s] && c.inj && c.inj[cs[s]]) { const sl2 = Math.max(0.5, lv - 0.5); return { name: 'Sup. ' + BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(sl2), num: [12, 13, 14, 15, 16][s], lv: sl2, iq: mateIqFor(c, c.stage, ROLES[s]) - 0.6 }; } // está lesionado: juega un suplente
+    return { name: cs[s] || BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(lv), num: [1, 4, 8, 6, 9][s], lv, iq: mateIqFor(c, c.stage, ROLES[s]) };
   });
   const sq = squadOf(fx.rival) || [];
   const theirs = [0, 1, 2, 3, 4].map((s) => {
     const st = botStats(fx.lv), star = s === 4;
-    if (star) { st.pace = Math.min(99, st.pace + 8); st.shot = Math.min(99, st.shot + 10); st.drib = Math.min(99, st.drib + 8); }
+    if (star) { st.pace = Math.min(99, st.pace + 4); st.shot = Math.min(99, st.shot + 7); st.drib = Math.min(99, st.drib + 6); }
     return { name: sq[s] || SUR[Math.floor(r() * SUR.length)], human: false, stats: st, num: [1, 2, 5, 8, 10][s], lv: fx.lv, star };
   });
   return {
@@ -652,7 +652,7 @@ function hostStartFlash() {
     return { name: BOTN[Math.floor(r() * BOTN.length)], human: false, stats: botStats(lvUs), num: [1, 4, 8, 6, 9][s], lv: lvUs };
   });
   const rv = nx.rival, tm = teamById(rv.id), sq = (tm && squadOf(tm)) || [];
-  const theirs = [0, 1, 2, 3, 4].map((s) => { const st = botStats(rv.lv), star = s === 4; if (star) { st.pace = Math.min(99, st.pace + 8); st.shot = Math.min(99, st.shot + 10); st.drib = Math.min(99, st.drib + 8); } return { name: sq[s] || SUR[Math.floor(r() * SUR.length)], human: false, stats: st, num: [1, 2, 5, 8, 10][s], lv: rv.lv, star }; });
+  const theirs = [0, 1, 2, 3, 4].map((s) => { const st = botStats(rv.lv), star = s === 4; if (star) { st.pace = Math.min(99, st.pace + 4); st.shot = Math.min(99, st.shot + 7); st.drib = Math.min(99, st.drib + 6); } return { name: sq[s] || SUR[Math.floor(r() * SUR.length)], human: false, stats: st, num: [1, 2, 5, 8, 10][s], lv: rv.lv, star }; });
   const vt = VENUE_KEYS[(seed >>> 3) % VENUE_KEYS.length], home = seed & 1;
   G.cfg = {
     teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, badge: c.club.badge || undefined, lv: lvUs, players: ours }, { name: rv.name, short: rv.short, colors: rv.colors, lv: rv.lv, players: theirs, style: (tm && tm.style) || 'equilibrado' }],
@@ -1256,7 +1256,10 @@ function updateHud() {
     const html = `<div class="htab"><div class="htt">${m.ph === PH.HALF ? '⏸️ MEDIO TIEMPO' : '⏸️ PAUSA'}</div>${endStats(R2)}</div>`;
     if (G.statHTML !== html) { G.statHTML = html; $('hEnd').innerHTML = html; }
   } else { if (G.endKey) { G.endKey = 0; } if (G.statHTML) { G.statHTML = ''; } if ($('hEnd').innerHTML) $('hEnd').innerHTML = ''; }
-  if (m.ph !== PH.END) { const d = (m.sc[0] | 0) - (m.sc[1] | 0); crowdMood(d > 0 ? 1.7 : d < 0 ? 0.65 : 1); }
+  if (m.ph !== PH.END) { const d = (m.sc[0] | 0) - (m.sc[1] | 0); let q = d > 0 ? 1.7 : d < 0 ? 0.65 : 1;
+    // la gente se tensa cuando la jugada llega cerca de un arco, y más todavía en los minutos finales con el partido apretado
+    if (m.ph === PH.PLAY && !m.drill) { const near = clamp((Math.abs(m.ball.x) - 11) / 14, 0, 1), last = m.half >= 2 && m.time < 25 && Math.abs(d) <= 1 ? 0.35 : 0; G.tense = (G.tense || 0) + ((near * 0.9 + last) - (G.tense || 0)) * 0.05; q += Math.round(G.tense * 4) / 4; }
+    crowdMood(q); }
 }
 
 // tabla con los números de los 10 jugadores (la ven todos, también los invitados)

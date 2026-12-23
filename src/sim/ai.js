@@ -25,20 +25,24 @@ function ranking(m, t) {
   const b = m.ball;
   const tx = b.x + b.vx * 0.3, tz = b.z + b.vz * 0.3;
   R.list = m.P.filter((q) => q.t === t && q.role !== 'POR' && q.stun <= 0)
-    .map((q) => ({ q, d: hyp(q.x - tx, q.z - tz) }))
+    .map((q) => ({ q, d: hyp(q.x - tx, q.z - tz) - (R.first === q.i ? 0.8 : 0) })) // el que ya iba sigue yendo
     .sort((a, b2) => a.d - b2.d);
-  R.tick = m.tick;
+  R.tick = m.tick; R.first = R.list.length ? R.list[0].q.i : -1;
   return R.list;
 }
 
 function isChaser(m, p) {
   const list = ranking(m, p.t);
   if (!list.length) return false;
+  const pt = m.ball.owner < 0 && m.ball.passTo >= 0 ? m.P[m.ball.passTo] : null; // pase a un compañero: va él, no dos
+  if (pt && pt.t === p.t && pt !== p && pt.stun <= 0) { const e = list.find((k) => k.q === pt); if (e && !(list[0].q === p && list[0].d < 1.6 && e.d > 5)) return false; }
   if (list[0].q === p) return true;
   // segundo en llegar ayuda si el primero es humano (y está cerca del balón) o si defendemos en nuestro campo
   if (list[1] && list[1].q === p) {
     const b = m.ball, sg = sgOf(p.t);
-    if (list[0].q.human && list[1].d < 6) return true;
+    const c = b.owner >= 0 ? m.P[b.owner] : null, riv = !!c && c.t !== p.t; // con la pelota suelta o nuestra, uno solo va por ella: los demás a su puesto
+    if (riv && list[0].q.human && list[0].d > 3.5 && list[1].d < 5) return true;
+    if (riv && p.iq >= 7.5 && list[1].d < 4 && Math.abs(b.z) > WD - 7) return true; // los listos encierran entre dos contra la banda
     if (styleOf(m, p.t) === 'presión alta' && list[1].d < 9) return true;
     if (sg * b.x < -L * 0.45 && list[1].d < 5) return true;
   }
@@ -47,7 +51,7 @@ function isChaser(m, p) {
 
 export function botThink(m, p, dt) {
   const b = m.ball, ai = p.ai, r = m.rng;
-  const s = clamp(p.lv / 10, 0.1, 1.1);
+  const s = clamp((p.role === 'POR' ? p.lv : p.iq) / 10, 0.1, 1.1); // la cabeza (iq) va aparte del físico (lv): se puede ser modesto y no ser torpe
   // tiro en carga (se ve la carga en pantalla)
   if (ai.ch) {
     ai.ch.t -= dt;
@@ -68,8 +72,9 @@ export function botThink(m, p, dt) {
   if (carrier && carrier.t === p.t) { shape(m, p, s, true); calm(p); p.ai.mtAt = m.elapsed; return; }
   if (isChaser(m, p) || (!carrier && b.passTo === p.i)) { chase(m, p, s, carrier); return; }
   // pase en el aire o rodando: el que no va a buscarlo sigue con lo que hacía (antes cambiaba de rumbo en cada pase y giraba como trompo)
-  if (!carrier && p.ai.mt && b.passTo >= 0 && m.elapsed - (p.ai.mtAt || 0) < 1.1) { const q = p.ai.mt; setMove(p, q[0], q[1], q[2], q[3]); calm(p); return; }
-  shape(m, p, s, false); calm(p); p.ai.mtAt = m.elapsed;
+  if (!carrier && p.ai.mt && m.elapsed - (p.ai.mtAt || 0) < 1.8) { const q = p.ai.mt; setMove(p, q[0], q[1], q[2], q[3]); calm(p); return; }
+  const lt = !carrier && b.lastTouch >= 0 && m.P[b.lastTouch].t === p.t; // suelta pero la jugamos nosotros: no salir corriendo para atrás
+  shape(m, p, s, lt); calm(p); if (carrier) p.ai.mtAt = m.elapsed;
 }
 // cerca de su sitio: pasos cortos y mirando el balón, como un jugador de verdad (no gira el cuerpo para cada pasito)
 function calm(p) {
@@ -251,7 +256,7 @@ function shape(m, p, s, ours) {
       tz = clamp(tz, -(WD - 1.5), WD - 1.5); setMove(p, tx, tz, true, 0.6); return;
     }
   }
-  if (ours && smartOn(p.t) && !TUNE.noSup && b.owner >= 0 && m.P[b.owner].t === p.t && m.P[b.owner] !== p && !(p.role !== 'DEF' && Math.abs(m.P[b.owner].z) > WD - 9 && sg * m.P[b.owner].x > L * 0.2)) { smartSupport(m, p, s); return; }
+  if (ours && smartOn(p.t) && !TUNE.noSup && b.owner >= 0 && m.P[b.owner].t === p.t && m.P[b.owner] !== p && !(p.role !== 'DEF' && Math.abs(m.P[b.owner].z) > WD - 9 && sg * m.P[b.owner].x > L * 0.2)) { smartSupport(m, p); return; }
   if (!ours && smartOn(p.t) && !TUNE.noDef && b.owner >= 0 && m.P[b.owner].t !== p.t && smartDefend(m, p, s)) return;
   if (!ours && p.role === 'DEF') {
     // marcar al atacante más adelantado del rival que no lleva el balón
@@ -345,7 +350,7 @@ function withBall(m, p, s) {
     const aimZ = (kk.z > 0 ? -1 : 1) * GW * (0.5 + 0.3 * Math.min(1, s));
     const dir = Math.atan2(aimZ - p.z, gx - p.x);
     const c = 0.86 + r() * 0.07; // los tiros siempre fuertes (como los del humano)
-    p.ai.ch = { t: 0.18 + r() * 0.12, c, dir, err: (1 - Math.min(1, s)) * 0.08 };
+    p.ai.ch = { t: 0.18 + r() * 0.12, c, dir, err: (1 - Math.min(1, p.lv / 10)) * 0.08 };
     p.in.x = Math.cos(dir) * 0.4; p.in.z = Math.sin(dir) * 0.4; p.in.sp = 0;
     return;
   }
@@ -399,29 +404,39 @@ function withBall(m, p, s) {
 const segDist = (ax, az, bx, bz, px, pz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1); return hyp(ax + dx * t - px, az + dz * t - pz); };
 const alive = (q) => !(q.outT > 0);
 
-// APOYO: sin balón pero con el balón en mi equipo → buscar un espacio libre, a distancia de pase, sin tapar a los demás
-function smartSupport(m, p, s) {
-  const b = m.ball, sg = sgOf(p.t), c = m.P[b.owner];
-  if (p.ai.sup && m.elapsed < (p.ai.supT || 0) && hyp(p.ai.sup[0] - p.x, p.ai.sup[1] - p.z) > 1) { const q = p.ai.sup; setMove(p, q[0], q[1], hyp(q[0] - p.x, q[1] - p.z) > 6, 0.8); return; } // ya eligió un espacio: va
-  const opp = m.P.filter((q) => q.t !== p.t && alive(q)), mates = m.P.filter((q) => q.t === p.t && q !== p && q !== c && q.role !== 'POR' && alive(q));
-  const [, hz] = homePos(p.t, p.s);
-  const fwd = (TUNE.xRun && p.role === 'DEL') ? 19 : (TUNE.xRun && p.role === 'MED') ? 6 : ({ DEF: -8, MED: 3, DEL: 10 }[p.role] ?? 0);
-  const lim = { DEF: [-(L - 4), L * 0.2], MED: [-(L - 8), L * 0.6], DEL: [-(L * 0.3), L - 4] }[p.role] || [-(L - 4), L - 4];
-  const bx = c.x + sg * fwd, bz = clamp(hz * 1.25 + c.z * 0.25, -(WD - 3), WD - 3);
-  let best = null;
-  for (const dx of [-5, 0, 5, 10]) for (const dz of [-8, -4, 0, 4, 8]) {
-    let tx = sg * clamp(sg * (bx + dx), lim[0], lim[1]), tz = clamp(bz + dz, -(WD - 2), WD - 2);
-    let open = 9; for (const o of opp) open = Math.min(open, hyp(o.x - tx, o.z - tz));
-    let blocked = 0; for (const o of opp) if (segDist(c.x, c.z, tx, tz, o.x, o.z) < 1.5) blocked++;
-    let sp = 8; for (const q of mates) sp = Math.min(sp, hyp(q.x - tx, q.z - tz));
-    const dc = hyp(tx - c.x, tz - c.z), idc = p.role === 'DEF' ? 8 : 10;
-    let sc = Math.min(open, 8) * 0.55 - blocked * 2.2 + Math.min(sp, 7) * 0.3 - (sp < 4 ? (4 - sp) * 0.9 : 0) - Math.abs(dc - idc) * 0.14 - hyp(tx - p.x, tz - p.z) * 0.04;
-    if (p.role !== 'DEF') sc += sg * (tx - c.x) * 0.05;
-    if (p.ai.sup && hyp(tx - p.ai.sup[0], tz - p.ai.sup[1]) < 2) sc += 0.7; // no cambiar de idea cada rato
-    if (!best || sc > best.sc) best = { sc, tx, tz };
+// ZONA DE CADA PUESTO cuando la pelota es nuestra (metros, mirando al arco rival). Se mueve con la pelota, pero nadie deja su puesto.
+//   defensa: atrás y al otro lado, para que siempre haya un pase seguro · volantes: abiertos, uno por banda · delantero: arriba, entre los defensas
+function zone(p, bx, bz, hz) {
+  if (p.role === 'DEF') return [clamp(bx - 10, -(L - 7), 5), clamp(-bz * 0.3, -5, 5)];
+  if (p.role === 'DEL') return [clamp(bx + 12, 1, L - 6.5), clamp(-bz * 0.45, -6, 6)];
+  const sd = Math.sign(hz) || 1, same = bz * sd > 3; return [clamp(bx + (same ? 6 : 2), -(L - 11), L - 8), sd * (same ? 12.5 : 10.5)];
+}
+// APOYO: dentro de su zona busca el hueco con la línea de pase limpia. Cuanto más listo (iq), más seguido lo busca y mejor lo elige.
+function smartSupport(m, p) {
+  const b = m.ball, sg = sgOf(p.t), c = m.P[b.owner], iq = p.iq, A = p.ai;
+  const opp = m.P.filter((q) => q.t !== p.t && q.role !== 'POR' && alive(q));
+  const lane = (x, z) => { let k = 9; for (const o of opp) k = Math.min(k, segDist(c.x, c.z, x, z, o.x, o.z)); return k; };
+  // DESMARQUE a la espalda (desde listo medio): el de arriba pica cuando el que la lleva levanta la cabeza
+  if (iq >= 5.5 && p.role !== 'DEF' && m.elapsed > (A.runAt || 0)) {
+    A.runAt = m.elapsed + 2.2 - 0.12 * iq + m.rng();
+    const last = Math.max(...opp.map((o) => sg * o.x), -L), free = !opp.some((o) => hyp(o.x - c.x, o.z - c.z) < 1.8), x = Math.min(L - 5, sg * p.x + 9);
+    if (free && sg * p.x > last - 5 && sg * p.x < L - 10 && sg * c.x > -L * 0.5 && !m.P.some((q) => q.t === p.t && q !== p && q.runT > 0) && m.rng() < 0.12 + 0.07 * (iq - 5)) { let bz2 = p.z, bs = -9; for (const d of [-5, 0, 5]) { const z = clamp(p.z + d, -(WD - 2), WD - 2), v = Math.min(5, lane(sg * x, z)); if (v > bs) { bs = v; bz2 = z; } } p.runT = 1.7; p.runTo = [sg * x, bz2]; A.sup = null; return; }
   }
-  p.ai.sup = [best.tx, best.tz]; p.ai.supT = m.elapsed + 0.7;
-  setMove(p, best.tx, best.tz, hyp(best.tx - p.x, best.tz - p.z) > 6, 0.8);
+  if (A.sup && m.elapsed < (A.supT || 0)) { const q = A.sup, d = hyp(q[0] - p.x, q[1] - p.z); setMove(p, q[0], q[1], d > 5, 0.7); return; } // ya eligió: va
+  const [, hz] = homePos(p.t, p.s), Z = zone(p, sg * c.x, c.z, hz * 1), ax = sg * Z[0], az = Z[1], fine = 0.5 + 0.06 * iq; // homePos ya viene del lado que toca
+  let best = null;
+  for (const dx of [-5, -2.5, 0, 2.5, 5]) for (const dz of [-5, -2.5, 0, 2.5, 5]) {
+    const x = clamp(ax + dx, -(L - 3), L - 3), z = clamp(az + dz, -(WD - 1.8), WD - 1.8), dc = hyp(x - c.x, z - c.z);
+    let open = 7; for (const o of opp) open = Math.min(open, hyp(o.x - x, o.z - z));
+    let sc = Math.min(2.6, lane(x, z)) * 1.7 * fine + open * 0.32 * fine - hyp(dx, dz) * 0.13 - hyp(x - p.x, z - p.z) * 0.05;
+    if (dc < 8) sc -= (8 - dc) * 1.1; else if (dc > 20) sc -= (dc - 20) * 0.25; // ni encima del que la lleva ni perdido
+    for (const q of m.P) { if (q.t !== p.t || q === p || q === c || q.role === 'POR' || !alive(q)) continue; const T = !q.human && q.ai.sup ? q.ai.sup : [q.x, q.z], d = hyp(T[0] - x, T[1] - z); if (d < 8) sc -= (8 - d) * 0.4;
+      const an = Math.abs(adiff(Math.atan2(T[1] - c.z, T[0] - c.x), Math.atan2(z - c.z, x - c.x))); if (an < 0.5) sc -= (0.5 - an) * 2.4; } // cada uno ofrece un pase distinto
+    if (A.sup && hyp(x - A.sup[0], z - A.sup[1]) < 2.6) sc += 1.6; // no cambiar de idea cada rato
+    if (!best || sc > best.sc) best = { sc, x, z };
+  }
+  A.sup = [best.x, best.z]; A.supT = m.elapsed + 1.5 - 0.07 * iq;
+  const d = hyp(best.x - p.x, best.z - p.z); setMove(p, best.x, best.z, d > 5, 0.7);
 }
 
 // DEFENSA: marcar al hombre por el lado del arco (tapando el pase) y cubrir al que presiona
@@ -447,7 +462,9 @@ function smartDefend(m, p, s) {
   const o = D.mark.get(p);
   if (o) { // al hombre, del lado del arco y un poco hacia el balón
     const gx = ox - o.x, gz = -o.z, gl = hyp(gx, gz) || 1, cx = c.x - o.x, cz = c.z - o.z, cl = hyp(cx, cz) || 1;
-    const tx = o.x + gx / gl * 1.7 + cx / cl * 0.7, tz = o.z + gz / gl * 1.7 * 0.5 + cz / cl * 0.7;
+    // con poca cabeza marca de lejos y tapando el arco; con mucha, encima y tapando el pase
+    const k = clamp((p.iq - 3) / 6.5, 0, 1), gap = 4.2 - 2.4 * k, cut = 0.1 + 0.7 * k;
+    const tx = o.x + gx / gl * gap + cx / cl * cut, tz = o.z + gz / gl * gap * 0.5 + cz / cl * cut;
     setMove(p, tx, clamp(tz, -(WD - 1.5), WD - 1.5), hyp(tx - p.x, tz - p.z) > 5, 0.6); return true;
   }
   if (D.cover === p) { // cobertura: detrás del que presiona, en diagonal, para cerrar el pase y recoger el rebote

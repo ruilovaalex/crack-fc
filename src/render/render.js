@@ -3,6 +3,7 @@ import { celebrate, resetJoints, grab, fade, startFade, festKind } from './pose.
 import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
+import { TUNE } from '../sim/tune.js';
 import { buildFigure, PATTERNS } from './figure.js';
 import { buildVenue, disposeVenue } from './stadium.js';
 import { initFx, fxFrame, trailColor } from './fx.js';
@@ -22,6 +23,7 @@ export { cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind } fr
 const penCam = new THREE.Vector3(0, 27, 30); let penOn = false, penHold = 0, penLast = -1;
 let renderer, scene, camera, sun, hemi, canvas, venue = null, sunOff = [-18, 40, 24];
 let ballOfX = 0, ballOfZ = 0, ballMesh, ballShadow, trail, trailPos, crowd, crowdBase = [], conf, confGeo, confPos, confVel, confLife = 0;
+let blobT = null; const softDot = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }; // sombra suave bajo los pies (compartida)
 const figs = []; const blobs = []; const rings = [];
 let labelsEl, labelEls = [];
 let ref = null, refCard = null; const refS = { x: 0, z: -7, vx: 0, vz: 0, f: 0, cardT: 0, ci: -1, pointT: 0 };
@@ -451,7 +453,7 @@ export function setupTeams(m, teams) {
     const f = buildFigure({ jersey: keeper ? KEEPER_C[p.t] : cc[0], jersey2: keeper ? '#222222' : cc[1], sleeveC: keeper ? '#222222' : undefined, shorts: keeper ? '#222' : cc[1], socks: keeper ? KEEPER_C[p.t] : cc[1], pattern: keeper ? 'hombros' : pat, num: p.num, numCol: keeper ? '#111' : undefined, crest: keeper ? '' : (teams[p.t].name || '').slice(0, 2).toUpperCase(), badge: teams[p.t].badge, clubName: teams[p.t].name, look: lk, keeper, gloveC: keeper && p.t === 0 && gear.gloves ? '#f5c542' : undefined });
     f.rx = p.x; f.rz = p.z; f.rf = p.f;
     scene.add(f.root); figs.push(f);
-    const b = new THREE.Mesh(blobG || (blobG = new THREE.CircleGeometry(0.55, 20)), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.position.y = 0.025; scene.add(b); blobs.push(b);
+    const b = new THREE.Mesh(blobG || (blobG = new THREE.CircleGeometry(0.62, 20)), new THREE.MeshBasicMaterial({ color: '#000', map: blobT || (blobT = softDot()), transparent: true, opacity: 0.5, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.position.y = 0.025; scene.add(b); blobs.push(b);
     const r = new THREE.Mesh(ringG || (ringG = new THREE.RingGeometry(0.62, 0.8, 28)), new THREE.MeshBasicMaterial({ color: '#ffd62e', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.visible = false; scene.add(r); rings.push(r);
   }
   labelsEl.innerHTML = '';
@@ -471,7 +473,7 @@ export function reactFig(i, k) { if (figs[i]) react(figs[i], k); }
 export function reactTeam(t, k) { figs.forEach((f, i) => { if (f && figT[i] === t && (i % 5)) react(f, Array.isArray(k) ? k[i % k.length] : k); }); }
 export function reactShooter() { if (lastShot) { const f = lastShot; lastShot = null; setTimeout(() => react(f, 'lamento'), 350); } }
 let animHook = null; export function setLabBall(b) { BL = b; if (b && (!ballMesh || ballMesh.lab)) { ballMesh = ballMesh || { lab: 1, position: new THREE.Vector3() }; ballMesh.position.set(b.x, b.y, b.z); } } export function setAnimHook(fn) { animHook = fn; } // solo la usa la página de prueba (en el juego queda apagada)
-const EZ = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, SOFT = new Set([0, 1, 12, 13, 22]), ease1 = (a, b, k) => (a || 0) + (b - (a || 0)) * Math.min(1, k);
+const EZ = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, SOFT = new Set([0, 1, 12, 13, 22, 24]), ease1 = (a, b, k) => (a || 0) + (b - (a || 0)) * Math.min(1, k);
 export function animFig(f, p, t, dt) {
   const v = Math.hypot(p.vx, p.vz), k = Math.min(1, v / 6.5), amp = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5);
   const vf = p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf), vl = -p.vx * Math.sin(f.rf) + p.vz * Math.cos(f.rf), mv = v > 0.6;
@@ -484,6 +486,7 @@ export function animFig(f, p, t, dt) {
     else if (TRICK[p.anim]) { // el regate empieza con el pie que ya venía en el aire: se ajusta el ritmo de los pasos para que calce
       const A = TRICK[p.anim], th = ph * 1.3, n = Math.round((th + v / gaitLen(v, wS, wB, f.run | 0) * A.tp * 2 * Math.PI) / Math.PI);
       f.trS = n % 2 ? 1 : -1; f.mir = f.trS < 0; f.trV = ((f.trV | 0) + 1 + (p.i | 0) % 2) % 3; f.trT = A.tp; f.trR = clamp((n * Math.PI - th) / A.tp / 1.3, -12, 24); f.trR2 = p.anim === 23 && f.trV === 2 ? Math.PI / 0.2 / 1.3 : 0;
+      if (p.anim === 24 && Math.abs(f.turnS || 0) > 1) f.trV = Math.sign(f.turnS) === f.trS ? 1 : 2; // en curva: con el exterior hacia su lado, con el interior hacia el otro
       f.trD = Math.abs(vl) > 0.5 ? Math.sign(vl) : -f.trS; f.trF = 0;
     }
     else if (p.anim === 7) pickFall(f, p);
@@ -635,8 +638,9 @@ export function animFig(f, p, t, dt) {
     s.x += (f.tilt.rotation.x - s.x) * kk; s.z += (f.tilt.rotation.z - s.z) * kk; f.tilt.rotation.x = s.x; f.tilt.rotation.z = s.z;
     const w = st === 1 ? clamp((v - 0.5) / 1.5, 0, 0.85) : 1 - 0.7 * (rn ? f.wF || 0 : 0), fw = st === 12 ? null : footwork(f, p, BL, ph * 1.3, v, vf, t, dt, st === 22), dn = (fw && !(tk && st !== 24) ? fw.hy : 0) + (st === 13 ? 0.13 : st === 22 ? 0.08 : 0) + 0.06 * (f.wT || 0) + 0.012 * Math.sin(t * 1.9 + p.i) * f.idl + 0.1 * (f.landT || 0) / 0.18 + (tk ? tk.hy : 0);
     const o = gait(ph * 1.3, f.gvx, f.gvz, gaitLen(v, wS, wB, f.run | 0), { rx: s.x, ry: f.tilt.rotation.y, rz: s.z, x: f.tilt.position.x, z: f.tilt.position.z }, f.legL, f.legR, dn, clamp((Math.abs(f.turnS || 0) - 0.6) / 2, 0, 1), fw && (!tk || st === 24) ? addFeet(tk, fw) : tk); if (fw && BL && BL.owner === p.i && (!tk || st === 24)) f.fwB = fw;
+    if (f.rc && fw) { const R = f.rc, q = R.w * (1 - 0.45 * clamp((v - 4) / 4, 0, 1)); aL = mx1(aL, R.aL, q); aR = mx1(aR, R.aR, q); eL = mx1(eL, R.e, q); eR = mx1(eR, R.e, q); f.armL.rotation.x = mx1(f.armL.rotation.x, R.oL, q); f.armR.rotation.x = mx1(f.armR.rotation.x, -R.oR, q); }
     lL = mx1(lL, o.lL, w); lR = mx1(lR, o.lR, w); kL = mx1(kL, o.kL, w); kR = mx1(kR, o.kR, w); f.tilt.position.y = mx1(f.tilt.position.y, o.y, w); gL = o.xL * w; gR = o.xR * w; f.gw = w; f.gpL = o.pL; f.gpR = o.pR;
-  } else { f.smN = false; f.fw = null; }
+  } else { f.smN = false; f.fw = null; f.rc = null; }
   const pose = [lL, lR, aL, aR, f.tilt.rotation.x, f.tilt.rotation.y, f.tilt.rotation.z, f.tilt.position.x, f.tilt.position.y, f.tilt.position.z, f.armL.rotation.x, f.armR.rotation.x, kL, kR, eL, eR, gL, gR];
   if (f.blendT > 0 && f.fromPose) { // mezcla con la pose anterior
     f.blendT -= dt; const w = 1 - Math.max(0, f.blendT) / f.blendDur, e = w * w * (3 - 2 * w);
@@ -659,6 +663,7 @@ export function animFig(f, p, t, dt) {
   if (tk) { f.chest.rotation.y = f.chest.rotation.y * (1 - tk.w) + tk.tw; f.chest.rotation.x -= tk.rx * 0.5; }
   if (f.legL.shin.foot && (rn || st === 12)) for (const l of [f.legL, f.legR]) l.shin.foot.rotation.z = clamp(-(l.rotation.z + l.shin.rotation.z) * 0.55, -0.35, 0.5); // tobillo
   if (f.gw > 0.3 && f.legL.shin.foot && !(f.blendT > 0)) { f.legL.shin.foot.rotation.z = clamp(f.gpL, -0.7, 0.6); f.legR.shin.foot.rotation.z = clamp(f.gpR, -0.7, 0.6); }
+  if (f.rc) { f.chest.rotation.y = f.chest.rotation.y * (1 - f.rc.w) + f.rc.tw; f.chest.rotation.x += f.rc.bx; f.chest.rotation.z += f.rc.bz; }
   if (f.head) f.head.rotation.z = (st === 0 || st === 13 || st === 12) ? -pose[6] * 0.45 : 0; // la cabeza mira al frente
   { const s = Math.min(1, dt * 20), s2 = Math.min(1, dt * 40), S = f.smJ || (f.smJ = [0, 0, 0, 0, 0, 0]), J = [[f.chest.rotation, 'x'], [f.chest.rotation, 'y'], [f.chest.rotation, 'z'], [f.head && f.head.rotation, 'z'], [f.legL.shin && f.legL.shin.foot && f.legL.shin.foot.rotation, 'z'], [f.legR.shin && f.legR.shin.foot && f.legR.shin.foot.rotation, 'z']]; J.forEach(([o, a], i) => { if (o) o[a] = S[i] += (o[a] - S[i]) * (i > 3 ? s2 : s); }); } // tronco, cabeza y tobillos también cambian suave
   const cK = f.contact || 0; // hombro a hombro: se apoya contra el rival y saca el brazo
@@ -666,6 +671,11 @@ export function animFig(f, p, t, dt) {
   const bK = f.block || 0; // arquero achica: piernas abiertas y brazos abajo a los costados
   f.legL.rotation.x = 0.32 * bK + pose[16]; f.legR.rotation.x = -0.32 * bK + pose[17];
   f.legL.rotation.y = f.legR.rotation.y = 0;
+  if (f.legL.shin.foot) { // hacia dónde apunta la punta del pie en el toque
+    const T = st === 24 && tk ? tk : null, yL = (f.rc ? f.rc.yL : 0) + (T && T.s < 0 ? T.fy || 0 : 0), yR = (f.rc ? f.rc.yR : 0) + (T && T.s > 0 ? T.fy || 0 : 0), k = Math.min(1, dt * 26); f.yL = (f.yL || 0) + (yL - (f.yL || 0)) * k; f.yR = (f.yR || 0) + (yR - (f.yR || 0)) * k;
+    f.legL.rotation.y = f.yL * 0.3; f.legL.shin.foot.rotation.y = f.yL * 0.7; f.legR.rotation.y = f.yR * 0.3; f.legR.shin.foot.rotation.y = f.yR * 0.7;
+    const pt = (f.rc ? f.rc.pit : 0) + (T ? T.fp || 0 : 0); if (pt) ((f.rc ? f.rc.k : T.s) < 0 ? f.legL : f.legR).shin.foot.rotation.z += pt;
+  }
   if (st === 2 && f.kick) { if (f.mir) f.legL.rotation.y = -(f.kRy || 0); else f.legR.rotation.y = f.kRy || 0; if (f.legL.shin.foot) { const ft = (f.mir ? f.legL : f.legR).shin.foot; ft.rotation.z = f.kick === 5 || f.kick === 2 ? -0.55 : f.kick === 6 ? 0.1 : 0.12; } }
   if (BL && py < 0.3 && (st === 24 || st === 2 || st === 18)) { // el pie va de verdad al balón
     const bp = ballMesh.position, d = Math.hypot(bp.x - f.rx, bp.z - f.rz);
@@ -675,6 +685,7 @@ export function animFig(f, p, t, dt) {
     footV.copy(ballMesh.position); f.tilt.updateWorldMatrix(true, false); f.tilt.worldToLocal(footV); const dx = footV.x, dy = footV.y - 1.57, d = Math.hypot(dx, dy); if (d < 1.6 && dy > -0.6) { const a = clamp(Math.atan2(dx, -dy), 1.3, 3.3); f.armL.rotation.z += (a - f.armL.rotation.z) * 0.7; f.armR.rotation.z += (a - f.armR.rotation.z) * 0.7; }
   }
   if (tk && f.head) f.head.rotation.y = tk.hd - f.chest.rotation.y * 0.6;
+  if (f.head) { const R = f.rc, y = R ? R.hz : 0, z = R ? (R.look < 0 ? -0.34 * -R.look : 0.2 * R.look) : 0, k = Math.min(1, dt * 16); f.hY = (f.hY || 0) + (y - (f.hY || 0)) * k; f.hZ = (f.hZ || 0) + (z - (f.hZ || 0)) * k; f.head.rotation.y += f.hY; f.head.rotation.z += f.hZ; }
   if (st === 0 || st === 13) reactPose(f, t, dt, v); else if (f.rk && st !== 7) f.rk = null;
   if (Math.abs(f.ro) > 0.004) f.tilt.rotateY(f.ro);
   f.sadK = (f.sadK || 0) + ((f.sad && v > 0.3 ? 1 : 0) - (f.sadK || 0)) * Math.min(1, dt * 4); if (f.sadK > 0.02) { const q = f.sadK; f.chest.rotation.z -= 0.2 * q; if (f.head) { f.head.rotation.z -= 0.45 * q; f.head.rotation.y += Math.sin(t * 1.4) * 0.12 * q; } for (const a of [f.armL, f.armR]) a.rotation.z *= 1 - 0.5 * q; } // expulsado: cabeza abajo
@@ -821,13 +832,13 @@ export function draw(m, dt, t, me, opts = {}) {
       const blk = p.role === 'POR' && p.anim === 13 && car && car.t !== p.t && Math.hypot(car.x - p.x, car.z - p.z) < 4.5 ? 1 : 0;
       f.block = (f.block || 0) + (blk - (f.block || 0)) * Math.min(1, dt * 8);
     }
-    animFig(f, p, t, dt);
+    { const kv = m.ph === 'play' || m.rp ? TUNE.pace : 1, vx0 = p.vx, vz0 = p.vz; p.vx *= kv; p.vz *= kv; animFig(f, p, t, dt); p.vx = vx0; p.vz = vz0; } // los pasos van al ritmo real del juego: el pie no patina
     if (printOn && (p.y || 0) < 0.05) { // huellas
       f.stepD = (f.stepD || 0) + Math.hypot(p.vx, p.vz) * dt;
       if (f.stepD > 0.75) { f.stepD = 0; f.stepS = -(f.stepS || 1); const ox = -Math.sin(f.rf) * 0.12 * f.stepS, oz = Math.cos(f.rf) * 0.12 * f.stepS;
         tmpM.makeRotationY(-f.rf); tmpM.setPosition(f.rx + ox, 0.03, f.rz + oz); prints.setMatrixAt(printI, tmpM); printI = (printI + 1) % 360; prints.count = Math.max(prints.count, printI === 0 ? 360 : printI); prints.instanceMatrix.needsUpdate = true; }
     }
-    blobs[i].position.set(f.rx, 0.025, f.rz); { const hy = Math.max(0, p.y || 0); blobs[i].scale.setScalar(1 - Math.min(0.45, hy * 0.5)); blobs[i].material.opacity = 0.3 - Math.min(0.15, hy * 0.18); } // sombra más chica al saltar
+    blobs[i].position.set(f.rx, 0.025, f.rz); { const hy = Math.max(0, p.y || 0); blobs[i].scale.setScalar(1 - Math.min(0.45, hy * 0.5)); blobs[i].material.opacity = 0.5 - Math.min(0.28, hy * 0.3); } // sombra más chica al saltar
     rings[i].visible = !endS && !!(p.human || p.star); rings[i].position.set(f.rx, 0.04, f.rz);
     rings[i].material.color.set(i === me ? '#ffd62e' : p.human ? '#7dd3fc' : '#ff9d00');
     if (p.star && !p.human) { rings[i].material.opacity = 0.55 + Math.sin(t * 6) * 0.35; rings[i].scale.setScalar(1.1 + Math.sin(t * 6) * 0.12); } else { rings[i].material.opacity = 0.9; rings[i].scale.setScalar(1); }

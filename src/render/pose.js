@@ -173,7 +173,7 @@ const MOVES = {
   15(f, T, n, o) { const b = stand(f, T), g = (k) => 0.5 + 0.5 * Math.sin(T * k + n); look(f, Math.sin(T * 1.7) * 0.05, Math.sin(T * 0.8 + n) * 0.28, 0.03 + Math.sin(T * 2.9) * 0.05); spine(f, 0, Math.sin(T * 0.8 + n) * 0.1, -0.03 + b * 0.015); hand(f, 1, 0.24 + 0.1 * g(2.1), -0.3 + 0.18 * g(2.7), 0.02 + 0.14 * g(1.7), -0.6, -0.6, 0.6); if (o.mic) hand(f, -1, 0.2, 0.1, -0.12, -0.3, -0.9, 0.6); else hand(f, -1, 0.2 + 0.07 * g(1.9), -0.36 + 0.1 * g(2.3), 0.04, -0.6, -0.6, 0.6); },
 };
 export const MOVE_N = Object.keys(MOVES).length;
-export function resetJoints(f) { f.body.position.set(0, 0, 0); f.body.rotation.y = 0; f.chest.rotation.set(0, 0, 0); for (const l of [f.legL, f.legR]) { l.rotation.set(0, 0, 0); if (l.shin.foot) l.shin.foot.rotation.set(0, 0, 0); } for (const a of [f.armL, f.armR]) a.rotation.set(0, 0, 0); f.head.rotation.x = 0; }
+export function resetJoints(f) { f.body.position.set(0, 0, 0); f.body.rotation.y = 0; f.chest.rotation.set(0, 0, 0); for (const l of [f.legL, f.legR]) { l.rotation.set(0, 0, 0); if (l.shin.foot) l.shin.foot.rotation.set(0, 0, 0); } for (const a of [f.armL, f.armR]) a.rotation.set(0, 0, 0); f.head.rotation.x = 0; f.head.rotation.y = 0; }
 
 // en un gol, cada festejo tiene un remate propio: primero la seña elegida y después otra que le queda bien (así no se queda congelado)
 export const FINALE = { 0: 14, 1: 6, 2: 0, 3: 4, 4: 21, 5: 1, 6: 0, 8: 14, 11: 6, 14: 0, 18: 14, 19: 11, 20: 21, 21: 4, 22: 11 };

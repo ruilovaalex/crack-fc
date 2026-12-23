@@ -144,10 +144,39 @@ export function trick(st, q, s, d, v, fwd) {
     const p1 = bump(q, 0, 0.2, 0.44), p2 = bump(q, 0.4, 0.62, 0.9); F[0] += 0.3 * p1; F[1] += 0.2 * p1; G[0] += -0.05 * p2 + 0.18 * p2; G[1] += 0.19 * p2;
     o.hy = 0.1 * env; o.rz = -0.1 * env; o.rx = -s * 0.1 * env; o.tw = -s * (0.4 * bump(q, 0, 0.22, 0.6) - 0.3 * bump(q, 0.5, 0.8, 1.1)); o.hd = s * 0.55 * bump(q, 0.15, 0.5, 0.9);
     o.w = env; const c = bump(q, 0.1, 0.5, 0.95); o.aL = 0.2 + 0.2 * p1; o.aR = 0.2 + 0.2 * p2; o.oL = o.oR = 1.15 - 0.35 * c; o.eL = o.eR = 0.45 + 0.5 * c; o.bx = -0.3 * bump(q, 0.12, 0.42, 0.85); o.bz = s * 0.16 * bump(q, 0.2, 0.5, 0.85);
-  } else { const a = bump(q, 0, 0.4, 1); F[0] += 0.16 * a; F[1] += 0.03 * a; o.hy = 0.02 * a; o.tw = -s * 0.1 * a; } // toque de conducción
+  } else { const a = bump(q, 0, 0.4, 1); o.hy = 0.03 * a; // toque de conducción: empeine, exterior o interior
+    if (v === 1) { F[0] += 0.17 * a; F[1] += 0.05 * a; F[2] += s * 0.1 * a; o.fy = s * 0.7 * a; o.tw = -s * 0.2 * a; o.hz = s * 0.03 * a; }
+    else if (v === 2) { F[0] += 0.19 * a; F[1] += 0.05 * a; F[2] -= s * 0.09 * a; o.fy = -s * 0.95 * a; o.tw = s * 0.16 * a; o.hz = -s * 0.02 * a; }
+    else { F[0] += 0.24 * a; F[1] += 0.05 * a; o.fp = -0.4 * a; o.tw = -s * 0.22 * a; } }
   return o;
 }
 
+// RECIBIR UN PASE: se prepara antes de que llegue, la amortigua y levanta la cabeza. El gesto depende de cómo viene la pelota:
+// 0 interior · 1 la pisa · 2 exterior · 3 orientado (la recibe ya girando) · 4 viene de atrás, mira por encima del hombro · 5 pase fuerte: frena y la mata
+export const RECV = ['interior', 'pisada', 'exterior', 'orientado', 'de atrás', 'fuerte'], RT = 0.5;
+export function receive(f, p, b, dt, o, lx, lz, dx, dz, v) {
+  const Q = f.rcq || (f.rcq = { k: 0, s: 1, a: 0, u: 9, n: p.i | 0, own: -2, on: 0 }), c = Math.cos(f.rf), s = Math.sin(f.rf); f.rc = null; if (!b) return;
+  const mine = b.owner === p.i, bv = Math.hypot(b.vx, b.vz); let a = 0;
+  if (b.owner < 0 && b.y < 0.6 && bv > 2.5 && b.lastTouch !== p.i) { const near = -(dx * b.vx + dz * b.vz) / bv, miss = Math.abs(dx * b.vz - dz * b.vx) / bv, eta = near / bv;
+    if (near > 0 && eta < 0.5 && miss < 1.1) { a = 1 - ss((eta - 0.1) / 0.36);
+      if (!Q.on) { Q.on = 1; Q.n++; Q.s = lz < 0 ? -1 : 1; const fr = (b.vx * c + b.vz * s) / bv, la = (-b.vx * s + b.vz * c) / bv, z = Q.n % 3;
+        Q.k = fr > 0.35 ? 4 : bv > 19 ? 5 : Math.abs(la) > 0.6 ? (v > 2.2 || z === 1 ? 3 : z ? 0 : 2) : v < 1.2 && bv < 10 && z ? 1 : z === 2 ? 2 : z ? 3 : 0;
+        if (Q.k === 3 || (Q.k === 0 && Math.abs(la) > 0.6)) Q.s = la > 0 ? 1 : -1; } } } // de costado: con el pie más lejano
+  if (mine && Q.own !== p.i && Q.on) { Q.u = 0; } else if (Q.u < RT) Q.u += dt; if (!mine && b.owner >= 0) { Q.u = 9; } Q.own = b.owner;
+  Q.a += (a - Q.a) * Math.min(1, dt * 16); if (!mine && a === 0 && Q.a < 0.03) Q.on = 0; if (mine && Q.u >= RT) Q.on = 0;
+  const take = mine && Q.u < RT, u = take ? Q.u / RT : 0, w = take ? 1 - ss((u - 0.5) / 0.5) : Q.a; if (w < 0.02 || !Q.on) return;
+  const k = Q.s, F = k < 0 ? o.L : o.R, G = k < 0 ? o.R : o.L, hit = take ? bump(u, 0, 0.28, 0.85) : 0, go = take ? bump(u, 0.12, 0.5, 1.05) : 0, rc = take ? 1 - ss(u / 0.55) : Q.a, X = clamp(lx, -0.05, 0.45), Z = clamp(lz - k * 0.12, -0.35, 0.35);
+  const R = { w, tw: 0, bx: 0, bz: 0, hy: 0, hz: 0, aL: 0.3, aR: 0.3, oL: 0.6, oR: 0.6, e: 0.6, yL: 0, yR: 0, pit: 0, k }, yaw = (q, z = k) => { if (z < 0) R.yL = -z * q; else R.yR = -z * q; };
+  const arm = (near, far, on, of) => { if (k > 0) { R.aR = near; R.aL = far; R.oR = on; R.oL = of; } else { R.aL = near; R.aR = far; R.oL = on; R.oR = of; } };
+  if (Q.k === 0) { F[0] += X * rc - 0.17 * hit; F[1] += 0.1 * rc + 0.04 * hit; F[2] += Z * rc; yaw(0.95 * w); arm(-0.35, 0.65, 0.35, 0.95); R.tw = k * 0.22 * w; R.bz = -0.1 * w; o.hy += 0.055 * w; }
+  else if (Q.k === 1) { F[0] += (Math.max(0.2, X) - 0.04) * w - 0.12 * go; F[1] += 0.25 * w; F[2] += Z * w; R.pit = 0.45 * w; arm(0.1, 0.35, 0.75, 0.85); R.bz = 0.07 * w; o.hy += 0.05 * w; }
+  else if (Q.k === 2) { F[0] += X * rc + 0.06 * go; F[1] += 0.09 * rc + 0.05 * go; F[2] += Z * rc + k * 0.2 * go; yaw(-0.75 * w); arm(0.45, -0.25, 0.9, 0.5); R.tw = -k * 0.25 * w; R.bx = k * 0.16 * (0.4 * w + go); o.hy += 0.06 * w; }
+  else if (Q.k === 3) { F[0] += X * rc + 0.12 * go; F[1] += 0.1 * rc + 0.05 * hit; F[2] += Z * rc - k * 0.24 * go; yaw(1.05 * w); G[0] -= 0.08 * w; arm(-0.5, 0.75, 0.55, 1.05); R.tw = k * (0.42 * rc - 0.4 * go); R.bx = -k * 0.2 * go; o.hy += 0.075 * w; R.hz = -k * 0.4 * go; }
+  else if (Q.k === 4) { F[0] += 0.3 * rc + 0.1 * hit; F[1] += 0.07 * rc; F[2] += Z * rc * 0.6; yaw(0.35 * w); arm(-0.55, 0.5, 0.75, 0.85); R.tw = -k * 0.45 * rc; R.hz = -k * 0.95 * rc; R.bz = -0.08 * w; o.hy += 0.05 * w; }
+  else { const hop = take ? 0 : Math.sin(Math.PI * clamp(Q.a, 0, 1)) * 0.1; F[0] += X * rc - 0.22 * hit; F[1] += 0.12 * rc + hop; F[2] += Z * rc; G[0] += 0.12 * w; G[1] += hop; G[2] -= k * 0.1 * w; yaw(0.9 * w); arm(0.5, 0.55, 1.15, 1.2); R.e = 0.35; R.bz = -0.24 * w; o.hy += 0.06 * w + 0.1 * hit; }
+  R.look = take ? ss((u - 0.35) / 0.3) * (1 - ss((u - 0.8) / 0.2)) : -Q.a; // antes mira la pelota; después levanta la cabeza
+  f.rc = R; f.rcK = Q.k;
+}
 // PIES CON VIDA: lo que hacen los pies además de correr. Se suma a los pasos (gait) y es solo dibujo.
 // Con balón: toca con cada paso, lo pisa cuando está parado, lo jala con la suela al retroceder o girar, y lo recorta en las curvas.
 // Sin balón: retrocede con pasos vivos, rebota en la punta de los pies si la jugada está cerca y estira el pie para recibir.
@@ -156,6 +185,7 @@ export function footwork(f, p, b, th, v, vf, t, dt, shield) {
   const o = K0(), T = { L: o.L, R: o.R }, S = f.fw || (f.fw = { L: [0, 0, 0], R: [0, 0, 0], hy: 0, rz: 0, bx: 0, bz: 0, own: 0, pull: 0, side: 1, still: 0 });
   const c = Math.cos(f.rf), s = Math.sin(f.rf), dx = b ? b.x - f.rx : 9, dz = b ? b.z - f.rz : 9, lx = dx * c + dz * s, lz = -dx * s + dz * c, d = Math.hypot(lx, lz), own = !!b && b.owner === p.i && !b.hold && d < 1.6, side = (k) => (k < 0 ? T.L : T.R), turn = f.turnS || 0;
   const sL = swing(th, v, -1), sR = swing(th, v, 1), mv = clamp((v - 0.5) / 0.9, 0, 1); S.still += ((v < (shield ? 1.3 : 0.7) ? 1 : 0) - S.still) * Math.min(1, dt * 7); S.pull = Math.max(0, S.pull - dt); S.own = own ? S.own + dt : 0;
+  receive(f, p, b, dt, o, lx, lz, dx, dz, v);
   if (own) {
     const bxl = clamp(lx, 0.1, 0.62), sole = (F, k, w, rx, rz) => { F[0] += (bxl - 0.06 + rx - F[0]) * w; F[1] += 0.25 * w; F[2] += (clamp(lz, -0.25, 0.25) - k * 0.12 + rz) * w; };
     // la jala: pisa el balón y lo trae hacia atrás; el otro pie da un saltito
@@ -172,7 +202,7 @@ export function footwork(f, p, b, th, v, vf, t, dt, shield) {
     }
   } else {
     if (vf < -0.6) { const w = clamp((-vf - 0.6) / 1.2, 0, 1); for (const k of [-1, 1]) { const F = side(k), h = k < 0 ? sL : sR; F[1] += 0.075 * h * w; F[2] += k * 0.07 * w; F[0] -= 0.07 * h * w; } o.hy += 0.055 * w; } // retrocede agachado, con pasos vivos
-    if (b && b.owner < 0 && b.y < 0.5) { // le llega un pase: abre el pie y lo amortigua
+    if (b && !f.rc && b.owner < 0 && b.y < 0.5) { // la pelota le pasa cerca: abre el pie y lo amortigua
       const bv = Math.hypot(b.vx, b.vz), near = bv > 3 ? -(dx * b.vx + dz * b.vz) / bv : 0, miss = bv > 3 ? Math.abs(dx * b.vz - dz * b.vx) / bv : 9; if (near > 0 && near / bv < 0.34 && miss < 0.9) { const w = 1 - ss((near / bv - 0.08) / 0.26), k = lz < 0 ? -1 : 1, F = side(k); S.side = k; F[0] += clamp(lx, -0.1, 0.42) * w; F[1] += 0.1 * w; F[2] += clamp(lz - k * 0.12, -0.35, 0.35) * w; o.hy += 0.05 * w; o.rz += 0.06 * w; }
     }
     const w = S.still * (b && d < 11 ? clamp((11 - d) / 4, 0, 1) : 0); if (w > 0.02) { const a = Math.sin(t * 9.5 + p.i * 1.9), on = 0.45 + 0.55 * clamp(Math.sin(t * 0.8 + p.i * 2.3) * 2 + 0.6, 0, 1); T.L[1] += 0.055 * Math.max(0, a) * w * on; T.R[1] += 0.055 * Math.max(0, -a) * w * on; T.L[2] -= 0.05 * w; T.R[2] += 0.05 * w; o.hy += 0.04 * w; } // en la punta de los pies, listo para salir

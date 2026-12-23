@@ -24,9 +24,9 @@ const XP_LEVEL = 220;
 /* ---------- mejoras del club (se compran con monedas) ---------- */
 export const UPGRADES = [
   { k: 'por', name: '🧤 Arquero', desc: 'Arquero más ágil' },
-  { k: 'def', name: '🛡️ Defensa', desc: 'Defensas más firmes' },
-  { k: 'med', name: '🎯 Medio campo', desc: 'Mejores pases y control' },
-  { k: 'del', name: '⚽ Delantera', desc: 'Más gol' },
+  { k: 'def', name: '🛡️ Defensa', desc: 'Defensas más firmes y listos: cubren y salen jugando' },
+  { k: 'med', name: '🎯 Medio campo', desc: 'Volantes más listos: se abren, dan línea de pase y hacen paredes' },
+  { k: 'del', name: '⚽ Delantera', desc: 'Más gol y mejores desmarques a la espalda' },
   { k: 'fis', name: '💪 Preparación física', desc: 'Todo el equipo corre más' },
   { k: 'doc', name: '🩺 Médico', desc: 'Los bots lesionados vuelven antes y se lesionan menos' },
 ];
@@ -49,6 +49,8 @@ export function mateLvFor(c, baseLv, role) {
   const moral = Number.isFinite(+c.moral) ? +c.moral : 60; // moral del vestuario: los bots rinden un poco más o menos
   return Math.round((baseLv + 0.45 * (u[ROLE_UP[role]] || 0) + 0.15 * (u.fis || 0) + (moral - 60) / 100 * 0.5) * 100) / 100;
 }
+// CABEZA de los compañeros bot: empiezan normales y cada mejora de su puesto los hace más listos (desmarques, paredes, presión)
+export function mateIqFor(c, stage, role) { const u = c.up || {}; return Math.round((4.4 + 0.25 * (stage | 0) + 0.95 * (u[ROLE_UP[role]] || 0)) * 100) / 100; }
 // estadísticas de un humano con las mejoras de su puesto
 export function clubStats(c, prof, role) {
   const st = playerStats(prof), u = c.up || {}, b = 2 * (u[ROLE_UP[role]] || 0);
@@ -260,6 +262,13 @@ function calRow(round, rv, r) {
   return { round, rival: rv ? rv.name : '?', colors: rv ? rv.colors : ['#64748b', '#334155'], status: win ? 'win' : draw ? 'draw' : 'loss', score: r.gf + '-' + r.ga + (r.pens ? ' (p)' : '') };
 }
 
+// CURVA DE DIFICULTAD: el nivel del rival va alrededor del de tus compañeros de esa categoría.
+// Los primeros partidos son más llevaderos, la final es la más brava, y cada intento fallido baja un poquito la exigencia.
+export function fairLv(c, st, lv, idx, attempt = 1) {
+  const P = (POOLS[st.pool] || ALL_TEAMS).map((t) => t.lv), a = Math.min(...P), z = Math.max(...P), q = z > a ? clamp((lv - a) / (z - a), 0, 1) : 0.5;
+  const ko = idx >= st.group, ramp = ko ? 0.35 : -0.3 + 0.5 * Math.min(1, idx / Math.max(1, st.group - 1));
+  return Math.round(clamp(st.mate - 0.75 + q * 1.1 + ramp - Math.min(0.6, 0.2 * ((attempt | 0) - 1)), 0.8, 9.5) * 10) / 10;
+}
 export function nextFixture(c) {
   const st = rules(c), T = c.tour;
   if (!T) return null;
@@ -273,7 +282,7 @@ export function nextFixture(c) {
   const classic = !!c.classic && rival.id === c.classic && rv.lost + rv.won + (rv.drawn | 0) > 0;
   // el rival clásico crece a la par de ustedes: juega al nivel de los demás del torneo
   const base = classic && !st.legend ? Math.max(rival.lv, T.rivals.filter((id) => id !== c.classic).reduce((s, id) => s + ((teamById(id) || rival).lv), 0) / Math.max(1, T.rivals.filter((id) => id !== c.classic).length)) : rival.lv;
-  const lv = (st.legend ? Math.min(11, 9.5 + c.legend.streak * 0.1) : base) + (rv.revenge ? 0.4 : 0);
+  const lv = st.legend ? Math.min(10, 8 + c.legend.streak * 0.12) + (rv.revenge ? 0.3 : 0) : fairLv(c, st, base, T.idx, T.attempt) + (rv.revenge ? 0.2 : 0);
   return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx, rivalry: rv, classic };
 }
 
