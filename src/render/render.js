@@ -1,6 +1,6 @@
 // Escena 3D (three.js): estadio, porterías, público, balón y 10 muñecos personalizables.
 import { celebrate, resetJoints, grab, fade, startFade, festKind } from './pose.js';
-import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK } from './moves.js';
+import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
 import { buildFigure, PATTERNS } from './figure.js';
@@ -470,14 +470,14 @@ export function fallHint(i, h, v) { if (figs[i] && h) figs[i].hint = { h, v: +v 
 export function reactFig(i, k) { if (figs[i]) react(figs[i], k); }
 export function reactTeam(t, k) { figs.forEach((f, i) => { if (f && figT[i] === t && (i % 5)) react(f, Array.isArray(k) ? k[i % k.length] : k); }); }
 export function reactShooter() { if (lastShot) { const f = lastShot; lastShot = null; setTimeout(() => react(f, 'lamento'), 350); } }
-let animHook = null; export function setAnimHook(fn) { animHook = fn; } // solo la usa la página de prueba (en el juego queda apagada)
+let animHook = null; export function setLabBall(b) { BL = b; if (b && (!ballMesh || ballMesh.lab)) { ballMesh = ballMesh || { lab: 1, position: new THREE.Vector3() }; ballMesh.position.set(b.x, b.y, b.z); } } export function setAnimHook(fn) { animHook = fn; } // solo la usa la página de prueba (en el juego queda apagada)
 const EZ = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, SOFT = new Set([0, 1, 12, 13, 22]), ease1 = (a, b, k) => (a || 0) + (b - (a || 0)) * Math.min(1, k);
 export function animFig(f, p, t, dt) {
   const v = Math.hypot(p.vx, p.vz), k = Math.min(1, v / 6.5), amp = Math.min(1.05, 0.3 + 0.09 * v) * Math.min(1, v / 1.5);
   const vf = p.vx * Math.cos(f.rf) + p.vz * Math.sin(f.rf), vl = -p.vx * Math.sin(f.rf) + p.vz * Math.cos(f.rf), mv = v > 0.6;
   // cuánto va de espaldas o de lado (0 a 1): cambia poco a poco, no de golpe
   const wB = f.wB = ease1(f.wB, mv ? clamp((-vf / v - 0.2) / 0.3, 0, 1) : 0, dt * 9), wS = f.wS = ease1(f.wS, mv ? clamp((Math.abs(vl) / v - 0.6) / 0.3, 0, 1) : 0, dt * 9) * (1 - wB);
-  const ph = (f.ph = (f.ph || 0) + (f.trT > 0 ? f.trR * dt : (v / gaitLen(v, wS, wB, f.run | 0) + Math.min(3, Math.abs(f.turnS || 0)) * 0.3 * (1 - Math.min(1, v))) * dt * 2 * Math.PI / 1.3)); if (f.trT > 0 && (f.trT -= dt) <= 0 && f.trR2) { f.trT = 0.2; f.trR = f.trR2; f.trR2 = 0; } // la cadencia sale del largo del paso: el pie no patina
+  let ph = (f.ph = (f.ph || 0) + (f.trT > 0 ? f.trR * dt : (v / gaitLen(v, wS, wB, f.run | 0) + Math.min(3, Math.abs(f.turnS || 0)) * 0.3 * (1 - Math.min(1, v))) * dt * 2 * Math.PI / 1.3)); if (f.trT > 0 && (f.trT -= dt) <= 0 && f.trR2) { f.trT = 0.2; f.trR = f.trR2; f.trR2 = 0; } // la cadencia sale del largo del paso: el pie no patina
   f.gvx = ease1(f.gvx, vf, dt * 14); f.gvz = ease1(f.gvz, vl, dt * 14);
   if (p.anim !== f.animCode) {
     if (p.anim === 2) { pickKick(f, p, BL); if (f.kick >= 4 && f.kick <= 6) lastShot = f; }
@@ -492,6 +492,8 @@ export function animFig(f, p, t, dt) {
       f.diveSide = (p.vz * Math.cos(f.rf) - p.vx * Math.sin(f.rf)) >= 0 ? 1 : -1;
       f.diveHigh = ballMesh && ballMesh.position.y > 1.25;
     }
+    if (f.animCode === 2 && (p.anim === 0 || p.anim === 1) && v > 0.6) { // la pierna con la que pateó baja y se vuelve el siguiente paso
+      const D = clamp(0.64 - 0.042 * v, 0.3, 0.6), w0 = 2 * Math.PI * (D / 2 + 0.6 * (1 - D) + (f.mir ? 0.5 : 0)), th = ph * 1.3; ph = f.ph = (th + ((w0 - th) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / 1.3; }
     f.prevAnim = f.animCode; f.animCode = p.anim; f.animT = 0;
     // transición suave entre animaciones (más corta en golpes rápidos)
     if (p.anim === 8 || f.prevAnim === 8) { startFade(f); f.celT0 = 0; } f.blendDur = TRICK[p.anim] ? 0.13 : TRICK[f.prevAnim] ? 0.2 : [2, 9, 11, 15, 16, 19].includes(p.anim) ? 0.09 : p.anim === 7 || p.anim === 3 ? 0.14 : 0.24; f.offP = null; f.blendT = f.lastPose ? f.blendDur : 0; f.fromPose = f.lastPose ? f.lastPose.slice() : null;
@@ -556,7 +558,7 @@ export function animFig(f, p, t, dt) {
   else if (st === 1) { const c = Math.min(1, (p.chgT || 0) * 3); lL = 0.25; kL = -0.35; lR = -0.9 * c - 0.2; kR = -1.5 * c - 0.2; f.tilt.rotation.z = -0.2; aL = 0.7; aR = -0.6; eL = eR = 0.4; f.tilt.position.y = -0.05; }
   else if (st === 2) { // patada: echa la pierna atrás con la rodilla doblada, golpea con la pierna estirada y sigue
     const K = kickPose(f.kick, at);
-    if (K) { let o = { lL: K.lL, lR: K.lR, kL: K.kL, kR: K.kR, aL: K.aL, aR: K.aR, eL: K.el, eR: K.el }; if (f.mir) o = mirror(o); ({ lL, lR, kL, kR, aL, aR, eL, eR } = o); const s = f.mir ? -1 : 1; f.tilt.rotation.z = K.tz; f.tilt.rotation.x = -s * K.tx; f.tilt.position.y = K.y; f.armL.rotation.x = K.sp * (f.mir ? 0.35 : 1); f.armR.rotation.x = -K.sp * (f.mir ? 1 : 0.35); f.kRy = K.ry; f.kTw = s * K.tw; }
+    if (K) { let o = plantLeg({ lL: K.lL, lR: K.lR, kL: K.kL, kR: K.kR, aL: K.aL, aR: K.aR, eL: K.el, eR: K.el }, at, v); if (f.mir) o = mirror(o); ({ lL, lR, kL, kR, aL, aR, eL, eR } = o); const s = f.mir ? -1 : 1; f.tilt.rotation.z = K.tz; f.tilt.rotation.x = -s * K.tx; f.tilt.position.y = K.y; f.armL.rotation.x = K.sp * (f.mir ? 0.35 : 1); f.armR.rotation.x = -K.sp * (f.mir ? 1 : 0.35); f.kRy = K.ry; f.kTw = s * K.tw; }
     else { const q = clamp(at / 0.3, 0, 1), s1 = Math.min(1, q * 2.2);
     lR = -0.9 + 2.4 * s1; kR = -1.5 * (1 - s1) - 0.05; lL = 0.25; kL = -0.35; f.tilt.rotation.z = 0.12 + 0.12 * s1; aL = 0.9; aR = -0.7; eL = eR = 0.35; f.tilt.position.y = -0.05; } }
   else if (st === 3) { // barrida: se tira, estira la pierna de adelante y arrastra la otra doblada, apoyado en la mano
@@ -626,22 +628,22 @@ export function animFig(f, p, t, dt) {
   if ((rn || st === 1 || st === 2 || st === 12 || st === 22 || st === 13) && py <= 0.01 && !(f.prevAnim === 7 && at < 0.46)) f.tilt.position.y = Math.max(f.tilt.position.y, -0.02) + groundShift(lL, kL, lR, kR) * (rn ? 0.8 : 0.95); // el pie de apoyo pisa el pasto
   if (rn && BL && p.stam < 0.3) { const c = (0.3 - p.stam) / 0.3; if (v < 0.4) { const br = Math.sin(t * 5.2 + p.i) * 0.05; f.tilt.rotation.z -= (0.5 + br) * c; lL += 0.55 * c; lR += 0.55 * c; kL -= 0.35 * c; kR -= 0.35 * c; aL += 0.75 * c; aR += 0.75 * c; eL += 0.25 * c; eR += 0.25 * c; f.tilt.position.y -= 0.03 * c; } else { f.tilt.rotation.z -= 0.1 * c; f.tilt.rotation.x += Math.sin(ph * 1.3) * 0.05 * c; eL -= 0.35 * c; eR -= 0.35 * c; } } // cansado: manos en las rodillas o corre pesado
   if (f.landT > 0) f.tilt.position.y -= 0.14 * Math.sin(Math.PI * f.landT / 0.18); // flexiona al caer
-  let gL = 0, gR = 0; f.gw = 0;
-  if ((rn || st === 12 || st === 13 || st === 22) && py <= 0.01) { // pies plantados de verdad
+  let gL = 0, gR = 0; f.gw = 0; f.fwB = null;
+  if ((rn || (st === 1 && v > 0.5) || st === 12 || st === 13 || st === 22) && py <= 0.01) { // pies plantados de verdad
     const s = f.sm && f.smN ? f.sm : (f.sm = { x: f.tilt.rotation.x, z: f.tilt.rotation.z }), kk = Math.min(1, dt * (tk ? 30 : 16)), id = v < 0.4 && st === 0 ? 1 : 0; f.smN = true;
     f.idl = ease1(f.idl, id, dt * 4); const sw = Math.sin(t * 0.7 + p.i * 2.1) * f.idl; f.tilt.position.z += sw * 0.035; f.tilt.rotation.x += sw * 0.02;
     s.x += (f.tilt.rotation.x - s.x) * kk; s.z += (f.tilt.rotation.z - s.z) * kk; f.tilt.rotation.x = s.x; f.tilt.rotation.z = s.z;
-    const w = 1 - 0.7 * (rn ? f.wF || 0 : 0), dn = (st === 13 ? 0.13 : st === 22 ? 0.08 : 0) + 0.06 * (f.wT || 0) + 0.012 * Math.sin(t * 1.9 + p.i) * f.idl + 0.1 * (f.landT || 0) / 0.18 + (tk ? tk.hy : 0);
-    const o = gait(ph * 1.3, f.gvx, f.gvz, gaitLen(v, wS, wB, f.run | 0), { rx: s.x, ry: f.tilt.rotation.y, rz: s.z, x: f.tilt.position.x, z: f.tilt.position.z }, f.legL, f.legR, dn, clamp((Math.abs(f.turnS || 0) - 0.6) / 2, 0, 1), tk);
+    const w = st === 1 ? clamp((v - 0.5) / 1.5, 0, 0.85) : 1 - 0.7 * (rn ? f.wF || 0 : 0), fw = st === 12 ? null : footwork(f, p, BL, ph * 1.3, v, vf, t, dt, st === 22), dn = (fw && !(tk && st !== 24) ? fw.hy : 0) + (st === 13 ? 0.13 : st === 22 ? 0.08 : 0) + 0.06 * (f.wT || 0) + 0.012 * Math.sin(t * 1.9 + p.i) * f.idl + 0.1 * (f.landT || 0) / 0.18 + (tk ? tk.hy : 0);
+    const o = gait(ph * 1.3, f.gvx, f.gvz, gaitLen(v, wS, wB, f.run | 0), { rx: s.x, ry: f.tilt.rotation.y, rz: s.z, x: f.tilt.position.x, z: f.tilt.position.z }, f.legL, f.legR, dn, clamp((Math.abs(f.turnS || 0) - 0.6) / 2, 0, 1), fw && (!tk || st === 24) ? addFeet(tk, fw) : tk); if (fw && BL && BL.owner === p.i && (!tk || st === 24)) f.fwB = fw;
     lL = mx1(lL, o.lL, w); lR = mx1(lR, o.lR, w); kL = mx1(kL, o.kL, w); kR = mx1(kR, o.kR, w); f.tilt.position.y = mx1(f.tilt.position.y, o.y, w); gL = o.xL * w; gR = o.xR * w; f.gw = w; f.gpL = o.pL; f.gpR = o.pR;
-  } else f.smN = false;
+  } else { f.smN = false; f.fw = null; }
   const pose = [lL, lR, aL, aR, f.tilt.rotation.x, f.tilt.rotation.y, f.tilt.rotation.z, f.tilt.position.x, f.tilt.position.y, f.tilt.position.z, f.armL.rotation.x, f.armR.rotation.x, kL, kR, eL, eR, gL, gR];
   if (f.blendT > 0 && f.fromPose) { // mezcla con la pose anterior
     f.blendT -= dt; const w = 1 - Math.max(0, f.blendT) / f.blendDur, e = w * w * (3 - 2 * w);
     if (!f.offP) f.offP = pose.map((x, i) => (i !== 5 && f.fromPose[i] != null ? f.fromPose[i] - x : 0)); // la diferencia con la pose de antes se va borrando mientras la nueva ya se mueve
     for (let i = 0; i < pose.length; i++) pose[i] += f.offP[i] * (1 - e);
   }
-  if (SOFT.has(st) && f.softP && f.lastPose) { const qa = 30 * dt, qt = 7 * dt, qp = 2.6 * dt; for (let i = 0; i < pose.length; i++) { if (i === 5) continue; const q = i === 4 || i === 6 ? qt : i > 6 && i < 10 ? qp : i > 11 && i < 14 ? qa * 1.4 : qa, d = pose[i] - f.lastPose[i]; if (Math.abs(d) > q) pose[i] = f.lastPose[i] + Math.sign(d) * q; } } // ninguna articulación salta de un cuadro a otro
+  if (SOFT.has(st) && f.softP && f.lastPose) { const qa = 30 * dt, qt = 7 * dt, qp = 2.6 * dt; for (let i = 0; i < pose.length; i++) { if (i === 5) continue; const q = i === 4 || i === 6 ? qt : i > 6 && i < 10 ? qp : i > 11 && i < 14 ? qa * 1.08 : qa, d = pose[i] - f.lastPose[i]; if (Math.abs(d) > q) pose[i] = f.lastPose[i] + Math.sign(d) * q; } } // ninguna articulación salta de un cuadro a otro
   f.softP = SOFT.has(st);
   f.lastPose = pose.slice();
   if (st !== 0 && st !== 8 || f.blendT > 0) { const tl = Math.cos(pose[4]) * Math.cos(pose[6]); if (tl < 0.8) pose[8] = floorFix(pose[4], pose[5], pose[6], pose[8], pose[0], pose[12], pose[1], pose[13], tl < 0.55 && (st === 3 || st === 7 || (st === 10 && py < 0.05))); }
@@ -667,7 +669,7 @@ export function animFig(f, p, t, dt) {
   if (st === 2 && f.kick) { if (f.mir) f.legL.rotation.y = -(f.kRy || 0); else f.legR.rotation.y = f.kRy || 0; if (f.legL.shin.foot) { const ft = (f.mir ? f.legL : f.legR).shin.foot; ft.rotation.z = f.kick === 5 || f.kick === 2 ? -0.55 : f.kick === 6 ? 0.1 : 0.12; } }
   if (BL && py < 0.3 && (st === 24 || st === 2 || st === 18)) { // el pie va de verdad al balón
     const bp = ballMesh.position, d = Math.hypot(bp.x - f.rx, bp.z - f.rz);
-    if (d < 1.15 && bp.y < 1.0 && (BL.owner === p.i || at < 0.14)) { const w = st === 24 ? Math.sin(clamp(at / 0.17, 0, 1) * Math.PI) * 0.85 : st === 2 ? clamp(1 - at / 0.12, 0, 1) * 0.8 : 0.45; footP.copy(bp); footTo(f, !f.mir, footP, w, footV); }
+    if (d < 1.15 && bp.y < 1.0 && (BL.owner === p.i || at < 0.14)) { const w = st === 24 ? Math.sin(clamp(at / 0.17, 0, 1) * Math.PI) * 0.85 : st === 2 ? clamp(1 - at / 0.12, 0, 1) * 0.8 * Math.min(1, (at + 0.016) / 0.05) : 0.45; footP.copy(bp); footTo(f, !f.mir, footP, w, footV); }
   }
   if (st === 11 && BL && at > 0.04) { // las manos del arquero buscan el balón
     footV.copy(ballMesh.position); f.tilt.updateWorldMatrix(true, false); f.tilt.worldToLocal(footV); const dx = footV.x, dy = footV.y - 1.57, d = Math.hypot(dx, dy); if (d < 1.6 && dy > -0.6) { const a = clamp(Math.atan2(dx, -dy), 1.3, 3.3); f.armL.rotation.z += (a - f.armL.rotation.z) * 0.7; f.armR.rotation.z += (a - f.armR.rotation.z) * 0.7; }
@@ -852,7 +854,7 @@ export function draw(m, dt, t, me, opts = {}) {
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);
   // pelota más chica SOLO en el dibujo (la física sigue con BR): ~36 cm de lejos para que se vea, ~26 cm detrás del jugador (real: 22)
   const bS = sceneNow() ? 0.34 : camMode === 3 ? 0.38 : camMode === 0 || camMode === 4 ? 0.52 : 0.44, vr = BR * 1.15 * bS; ballMesh.scale.setScalar(bS);
-  const of = !endS && b.owner >= 0 ? figs[b.owner] : null, kt = of && of.tk; ballOfX += ((kt ? kt.bx * Math.cos(of.rf) - kt.bz * Math.sin(of.rf) : 0) - ballOfX) * Math.min(1, dt * 26); ballOfZ += ((kt ? kt.bx * Math.sin(of.rf) + kt.bz * Math.cos(of.rf) : 0) - ballOfZ) * Math.min(1, dt * 26); // en los regates el balón va con el pie
+  const of = !endS && b.owner >= 0 ? figs[b.owner] : null, kt = of && (of.fwB || of.tk); ballOfX += ((kt ? kt.bx * Math.cos(of.rf) - kt.bz * Math.sin(of.rf) : 0) - ballOfX) * Math.min(1, dt * 26); ballOfZ += ((kt ? kt.bx * Math.sin(of.rf) + kt.bz * Math.cos(of.rf) : 0) - ballOfZ) * Math.min(1, dt * 26); // en los regates el balón va con el pie
   ballMesh.position.lerp(tmpV.set(bx + ballOfX, Math.max(vr, b.y - BR + vr), bz + ballOfZ), opts.smooth ? Math.min(1, dt * 20) : 1);
   for (const side of [-1, 1]) { // la red se infla donde pega el balón
     const nh = netHit[side], net = nets[side]; if (!nh || !net) continue;

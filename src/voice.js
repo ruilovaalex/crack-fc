@@ -20,26 +20,35 @@ export const PACK = {
 const MSG = [[/CAÑO!/, 'cano', 3], [/SOMBRERITO/, 'sombrero', 3], [/BICICLETA/, 'bici', 2], [/RULETA/, 'ruleta', 2], [/PAGANDO|AMAGUE! 😈|ELÁSTICO/, 'regate', 2], [/CORTÓ EL PASE/, 'corte', 1], [/CHOQUE|HOMBRO|NI SE MOVIÓ/, 'choque', 1], [/^¡QUITE|ROBADA/, 'robo', 1],
   [/AL HUECO/, 'pase', 1], [/^¡CENTRO/, 'centro', 2], [/ÁRBITRO SE EQUIVOCÓ/, 'error', 4], [/VAR: ¡GOL VÁLIDO/, 'valido', 5], [/Volvió la luz/, 'luz', 4], [/DE PUÑOS/, 'punos', 3]];
 
-export function newVoice(rnd = Math.random) {
-  const used = new Map(); // frase → cuándo salió
-  const V = { cur: null, q: null, lastEnd: -9, last: null, ambAt: 12, kickAt: -9, kickPw: 0, kickX: 0, pen: -99, soloAt: -99, atkAt: -99, said: {}, prevX: 0 };
+// si la frase propia de la jugada ya salió en este partido, se usa otra parecida (o nada) en vez de repetirla
+const FB = { cano: 'regate', sombrero: 'regate', bici: 'regate', ruleta: 'regate', robo: 'corte', corte: 'robo', choque: 'corte', barrida: 'robo', remate: 'ataque', solo: 'ataque', centro: 'ataque', contragolpe: 'ataque', dedos: 'ataja', atrapa: 'ataja', punos: 'ataja', penalatajado: 'ataja', casi: 'fallo', fallo: 'casi', cabeza: 'gol', chilena: 'gol', lejos: 'gol', angulo: 'gol', picada: 'gol', pase: 'amb' };
+const WRAP = { gol: 0, ataja: 45, casi: 60, palo: 60, penal: 20 }; // solo estas pueden volver en el mismo partido (cuando ya salieron todas)
+// used: orden en que se han ido oyendo las frases, también en partidos anteriores
+export function newVoice(rnd = Math.random, used = new Map()) {
+  const heard = new Map(); let ord = Math.max(0, ...used.values()); // heard: frase → cuándo salió en ESTE partido
+  const V = { used, cur: null, q: null, lastEnd: -9, last: null, ambAt: 12, kickAt: -9, kickPw: 0, kickX: 0, pen: -99, soloAt: -99, atkAt: -99, said: {}, prevX: 0 };
   // elige la frase del grupo que lleva más tiempo sin salir (null: todas salieron hace muy poco)
-  V.pick = (g, now, gap = 25) => { const L2 = (PACK[g] || []).filter((k) => now - (used.get(k) ?? -1e9) > gap && k !== V.last); if (!L2.length) return null; const old = Math.min(...L2.map((k) => used.get(k) ?? -1e9)); const c = L2.filter((k) => (used.get(k) ?? -1e9) <= old + 1e-6); return c[Math.floor(rnd() * c.length)]; };
+  V.one = (g, now) => { const A = (PACK[g] || []).filter((k) => k !== V.last); let L2 = A.filter((k) => !heard.has(k)); if (!L2.length && g in WRAP) L2 = A.filter((k) => now - heard.get(k) > WRAP[g]); if (!L2.length) return null; const old = Math.min(...L2.map((k) => used.get(k) ?? 0)), c = L2.filter((k) => (used.get(k) ?? 0) === old); return c[Math.floor(rnd() * c.length)]; };
+  V.pick = (g, now) => { const k = V.one(g, now), f = FB[g]; if (!f) return k; if (k && !(used.has(k) && ord - used.get(k) < 90 && rnd() < 0.5)) return k; return V.one(f, now) || k; }; // si ya la oíste hace poco (aunque fuera en otro partido), a veces cambia por una parecida
   // pide una frase; prio: 1 ambiente, 2 jugada, 3 jugadón, 4 suceso, 5 gol/VAR. Devuelve la frase que hay que tocar ya, o null
   V.ask = (g, prio, now, o = {}) => {
-    const k = V.pick(g, now, o.gap ?? (prio >= 4 ? 8 : 40)); if (!k) return null;
+    const k = V.pick(g, now); if (!k) return null;
+    if (prio <= 2 && used.has(k) && ord - used.get(k) < 70 && rnd() < 0.55) return null; // comentario menor que ya oíste hace poco: mejor callar
     if (V.cur && now < V.cur.end) { if (o.cut) return V.start(k, prio, now); if (prio >= 3 && (!V.q || prio >= V.q.prio)) V.q = { k, prio, die: now + (o.wait ?? 2) }; return null; }
     if (prio <= 2 && now - V.lastEnd < (prio === 1 ? 4 : 1.5)) return null;
     return V.start(k, prio, now);
   };
-  V.start = (k, prio, now) => { used.set(k, now); V.last = k; V.cur = { k, prio, end: now + 4 }; if (V.q && V.q.prio <= prio) V.q = null; return k; };
-  V.after = (g, prio, now, wait) => { const k = V.pick(g, now, 8); if (k) V.q = { k, prio, die: now + wait }; };
+  V.start = (k, prio, now) => { used.set(k, ++ord); heard.set(k, now); V.last = k; V.cur = { k, prio, end: now + 4 }; if (V.q && V.q.prio <= prio) V.q = null; return k; };
+  V.after = (g, prio, now, wait) => { const k = V.pick(g, now); if (k) V.q = { k, prio, die: now + wait }; };
   V.next = (now) => { if (V.cur && now < V.cur.end) return null; if (V.cur) { V.lastEnd = V.cur.end; V.cur = null; } if (!V.q) return null; const q = V.q; V.q = null; return now <= q.die ? V.start(q.k, q.prio, now) : null; };
   return V;
 }
 
 /* ---------- sonido ---------- */
-const RAW = {}, DEC = new Map(); let loading = false, src = null, V = newVoice(), on = true, seq = 0;
+const RAW = {}, DEC = new Map(); let loading = false, src = null, V = null, on = true, seq = 0;
+const UK = 'crackfc.vozu'; function heardBefore() { const m = new Map(); try { const a = JSON.parse(localStorage.getItem(UK) || '[]'); if (Array.isArray(a)) a.slice(-200).forEach((k, i) => { if (typeof k === 'string') m.set(k, i + 1); }); } catch { /* */ } return m; } // lo oído en partidos anteriores
+function remember() { try { localStorage.setItem(UK, JSON.stringify([...V.used].sort((a, b) => a[1] - b[1]).map((x) => x[0]))); } catch { /* */ } }
+V = newVoice(Math.random, heardBefore());
 try { on = localStorage.getItem('crackfc.voice') !== '0'; } catch { /* */ }
 export const voiceOn = () => on;
 export function setVoiceOn(v) { on = !!v; try { localStorage.setItem('crackfc.voice', on ? '1' : '0'); } catch { /* */ } if (!on) voiceStop(); else voiceLoad(); }
@@ -57,11 +66,11 @@ async function play(k) {
   try {
     let b = DEC.get(k); if (!b) { b = await a.AC.decodeAudioData(RAW[k].slice(0)); DEC.set(k, b); if (DEC.size > 24) DEC.delete(DEC.keys().next().value); }
     if (id !== seq || !on) return; // mientras se abría salió otra más importante
-    const s = a.AC.createBufferSource(); s.buffer = b; s.connect(voiceOut()); s.start(); src = s; if (V.cur && V.cur.k === k) V.cur.end = clock() + b.duration + 0.12;
+    const s = a.AC.createBufferSource(); s.buffer = b; s.connect(voiceOut()); s.start(); src = s; remember(); if (V.cur && V.cur.k === k) V.cur.end = clock() + b.duration + 0.12;
   } catch { if (id === seq) V.cur = null; }
 }
 export function say(g, prio = 3, o) { if (on) play(V.ask(g, prio, clock(), o)); }
-export function voiceReset() { voiceStop(); V = newVoice(); voiceLoad(); }
+export function voiceReset() { voiceStop(); remember(); V = newVoice(Math.random, V.used); voiceLoad(); }
 
 /* ---------- qué decir en cada jugada ---------- */
 export function voiceEvent(e, m, cfg, V0 = V, now = clock(), out = play) {
@@ -73,11 +82,11 @@ export function voiceEvent(e, m, cfg, V0 = V, now = clock(), out = play) {
     case 'goal': {
       V0.q = null; const t = e.team, o = 1 - t, last = m.half === 2 && !m.golden && m.time < 12;
       const g = e.own ? 'contra' : e.kd === 'cabeza' || e.kd === 'palomita' ? 'cabeza' : e.kd === 'chilena' ? 'chilena' : e.kd === 'picadita' ? 'picada' : Math.abs(V0.kickX) < L - 17 && now - V0.kickAt < 3 ? 'lejos' : m.ball && m.ball.y > 1.45 ? 'angulo' : 'gol';
-      A(g, 5, { cut: 1, gap: g === 'gol' ? 30 : 60 }); if (!V0.cur || V0.cur.prio < 5) A('gol', 5, { cut: 1, gap: 0 });
+      A(g, 5, { cut: 1 }); if (!V0.cur || V0.cur.prio < 5) A('gol', 5, { cut: 1 });
       const x = last ? 'hora' : sc[t] === sc[o] ? 'empata' : sc[t] === sc[o] + 1 && sc[o] > 0 && V0.down === t ? 'remonta' : sc[t] - sc[o] >= 3 ? 'goleada' : g !== 'gol' && !e.own ? 'gol' : null;
       if (sc[t] < sc[o]) V0.down = t; else if (sc[o] < sc[t] && V0.down !== t) V0.down = o; if (x) V0.after(x, 5, now, 5); break; }
     case 'post': A('palo', 4, { cut: 1 }); break;
-    case 'save': { const pen = now - V0.pen < 8; A(pen ? 'penalatajado' : e.w === 'dedos' ? 'dedos' : e.w === 'atrapa' && V0.kickPw < 0.5 ? 'atrapa' : 'ataja', 4, { gap: 20, wait: 1.2 }); if (!V0.cur) A('ataja', 4, { gap: 12 }); break; }
+    case 'save': { const pen = now - V0.pen < 8; A(pen ? 'penalatajado' : e.w === 'dedos' ? 'dedos' : e.w === 'atrapa' && V0.kickPw < 0.5 ? 'atrapa' : 'ataja', 4, { wait: 1.2 }); if (!V0.cur) A('ataja', 4); break; }
     case 'slide': if (V0.barr = !V0.barr) A('barrida', 1); break;
     case 'foul': A('falta', 3); break;
     case 'penalty': V0.pen = now; if (!m.pens) A('penal', 5, { cut: 1 }); break;
@@ -103,11 +112,11 @@ export function voiceTick(m, V0 = V, now = clock(), out = play) {
   if (m.drill || m.ph !== 'play') { V0.ambAt = Math.max(V0.ambAt, now + 5); V0.prevX = m.ball ? m.ball.x : 0; return; }
   const A = (g, p, o) => { const k = V0.ask(g, p, now, o); if (k) out(k); return k; }, b = m.ball, left = m.golden ? 99 : m.time;
   if (!V0.said.ini && m.half === 1) { V0.said.ini = 1; A('inicio', 4); }
-  const ax = Math.abs(b.x); if (Math.abs(V0.prevX) < L && ax >= L && Math.abs(b.z) > GW && Math.abs(b.z) < GW + 3 && now - V0.kickAt < 2.2 && V0.kickPw > 0.35) A(Math.abs(V0.kickX) > L - 7 && rndHalf(now) ? 'fallo' : 'casi', 4, { gap: 25 }); V0.prevX = b.x;
+  const ax = Math.abs(b.x); if (Math.abs(V0.prevX) < L && ax >= L && Math.abs(b.z) > GW && Math.abs(b.z) < GW + 3 && now - V0.kickAt < 2.2 && V0.kickPw > 0.35) A(Math.abs(V0.kickX) > L - 7 && rndHalf(now) ? 'fallo' : 'casi', 4); V0.prevX = b.x;
   if (m.half === 2) { if (left < 42 && left > 25 && !V0.said.poc) { if (A('pocos', 2)) V0.said.poc = 1; } if (left < 20 && !V0.said.ult) { if (A('ultimo', 2)) V0.said.ult = 1; } }
   const o = b.owner >= 0 ? m.P[b.owner] : null;
   if (o) { const s = o.t === 0 ? 1 : -1, d = L - o.x * s; if (d < 15 && now - V0.soloAt > 25 && !m.P.some((q) => q.t !== o.t && q.role !== 'POR' && !(q.outT > 0) && q.x * s > o.x * s - 0.5)) { V0.soloAt = now; A('solo', 3, { wait: 0.6 }); } else if (d < 17 && now - V0.atkAt > 22) { V0.atkAt = now; A(now - (V0.turn || -99) < 5 ? 'contragolpe' : 'ataque', 1); } if (V0.own !== o.t) { V0.own = o.t; V0.turn = now; } }
-  if (now > V0.ambAt) { V0.ambAt = now + 15 + (now * 7) % 9; A('amb', 1, { gap: 60 }); }
+  if (now > V0.ambAt) { V0.ambAt = now + 15 + (now * 7) % 9; A('amb', 1); }
 }
 const rndHalf = (n) => Math.floor(n * 10) % 2 === 0;
 // deja una frase esperando a que termine la que suena (o la dice ya si no hay ninguna)

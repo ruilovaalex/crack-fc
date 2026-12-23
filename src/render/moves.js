@@ -2,13 +2,13 @@
 // Todo sale de lo que se ve (jugador y balón), así que el anfitrión y los invitados ven lo mismo sin mandar nada extra.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = (q) => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
 const L1 = 0.46, L2 = 0.47, HIP = 1.0;
-export const KICK = { corto: 1, largo: 2, taco: 3, colocado: 4, fuerte: 5, punta: 6, estiron: 7 };
+export const KICK = { corto: 1, largo: 2, taco: 3, colocado: 4, fuerte: 5, punta: 6, estiron: 7, exterior: 8, raso: 9 };
 // al empezar un golpe: mira cómo salió el balón y elige el gesto
 export function pickKick(f, p, b) {
   f.kick = 0; f.mir = false; if (!b) return;
   const sp = Math.hypot(b.vx, b.vz), c = Math.cos(f.rf), s = Math.sin(f.rf), fw = sp > 0.5 ? (b.vx * c + b.vz * s) / sp : 1, lat = -(b.x - f.rx) * s + (b.z - f.rz) * c;
   f.mir = lat < -0.12; // el balón está del lado izquierdo: le pega con la zurda
-  f.kick = sp < 5 ? KICK.estiron : fw < -0.35 ? KICK.taco : b.vy > 4.5 && sp < 24 ? KICK.largo : sp > 23 ? KICK.fuerte : sp > 16.5 ? (Math.abs(b.spin || 0) > 0.25 ? KICK.colocado : (p.i * 7 + Math.floor(sp * 10)) % 4 ? KICK.fuerte : KICK.punta) : KICK.corto;
+  f.kick = sp < 5 ? KICK.estiron : fw < -0.35 ? KICK.taco : b.vy > 4.5 && sp < 24 ? KICK.largo : sp > 23 ? KICK.fuerte : sp > 16.5 ? (Math.abs(b.spin || 0) > 0.25 ? KICK.colocado : (p.i * 7 + Math.floor(sp * 10)) % 4 ? KICK.fuerte : KICK.punta) : fw < 0.72 && sp < 15 && ((-b.vx * s + b.vz * c) < 0) === f.mir ? KICK.exterior : sp > 10.5 ? KICK.raso : KICK.corto;
 }
 // devuelve la pose del golpe (pierna derecha; si es zurda se espeja después)
 export function kickPose(k, at) {
@@ -21,9 +21,13 @@ export function kickPose(k, at) {
     case 5: return { lR: -1.0 + 2.25 * h * e, kR: -1.55 * (1 - h) - 0.04, lL: 0.05, kL: -0.25, tz: -0.12 + 0.34 * h, tx: 0.12, y: -0.03 + 0.07 * ss(q * 2) * (1 - ss(q * 2 - 1)), aL: 1.25, aR: -1.0, el: 0.3, ry: 0, sp: 0.85, tw: 0.5 }; // empeine, con todo
     case 6: return { lR: -0.5 + 1.5 * h * e, kR: -1.0 * (1 - h), lL: 0.05, kL: -0.3, tz: 0.06, tx: 0, y: -0.04, aL: 0.6, aR: -0.5, el: 0.7, ry: 0, sp: 0.35, tw: 0.15 }; // de punta, seco
     case 7: return { lR: 0.2 + 0.95 * Math.sin(q * Math.PI), kR: -0.25, lL: -0.3, kL: -0.75, tz: 0.05, tx: 0, y: -0.17, aL: -0.7, aR: 0.6, el: 0.5, ry: -0.3, sp: 0.8, tw: 0 }; // estira la pierna a quitarla
+    case 8: return { lR: (-0.4 + 0.95 * h) * e, kR: -1.05 * (1 - h) - 0.2, lL: 0.1, kL: -0.36, tz: -0.06, tx: -0.1, y: -0.06, aL: 0.75, aR: -0.3, el: 0.6, ry: 0.75, sp: 0.7, tw: -0.22 }; // con el exterior, hacia afuera
+    case 9: return { lR: (-0.8 + 1.6 * h) * e, kR: -1.15 * (1 - h) - 0.1, lL: 0.14, kL: -0.36, tz: -0.04, tx: 0.12, y: -0.06, aL: 0.8, aR: -0.6, el: 0.45, ry: -0.8, sp: 0.6, tw: 0.26 }; // pase raso y firme, con más recorrido
   }
   return null;
 }
+// EL OTRO PIE en pases y tiros: llega estirado, aguanta el peso con la rodilla y el cuerpo le pasa por encima; al final levanta el talón
+export function plantLeg(o, at, v) { const q = clamp(at / 0.3, 0, 1), w = clamp(v / 5, 0.25, 1); o.lL += (0.42 - 0.95 * q) * w; o.kL += -0.34 * Math.sin(Math.PI * clamp(q * 1.25, 0, 1)) * (1 - 0.3 * w) - 0.3 * ss((q - 0.6) / 0.4) * w; o.kR -= 0.38 * ss((q - 0.62) / 0.38); return o; }
 // espeja una pose completa (zurdo)
 export function mirror(o) { [o.lL, o.lR] = [o.lR, o.lL]; [o.kL, o.kR] = [o.kR, o.kL]; [o.aL, o.aR] = [o.aR, o.aL]; [o.eL, o.eR] = [o.eR, o.eL]; return o; }
 // PIE AL BALÓN: la pierna (cadera, rodilla) apunta de verdad al punto; w = cuánto manda
@@ -143,3 +147,38 @@ export function trick(st, q, s, d, v, fwd) {
   } else { const a = bump(q, 0, 0.4, 1); F[0] += 0.16 * a; F[1] += 0.03 * a; o.hy = 0.02 * a; o.tw = -s * 0.1 * a; } // toque de conducción
   return o;
 }
+
+// PIES CON VIDA: lo que hacen los pies además de correr. Se suma a los pasos (gait) y es solo dibujo.
+// Con balón: toca con cada paso, lo pisa cuando está parado, lo jala con la suela al retroceder o girar, y lo recorta en las curvas.
+// Sin balón: retrocede con pasos vivos, rebota en la punta de los pies si la jugada está cerca y estira el pie para recibir.
+const swing = (th, V, s) => { const D = clamp(0.64 - 0.042 * V, 0.3, 0.6); let p = th / (2 * Math.PI) - (s < 0 ? 0.5 : 0) + D / 2; p -= Math.floor(p); return p < D ? 0 : Math.sin(Math.PI * (p - D) / (1 - D)); };
+export function footwork(f, p, b, th, v, vf, t, dt, shield) {
+  const o = K0(), T = { L: o.L, R: o.R }, S = f.fw || (f.fw = { L: [0, 0, 0], R: [0, 0, 0], hy: 0, rz: 0, bx: 0, bz: 0, own: 0, pull: 0, side: 1, still: 0 });
+  const c = Math.cos(f.rf), s = Math.sin(f.rf), dx = b ? b.x - f.rx : 9, dz = b ? b.z - f.rz : 9, lx = dx * c + dz * s, lz = -dx * s + dz * c, d = Math.hypot(lx, lz), own = !!b && b.owner === p.i && !b.hold && d < 1.6, side = (k) => (k < 0 ? T.L : T.R), turn = f.turnS || 0;
+  const sL = swing(th, v, -1), sR = swing(th, v, 1), mv = clamp((v - 0.5) / 0.9, 0, 1); S.still += ((v < (shield ? 1.3 : 0.7) ? 1 : 0) - S.still) * Math.min(1, dt * 7); S.pull = Math.max(0, S.pull - dt); S.own = own ? S.own + dt : 0;
+  if (own) {
+    const bxl = clamp(lx, 0.1, 0.62), sole = (F, k, w, rx, rz) => { F[0] += (bxl - 0.06 + rx - F[0]) * w; F[1] += 0.25 * w; F[2] += (clamp(lz, -0.25, 0.25) - k * 0.12 + rz) * w; };
+    // la jala: pisa el balón y lo trae hacia atrás; el otro pie da un saltito
+    if (S.pull <= 0 && ((vf < -0.35 && v > 0.45) || (Math.abs(turn) > 4.2 && v > 0.7 && v < 6))) { S.pull = 0.4; S.side = vf < -0.35 ? -S.side : turn > 0 ? 1 : -1; }
+    if (S.pull > 0) { const u = 1 - S.pull / 0.4, e = bump(u, 0, 0.3, 1.02), F = side(S.side), G = side(-S.side); sole(F, S.side, e, -0.34 * ss((u - 0.25) / 0.6), 0); G[1] += 0.09 * bump(u, 0.35, 0.62, 0.95); G[0] -= 0.1 * bump(u, 0.35, 0.7, 1); o.hy += 0.05 * e; o.rz += 0.1 * e; o.bx -= 0.12 * bump(u, 0.15, 0.6, 1.05); }
+    else {
+      // conduciendo: el pie que va en el aire llega hasta el balón; en curva lo recorta con el interior
+      const r = clamp(lx - 0.28, 0, 0.42) * mv * (1 - 0.6 * clamp((v - 4.5) / 3, 0, 1)), cut = clamp(turn / 5, -1, 1) * mv;
+      for (const k of [-1, 1]) { const F = side(k), h = k < 0 ? sL : sR, g = h * h; F[0] += g * (0.12 * mv + 0.45 * r); F[1] += g * 0.05 * mv; F[2] += g * (clamp(lz - k * 0.12, -0.2, 0.2) * 0.6 * mv + (k * cut < 0 ? 0.24 * cut : 0.12 * cut)); }
+      o.hy += 0.03 * mv; if (!p.human) o.bx += 0.09 * mv * (Math.max(sL, sR) - 0.5);
+      // parado con ella: la pisa y la mueve con la suela, luego dos toques con el otro pie
+      const w = S.still * clamp((S.own - 0.25) / 0.3, 0, 1); if (w > 0.02) { const q = t * (shield ? 0.8 : 0.55) + p.i * 0.37, n = Math.floor(q), u = q - n, k = n % 2 ? 1 : -1, F = side(k), G = side(-k), e = bump(u, 0, 0.16, 0.62) > 0 ? Math.min(1, u / 0.12) * (1 - ss((u - 0.5) / 0.12)) : 0, rl = Math.sin(u * 4 * Math.PI) * 0.07 * e;
+        sole(F, k, e * w, rl, k * rl * 0.6); o.bx += rl * w; o.bz += k * rl * 0.6 * w; for (const a of [0.64, 0.8]) { const z = bump(u, a, a + 0.07, a + 0.15) * w; G[0] += clamp(lx - 0.2, 0, 0.36) * z; G[1] += 0.06 * z; G[2] += (lz - (-k) * 0.12) * 0.6 * z; } o.hy += 0.045 * w; }
+    }
+  } else {
+    if (vf < -0.6) { const w = clamp((-vf - 0.6) / 1.2, 0, 1); for (const k of [-1, 1]) { const F = side(k), h = k < 0 ? sL : sR; F[1] += 0.075 * h * w; F[2] += k * 0.07 * w; F[0] -= 0.07 * h * w; } o.hy += 0.055 * w; } // retrocede agachado, con pasos vivos
+    if (b && b.owner < 0 && b.y < 0.5) { // le llega un pase: abre el pie y lo amortigua
+      const bv = Math.hypot(b.vx, b.vz), near = bv > 3 ? -(dx * b.vx + dz * b.vz) / bv : 0, miss = bv > 3 ? Math.abs(dx * b.vz - dz * b.vx) / bv : 9; if (near > 0 && near / bv < 0.34 && miss < 0.9) { const w = 1 - ss((near / bv - 0.08) / 0.26), k = lz < 0 ? -1 : 1, F = side(k); S.side = k; F[0] += clamp(lx, -0.1, 0.42) * w; F[1] += 0.1 * w; F[2] += clamp(lz - k * 0.12, -0.35, 0.35) * w; o.hy += 0.05 * w; o.rz += 0.06 * w; }
+    }
+    const w = S.still * (b && d < 11 ? clamp((11 - d) / 4, 0, 1) : 0); if (w > 0.02) { const a = Math.sin(t * 9.5 + p.i * 1.9), on = 0.45 + 0.55 * clamp(Math.sin(t * 0.8 + p.i * 2.3) * 2 + 0.6, 0, 1); T.L[1] += 0.055 * Math.max(0, a) * w * on; T.R[1] += 0.055 * Math.max(0, -a) * w * on; T.L[2] -= 0.05 * w; T.R[2] += 0.05 * w; o.hy += 0.04 * w; } // en la punta de los pies, listo para salir
+  }
+  const e = Math.min(1, dt * 24); for (const k of ['L', 'R']) for (let i = 0; i < 3; i++) S[k][i] += (T[k][i] - S[k][i]) * e; for (const k of ['hy', 'rz', 'bx', 'bz']) S[k] += (o[k] - S[k]) * Math.min(1, dt * 14);
+  return S;
+}
+// suma los pies de un regate (toque) con los de la conducción
+export function addFeet(K, S) { if (!K) return S; const A = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; return { ...K, L: A(K.L, S.L), R: A(K.R, S.R), hy: K.hy + S.hy }; }

@@ -68,6 +68,10 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 
 ## Novedades
 
+### Versión 1.5.1: pies con vida
+- **Pies con vida:** el jugador toca la pelota con cada paso, la pisa cuando está parado, la jala con la suela al retroceder o girar, estira el pie para recibir y acompaña pases y tiros con las dos piernas. Pases nuevos con el exterior y rasos firmes.
+- **Narrador sin repetir:** cada frase sale una vez por partido (solo goles, atajadas y casi goles pueden volver, cuando ya salieron todas) y recuerda lo que oíste en partidos anteriores.
+
 ### Versión 1.5: del barrio a lo profesional
 - **Detalles con vida:** goleadores bajo el marcador, velocidad y distancia de cada gol, doblete, hat-trick (caen gorras), empate y remontada, últimos segundos con latidos, flashes en la tribuna y palomas en las canchas de barrio.
 - **Calendario** con todas las fechas y la racha de cada equipo en la tabla. El periódico celebra números redondos (10, 25, 50 goles…).
