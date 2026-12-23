@@ -92,7 +92,7 @@ function paint(o, look) {
     fill(skin, W, H); const hk = hairKind(look);
     if (hk !== 'rapado') for (const s of [-1, 1]) soft(cx + s * W * 0.235, V(0.075), W * 0.115, 50, new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.95)')); // degradado en las sienes
     if (hk !== 'rapado') { x.fillStyle = hc; x.fillRect(W * 0.5, 0, W * 0.5, V(-0.015)); soft(W * 0.75, V(-0.02), W * 0.26, 26, new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.9)')); }
-    else soft(cx, 0, W * 0.8, V(0.075), new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.4)'));
+    else { x.globalAlpha = 0.5; x.fillStyle = hc; x.fillRect(W * 0.5, 0, W * 0.5, V(0.0)); x.globalAlpha = 1; } if (hk === 'rapado') soft(cx, 0, W * 0.8, V(0.075), new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.4)'));
     if (look.fem || look.kid) { // rostro de mujer o de niño: ojos grandes, ceja fina, sin sombras duras
       const K = !!look.kid, eyY = K ? 0.0 : 0.016, mY = K ? -0.074 : -0.084; soft(cx, V(-0.155), W * 0.22, 26, S(0.3));
       for (const s of [-1, 1]) {
@@ -206,7 +206,7 @@ function headParts(add, look) {
     else for (let i = 0; i < 7; i++) { const a = Math.PI * (1.08 + i * 0.14), p = hAt(a, -0.03, 0.02); add(loft([[0.08, 0.03, 0.03, 0.034], [0, 0.03, 0.03, 0.036], [-0.12, 0.022, 0.022, 0.026], [-0.18, 0.003, 0.003, 0.003]], 4), 'hair', p[0], p[1] - 0.02, p[2]); } }
   if (k === 'rastas') { add(hairCap(line(0.09, 0.04, 0), (a, t, i) => 0.024 + jag(i)), 'hair'); for (let i = 0; i < 11; i++) { const a = Math.PI * (0.94 + i * 0.112), p = hAt(a, 0.02, 0.026); add(loft([[0.05, 0.016, 0.016, 0.016], [-0.12, 0.017, 0.017, 0.017], [-0.2 - (i % 3) * 0.02, 0.006, 0.006, 0.006]], 5), 'hair', p[0], p[1], p[2], 0.12 * Math.sin(a), 0, -0.14 * Math.cos(a)); } }
   if (look.band || look.acc === 1) add(loft([0.096, 0.066].map((y) => { const p = hAt(Math.PI / 2, y, 0.008)[0], q = -hAt(Math.PI * 1.5, y, 0.03)[0], w = hAt(0, y, 0.02)[2]; return [y, p, q, w, 0, 0, 2.3]; }), 16, false, false), 'band');
-  if (look.acc === 2) { add(prim(new THREE.BoxGeometry(0.02, 0.042, 0.2)), 'dark', 0.128, 0.02, 0); for (const s of [-1, 1]) add(prim(new THREE.BoxGeometry(0.13, 0.014, 0.008)), 'dark', 0.06, 0.03, s * 0.112); }
+  if (look.acc === 2) { for (const s of [-1, 1]) add(prim(new THREE.BoxGeometry(0.016, 0.036, 0.062)), 'dark', 0.128, 0.012, s * 0.04); add(prim(new THREE.BoxGeometry(0.012, 0.009, 0.03)), 'dark', 0.13, 0.024, 0); for (const s of [-1, 1]) add(prim(new THREE.BoxGeometry(0.13, 0.014, 0.008)), 'dark', 0.06, 0.03, s * 0.112); }
 }
 
 /* ---------- cuerpo ---------- */
@@ -254,7 +254,7 @@ export function buildFigure(o) {
   };
   const armL = mkArm(-1), armR = mkArm(1);
   if (look.acc === 3) armL.part(loft([[-0.12, 0.084, 0.087, 0.073, 0, -0.018], [-0.18, 0.085, 0.087, 0.075, 0, -0.021]], 12, false, false), 'gold');
-  const hd = joint(chest, 0.004, 1.862 - CY, 0, 0.12); headParts(hd.part, look); setFace(0); hd.scale.set(0.86, look.face === 3 ? 0.92 : look.face === 1 ? 0.84 : 0.86, 0.86);
+  const hd = joint(chest, 0.004, 1.862 - CY, 0, 0.12); headParts(hd.part, look); setFace(0); hd.scale.set(0.86, (look.face === 3 ? 0.92 : look.face === 1 ? 0.84 : 0.86) * (look.hh || 1), 0.86 * (look.hw || 1));
   if (look.kid) { hd.scale.set(hd.scale.x * 1.5, hd.scale.y * 1.5, hd.scale.z * 1.5); for (const g of [legL, legR]) g.scale.set(0.96, 0.84, 0.96); for (const g of [armL, armR]) g.scale.set(0.84, 0.86, 0.84); hd.position.y -= 0.03; }
   if (look.fem) { hd.scale.multiplyScalar(1.13); for (const g of [armL, armR]) g.scale.set(0.8, 0.97, 0.76); }
   // UNA SOLA MALLA CON PIEL: cada punto sigue a uno o dos huesos, así codos, rodillas, hombros y caderas se doblan sin cortes

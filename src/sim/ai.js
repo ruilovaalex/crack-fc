@@ -92,7 +92,7 @@ function airPlay(m, p, s) {
   if (pl) {
     const closer = m.P.filter((q) => q.t === p.t && q !== p && q.role !== 'POR' && hyp(q.x - pl.x, q.z - pl.z) < hyp(p.x - pl.x, p.z - pl.z) - 0.5).length;
     const rival = m.P.some((q) => q.t !== p.t && q.role !== 'POR' && hyp(q.x - pl.x, q.z - pl.z) < 3); // hay un rival bajo la pelota: a pelearla arriba
-    if (closer < 1 && (rival || r() < 0.35 + 0.6 * Math.min(1, s))) {
+    if (closer < 1 && !(b.passTo === p.i && !rival) && (rival || r() < 0.35 + 0.6 * Math.min(1, s))) {
       const att = sg * pl.x > L * 0.3, def = sg * pl.x < -L * 0.2;
       p.aer = { mode: att ? 'shot' : def ? 'clear' : 'pass', exp: m.elapsed + 1.5, err: (r() - 0.5) * 2 * (1.1 - Math.min(1, s)) * 0.12 };
       return true;
@@ -423,13 +423,13 @@ function smartSupport(m, p) {
     if (free && sg * p.x > last - 5 && sg * p.x < L - 10 && sg * c.x > -L * 0.5 && !m.P.some((q) => q.t === p.t && q !== p && q.runT > 0) && m.rng() < 0.12 + 0.07 * (iq - 5)) { let bz2 = p.z, bs = -9; for (const d of [-5, 0, 5]) { const z = clamp(p.z + d, -(WD - 2), WD - 2), v = Math.min(5, lane(sg * x, z)); if (v > bs) { bs = v; bz2 = z; } } p.runT = 1.7; p.runTo = [sg * x, bz2]; A.sup = null; return; }
   }
   if (A.sup && m.elapsed < (A.supT || 0)) { const q = A.sup, d = hyp(q[0] - p.x, q[1] - p.z); setMove(p, q[0], q[1], d > 5, 0.7); return; } // ya eligió: va
-  const [, hz] = homePos(p.t, p.s), Z = zone(p, sg * c.x, c.z, hz * 1), ax = sg * Z[0], az = Z[1], fine = 0.5 + 0.06 * iq; // homePos ya viene del lado que toca
+  const [, hz] = homePos(p.t, p.s), Z = zone(p, sg * c.x, c.z, hz * 1), sty = styleOf(m, p.t), ax = sg * (Z[0] + ({ 'presión alta': 2, defensivo: -3, contraataque: 2 }[sty] || 0)), az = Z[1] * (sty === 'por bandas' ? 1.3 : sty === 'toque corto' ? 0.85 : 1), fine = 0.5 + 0.06 * iq; // homePos ya viene del lado que toca
   let best = null;
   for (const dx of [-5, -2.5, 0, 2.5, 5]) for (const dz of [-5, -2.5, 0, 2.5, 5]) {
     const x = clamp(ax + dx, -(L - 3), L - 3), z = clamp(az + dz, -(WD - 1.8), WD - 1.8), dc = hyp(x - c.x, z - c.z);
     let open = 7; for (const o of opp) open = Math.min(open, hyp(o.x - x, o.z - z));
     let sc = Math.min(2.6, lane(x, z)) * 1.7 * fine + open * 0.32 * fine - hyp(dx, dz) * 0.13 - hyp(x - p.x, z - p.z) * 0.05;
-    if (dc < 8) sc -= (8 - dc) * 1.1; else if (dc > 20) sc -= (dc - 20) * 0.25; // ni encima del que la lleva ni perdido
+    if (dc < 8) sc -= (8 - dc) * 1.1; else if (dc > (sty === 'toque corto' ? 13 : 20)) sc -= (dc - (sty === 'toque corto' ? 13 : 20)) * 0.25; // ni encima del que la lleva ni perdido
     for (const q of m.P) { if (q.t !== p.t || q === p || q === c || q.role === 'POR' || !alive(q)) continue; const T = !q.human && q.ai.sup ? q.ai.sup : [q.x, q.z], d = hyp(T[0] - x, T[1] - z); if (d < 8) sc -= (8 - d) * 0.4;
       const an = Math.abs(adiff(Math.atan2(T[1] - c.z, T[0] - c.x), Math.atan2(z - c.z, x - c.x))); if (an < 0.5) sc -= (0.5 - an) * 2.4; } // cada uno ofrece un pase distinto
     if (A.sup && hyp(x - A.sup[0], z - A.sup[1]) < 2.6) sc += 1.6; // no cambiar de idea cada rato
@@ -449,7 +449,7 @@ function smartDefend(m, p, s) {
     D = m._df[p.t] = { tick: m.tick, mark: new Map(), cover: null };
     const chaser = ranking(m, p.t)[0] && ranking(m, p.t)[0].q;
     const mates = m.P.filter((q) => q.t === p.t && q.role !== 'POR' && q !== chaser && alive(q));
-    const atk = m.P.filter((q) => q.t !== p.t && q !== c && q.role !== 'POR' && alive(q) && sg * q.x < 6) // los que están en zona de peligro
+    const atk = m.P.filter((q) => q.t !== p.t && q !== c && q.role !== 'POR' && alive(q) && sg * q.x < ({ 'presión alta': 14, defensivo: 2 }[styleOf(m, p.t)] ?? 6)) // los que están en zona de peligro
       .sort((a, z) => (sg * a.x + hyp(a.x - c.x, a.z - c.z) * 0.15) - (sg * z.x + hyp(z.x - c.x, z.z - c.z) * 0.15));
     const free = new Set(mates);
     for (const o of atk) {

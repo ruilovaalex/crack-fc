@@ -185,6 +185,6 @@ export function sceneFrame(C) {
 function clear(C) {
   const c = C.camera.position, dx = tgt.x - c.x, dz = tgt.z - c.z, d = Math.hypot(dx, dz) || 1;
   const L0 = C.ref && !['bronca', 'var', 'tarjeta', 'dt'].includes(E.last) ? [...C.figs, C.ref] : C.figs; for (const r of C.rings) if (r) r.visible = false;
-  L0.forEach((f, i) => { const x = f.root.position.x - c.x, z = f.root.position.z - c.z, al = (x * dx + z * dz) / d, lat = Math.abs(x * dz - z * dx) / d; if (al > -0.4 && al < d - 1 && lat < 0.55 + al * 0.3 || ((E.last === 'novia' && i !== C.m.gf.i || E.last === 'var') && Math.hypot(f.root.position.x - tgt.x, f.root.position.z - tgt.z) < 2.4)) { f.root.visible = false; if (C.blobs[i]) C.blobs[i].visible = false; } });
+  L0.forEach((f, i) => { const x = f.root.position.x - c.x, z = f.root.position.z - c.z, al = (x * dx + z * dz) / d, lat = Math.abs(x * dz - z * dx) / d; if (al > -0.4 && al < d - 0.4 && lat < 0.55 + al * 0.3 || ((E.last === 'novia' && i !== C.m.gf.i || E.last === 'var') && Math.hypot(f.root.position.x - tgt.x, f.root.position.z - tgt.z) < 2.4)) { f.root.visible = false; if (C.blobs[i]) C.blobs[i].visible = false; } });
 }
 function stop(C) { E.kind = null; E.shot = ''; E.cap = ''; if (C.camera.fov !== 42) { C.camera.fov = 42; C.camera.updateProjectionMatrix(); } }

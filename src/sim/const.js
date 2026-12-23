@@ -1,6 +1,6 @@
 // Constantes y utilidades compartidas por la simulación (sin DOM ni three.js).
 import { TUNE } from './tune.js';
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 // Cancha (metros). x = largo (el equipo 0 ataca hacia +x), z = ancho.
 export const L = 28;          // medio largo
@@ -60,7 +60,7 @@ export function makeRng(seed) {
 }
 
 // Multiplicador de un atributo 0..99 (60 ≈ 1.0).
-export const statMul = (s) => 0.88 + clamp(s, 0, 99) / 500;
+export const statMul = (s) => 0.845 + clamp(s, 0, 99) / 400;
 // Correr con peso: arrancar, frenar y girar no cuestan lo mismo. A más velocidad, más cuesta girar.
 // v = {vx, vz}; o = { pace, drib, carrier, human }
 export function runAcc(sp, o) {

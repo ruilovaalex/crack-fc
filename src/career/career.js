@@ -2,6 +2,7 @@
 // Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
 import { sanitizeExtras, settleAfterMatch } from './events.js';
 import { fanWall } from './wall.js';
+import { addTrain, sanitizePlantel, growSquad } from './plantel.js';
 import { sanitizeBadge } from './crest.js';
 import { makeRng, clamp } from '../sim/const.js';
 import { POOLS, ALL_TEAMS, STAGES, STAGES_14, PAPERS, teamById } from '../data/teams.js';
@@ -27,7 +28,7 @@ export const UPGRADES = [
   { k: 'def', name: '🛡️ Defensa', desc: 'Defensas más firmes y listos: cubren y salen jugando' },
   { k: 'med', name: '🎯 Medio campo', desc: 'Volantes más listos: se abren, dan línea de pase y hacen paredes' },
   { k: 'del', name: '⚽ Delantera', desc: 'Más gol y mejores desmarques a la espalda' },
-  { k: 'fis', name: '💪 Preparación física', desc: 'Todo el equipo corre más' },
+  { k: 'fis', name: '💪 Preparación física', desc: 'Todo el equipo corre más, choca más fuerte y se cansa menos' },
   { k: 'doc', name: '🩺 Médico', desc: 'Los bots lesionados vuelven antes y se lesionan menos' },
 ];
 export const UP_COST = [150, 350, 650, 1000, 1500];
@@ -53,9 +54,9 @@ export function mateLvFor(c, baseLv, role) {
 export function mateIqFor(c, stage, role) { const u = c.up || {}; return Math.round((4.4 + 0.25 * (stage | 0) + 0.95 * (u[ROLE_UP[role]] || 0)) * 100) / 100; }
 // estadísticas de un humano con las mejoras de su puesto
 export function clubStats(c, prof, role) {
-  const st = playerStats(prof), u = c.up || {}, b = 2 * (u[ROLE_UP[role]] || 0);
+  const st = addTrain(playerStats(prof), prof), u = c.up || {}, b = 2 * (u[ROLE_UP[role]] || 0);
   for (const k in st) st[k] = clamp(st[k] + b, 35, 99);
-  const f = 2 * (u.fis || 0); st.pace = clamp(st.pace + f, 35, 99); st.phys = clamp(st.phys + f, 35, 99);
+  const f = 3 * (u.fis || 0); st.pace = clamp(st.pace + f, 35, 99); st.phys = clamp(st.phys + f, 35, 99);
   return st;
 }
 
@@ -394,6 +395,7 @@ export function recordResult(c, res) {
   const revengeDone = win && rvBefore.revenge;
   const money = (win ? 120 : draw ? 50 : 20) * (c.stage + 1) + (revengeDone ? 60 * (c.stage + 1) : 0) + (win && fx.classic ? 90 * (c.stage + 1) : 0);
   c.money += money;
+  try { growSquad(c); } catch { /* */ }
   let settle = null;
   try { settle = settleAfterMatch(c, res, win, draw); } catch { settle = null; }
   try { const il = injuryTick(c, (res.bots || []).map((b) => sanitizeName(b.name))); if (il.length) { settle = settle || { lines: [] }; settle.lines = il.concat(Array.isArray(settle.lines) ? settle.lines : []); } } catch { /* */ }
@@ -535,7 +537,7 @@ export function validateCareer(o) {
     for (const n of Object.keys(bs).slice(0, 40)) { const v = bs[n]; if (!v || typeof v !== 'object') continue; const q = {}; for (const f of ['pj', 'g', 'a', 'sv', 'tk', 'sh', 'pc', 'mvp', 'w']) q[f] = clamp(Math.round(+v[f] || 0), 0, 1e6); o.botSt[sanitizeName(n)] = q; }
     { const L0 = o.lastMatch; o.lastMatch = L0 && typeof L0 === 'object' && Array.isArray(L0.recs) && Array.isArray(L0.sc) ? { us: sanitizeName(L0.us || '', 22), them: sanitizeName(L0.them || '', 30), c0: Array.isArray(L0.c0) ? L0.c0.filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 2) : null, c1: Array.isArray(L0.c1) ? L0.c1.filter((x) => /^#[0-9a-f]{6}$/i.test(x)).slice(0, 2) : null, sc: [L0.sc[0] | 0, L0.sc[1] | 0], pens: Array.isArray(L0.pens) ? [L0.pens[0] | 0, L0.pens[1] | 0] : null, mvp: L0.mvp | 0, recs: L0.recs.slice(0, 10).filter((r) => r && typeof r.name === 'string').map((r) => ({ name: sanitizeName(r.name), t: r.t ? 1 : 0, h: r.h ? 1 : 0, k: typeof r.k === 'string' ? r.k.slice(0, 40) : null, g: r.g | 0, a: r.a | 0, sh: r.sh | 0, pc: r.pc | 0, ps: r.ps | 0, tk: r.tk | 0, sv: r.sv | 0 })) } : null; }
     { const ij = o.inj && typeof o.inj === 'object' ? o.inj : {}; o.inj = {}; for (const n of Object.keys(ij).slice(0, 5)) { const v = Math.round(+ij[n]); if (v >= 1) o.inj[sanitizeName(n)] = Math.min(9, v); } }
-    sanitizeExtras(o);
+    sanitizeExtras(o); sanitizePlantel(o);
     return o;
   } catch { return null; }
 }

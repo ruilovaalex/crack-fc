@@ -6,6 +6,7 @@ import { cupModel as cup0 } from './cups.js';
 import { makeCrowd, grassMat, outerMat, cloth, applyLook } from './look.js';
 import { house, tree } from './stadium.js';
 import { dogModel } from './props.js';
+import { nameLook, dtOf } from '../data/caras.js';
 
 const cupModel = (d) => { const g = cup0(d), L = []; g.traverse((o) => { if (o.isLight) L.push(o); }); L.forEach((l) => l.removeFromParent()); return g; }; // sin su luz propia: quemaba la escena
 let D = null, scene = null, cam = null, cur = null;
@@ -34,7 +35,7 @@ function kitFig(kit, look, num, keeper) {
   const f = D.buildFigure({ jersey: keeper ? kc : c0, jersey2: keeper ? '#222222' : c1, shorts: keeper ? '#222222' : c1, socks: keeper ? kc : c1, pattern: keeper ? 'hombros' : (k.pattern || 'liso'), num: num || 10, numCol: keeper ? '#111' : undefined, crest: (k.name || '').slice(0, 2).toUpperCase(), badge: k.badge, clubName: k.name, look, keeper: !!keeper });
   scene.add(f.root); return f;
 }
-const lookFor = (look, name) => look || D.botLook([...String(name || 'x')].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) * 7919 % 9973);
+const lookFor = (look, name) => look || nameLook(name);
 
 // vestuario del club (lo usan la charla y la fiesta)
 function vest(club, c0, c1) {
@@ -394,7 +395,7 @@ const BUILD = {
   locker(sp) {
     base('#0d1016'); sun(3, 9, 6, 9, '#ffe9c8', 1.5); const club = sp.kit || {}, [c0, c1] = colsOf(club), looks = sp.looks || []; vest(club, c0, c1);
     const figs = []; for (let i = 0; i < 5; i++) { const f = kitFig(club, lookFor(looks[i], (club.name || '') + i), [1, 4, 8, 6, 9][i], i === 0 ? '#f2c200' : false); f.rx = -3 + i * 1.5; f.rz = -2.45; f.rf = Math.PI / 2; figs.push(f); }
-    const dt3 = D.buildFigure({ jersey: '#4b5f80', jersey2: '#f1f5f9', shorts: '#2c3850', socks: '#2c3850', pattern: 'liso', num: 0, crest: 'DT', look: { skin: '#d6a77a', hair: 2, hairC: '#6b7280', body: 2, height: 1, beard: 3, boots: '#111111' } }); scene.add(dt3.root); dt3.rx = 0; dt3.rz = 0.2; dt3.rf = -Math.PI / 2;
+    const dm = dtOf(club.name || ''), dt3 = D.buildFigure({ jersey: dm.suit, jersey2: '#f1f5f9', shorts: dm.pants, socks: dm.pants, pattern: 'liso', num: 0, crest: 'DT', look: { ...dm.look, pants: dm.pants } }); scene.add(dt3.root); dt3.rx = 0; dt3.rz = 0.2; dt3.rf = -Math.PI / 2;
     return {
       update(dt, t) {
         const T = this.t, up = T > 4.1, w = Math.max(0, Math.min(1, (T - 4.1) / 0.9));

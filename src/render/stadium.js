@@ -155,9 +155,6 @@ function dugout(g, x, side, kit, kit2) {
     const px = -1.9 + i * 0.95;
     const su = bystander(kit, kit2 || '#222', ['#c68642', '#8d5524', '#e0ac69'][i % 3], true); su.position.set(px, 0.02, side * 0.3); su.rotation.y = side > 0 ? Math.PI : 0; grp.add(su);
   }
-  const coach = new THREE.Group(); coach.position.set(3.3, 0, -side * 0.9); grp.add(coach);
-  { const dt = bystander('#1f2937', '#111827', '#c68642', false, '#5a5a5a'); dt.rotation.y = side > 0 ? Math.PI : 0; coach.add(dt); }
-  coach.userData.coach = true;
 }
 // cámara de TV en trípode o plataforma
 function tvCam(g, x, z, ry, h = 0) {

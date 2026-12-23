@@ -17,13 +17,20 @@
 |---|---|---|
 | Flechas | Moverse | Moverse |
 | **Espacio** | **Tiro**: toque = raso y fuerte · mantener (más de 0,3 s) = elevado, y cuanto más lo mantienes más fuerte, a tope a los 0,9 s (vaselina o picadita si el arquero está cerca); flecha en diagonal = a la esquina | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
-| **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuesta stamina; si no tocas balón es falta) |
+| **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuando quieras, cada 2 s; si no tocas balón es falta) |
 | **Shift** | **Correr** | **Presión**: vas solo encima del rival que lleva el balón |
 | **D** | **Regate** | — |
 | **Q** | **Pedir que un compañero pique al espacio** | — |
 | C | Cambiar cámara | |
 
-**Barrida:** la 2ª falta es amarilla. La 4ª es roja, y ese jugador **ya no puede barrer** en todo el partido.
+**Barrida:** la 2ª falta es amarilla. La 4ª es roja y ese jugador sale 20 segundos.
+
+**Teclas 1, 2 y 3 (durante el partido):**
+- **Jugando:** le pides algo al DT: 1 *¡Más ganas!* (presión arriba), 2 *¡Calma!* (tocarla), 3 *¡Atrás!* (cuidarla). Dura 20 segundos. Si juegan varios, hacen falta **dos de acuerdo**.
+- **Tras una falta**, si te toca ser capitán: 1 reclamar (puede salir bien o costarte amarilla), 2 aceptar, 3 dar la mano.
+- **Gol nuestro:** todos marcan 1, 2 o 3; si entran todos hay **festejo en combo** con el DT.
+
+**Esc** vuelve atrás en los menús.
 
 ## 4. La carrera
 Segunda Categoría → Serie B → Serie A → Copa Sudamericana → Copa Libertadores → Mundial de Clubes → **Modo Leyenda** (infinito).
@@ -67,6 +74,17 @@ Con las monedas 🪙 que ganan en cada partido, el anfitrión compra mejoras en 
 Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la altura hay más neblina). Es solo visual: el balón rueda igual.
 
 ## Novedades
+
+### Versión 1.7: el equipo decide
+- **Entrenamiento:** cada nivel te da puntos en *Plantilla* para velocidad, fuerza, tiro, pase, regate, defensa o arquero. Se nota en la cancha y en el cuerpo.
+- **Fichajes:** hay compañeros que reciben ofertas y se van; en *Plantilla* puedes fichar a otros.
+- **El DT pregunta y el equipo vota** (antes del partido, en el medio tiempo y después). Si hay empate o nadie vota, decide él.
+- **DT y jueces de línea en la banda:** gritan, festejan, reclaman y hasta patean la jaba.
+- **Caras y cuerpos distintos** en cada equipo rival.
+- **Más contacto con el balón:** pies, frente y manos del arquero llegan de verdad a la pelota.
+- **Barrida cuando quieras**, con 2 segundos de recarga.
+- El pase largo ya no vuelve de cabeza, el tiro fuerte de cerca baja al arco y pegarle desde media cancha ya no es gol fácil.
+- En los penales el arquero elige un lado: apunta con ← y →.
 
 ### Versión 1.5.1: pies con vida
 - **Pies con vida:** el jugador toca la pelota con cada paso, la pisa cuando está parado, la jala con la suela al retroceder o girar, estira el pie para recibir y acompaña pases y tiros con las dos piernas. Pases nuevos con el exterior y rasos firmes.
