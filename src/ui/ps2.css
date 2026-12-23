@@ -228,3 +228,5 @@ body.ultimos .score .clk { background: #a3121b; animation: ult .9s infinite; } @
 body.escena .hgoals, body.escena .hmom, body.festejo .hgoals { visibility: hidden; }
 .forma { display: inline-flex; gap: 3px; } .forma i { width: 9px; height: 9px; border-radius: 50%; background: #475569; } .forma .g { background: #22c55e; } .forma .e { background: #eab308; } .forma .p { background: #ef4444; }
 @media (max-width: 700px) { .hmom { font-size: 15px; } .hgoals { font-size: 10px; gap: 70px; } }
+/* periódico: el botón de continuar siempre a la vista, sin tener que bajar */
+.paper .foot { position: sticky; bottom: -20px; z-index: 2; margin: 12px -28px -20px; padding: 10px 28px 14px; background: linear-gradient(180deg, rgba(244,238,221,0), #f4eedd 30%); } .paper .foot button { font-size: 18px; padding: 11px 30px; }

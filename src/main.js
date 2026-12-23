@@ -1320,7 +1320,7 @@ function handleEvent(e) {
 const endSec = (m) => (m.drill ? 0.6 : G.cfg && G.cfg.flash ? 6.4 : m.result && m.result.winner >= 0 ? 8.6 : 6.4);
 // barras de cine y título de las mini cinemáticas
 function sceneUi() {
-  const s = G.screen === 'match' && !G.rep ? sceneNow() : null, big = !!s && s.kind !== 'gol', key = big ? s.kind + s.cap : ''; document.body.classList.toggle('festejo', !!s && !big); if (key === G.scKey) return; G.scKey = key;
+  const s = G.screen === 'match' && !G.rep && !G.news ? sceneNow() : null, big = !!s && s.kind !== 'gol', key = big ? s.kind + s.cap : ''; document.body.classList.toggle('festejo', !!s && !big); if (key === G.scKey) return; G.scKey = key;
   let ov = $('evOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'evOv'; document.body.appendChild(ov); } document.body.classList.toggle('escena', big);
   if (!big) { ov.className = 'repov hide'; return; } ov.className = 'repov evov';
   ov.innerHTML = `<div class="rbar top"></div><div class="rbar bot"></div>${s.cap ? `<div class="evcap">${esc(s.cap)}</div>` : ''}${G.role !== 'guest' && s.kind !== 'tarjeta' && s.kind !== 'himno' ? '<div class="rskip">Espacio / Enter: saltar</div>' : ''}`;
@@ -1447,7 +1447,7 @@ function showNews(n, isHost) {
     el.classList.remove('hide');
     if (!sfx('papel', 0.9)) { tone(300, 150, 0.6, 'sawtooth', 0.05); setTimeout(() => tone(150, 60, 0.2, 'square', 0.12), 1000); }
   } catch (e) { window.__log('periódico falló: ' + e.message); el.classList.add('hide'); } // si el periódico falla, se salta
-  G.news = n;
+  G.news = n; sceneUi(); // la escena final (franjas negras y título) se quita: tapaba el botón
   try { if (n.trophy && G.cupPhoto) { const f = document.querySelector('#paper .foot'); if (f) { const a = document.createElement('a'); a.className = 'photo-btn'; a.href = G.cupPhoto.url; a.download = G.cupPhoto.name; a.textContent = '📸 Descargar foto de campeones'; f.prepend(a); } } } catch { /* */ }
   if (isHost) {
     const go = () => { closeNews(); G.net && G.net.broadcast({ t: 'tolobby' }); sendLobby(); showLobby(); };
