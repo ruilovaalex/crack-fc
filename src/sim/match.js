@@ -5,6 +5,7 @@ import {
 import { botThink } from './ai.js';
 import { TUNE, gkSkill } from './tune.js';
 import { drillInit, drillSet, drillGo, drillGoal, drillStep } from './drill.js';
+import { tandaInit, tandaGo, tandaStep, tandaGoal, tandaOn } from './tanda.js';
 
 export const PH = { KICK: 'kick', PLAY: 'play', GOAL: 'goal', HALF: 'half', END: 'end', DOG: 'dog' };
 const hsh = (n) => { n = (n ^ 0x5bd1e995) >>> 0; n = Math.imul(n ^ (n >>> 15), 2246822519) >>> 0; n = Math.imul(n ^ (n >>> 13), 3266489917) >>> 0; return (n ^ (n >>> 16)) >>> 0; };
@@ -124,7 +125,7 @@ export function kickoff(m, team) {
 }
 
 export function startMatch(m) {
-  m.sc = Array.isArray(m.cfg.sc0) ? [m.cfg.sc0[0] | 0, m.cfg.sc0[1] | 0] : [0, 0]; m.time = m.cfg.half; m.half = 1; m.golden = false; m.pens = null; m.result = null; m.elapsed = 0;
+  m.sc = Array.isArray(m.cfg.sc0) ? [m.cfg.sc0[0] | 0, m.cfg.sc0[1] | 0] : [0, 0]; m.time = m.cfg.half; m.half = 1; m.golden = false; m.pens = null; m.tanda = null; m.result = null; m.elapsed = 0;
   kickoff(m, 0);
   if (m.cfg.drill) { drillInit(m); if (m.drill) drillSet(m); }
   emit(m, { k: 'whistle' });
@@ -170,6 +171,7 @@ function penalties(m) {
 
 function goal(m, team) {
   if (m.ph !== PH.PLAY) return;
+  if (m.tanda) { tandaGoal(m, team); return; }
   const b = m.ball;
   m.sc[team]++; m.ph = PH.GOAL; m.gs = 'fest'; m.gst = GO_T.fest; m.gq = []; m.celeb = team; m.conceder = 1 - team;
   let sc = b.lastTouch >= 0 ? m.P[b.lastTouch] : null;
@@ -325,8 +327,8 @@ export function doShot(m, p, c, opts = {}) {
   b.vx = Math.cos(a0) * sp; b.vz = Math.sin(a0) * sp; b.vy = vy; b.spin = spin; b.top = top; b.cross = null;
   b.owner = -1; b.hold = false; b.noPick = 0.28; b.lastTouch = p.i; b.passTo = -1;
   b.shot = kind === 4 ? null : { by: p.i, t: m.elapsed, kd: kind === 5 ? 'chilena' : kind === 9 ? 'tijera' : kind === 6 ? 'volea' : kind === 8 ? 'picadita' : 'pie' };
-  if (m.fk && m.fk.pen && p.human && kk && !kk.human) { // PENAL: el arquero elige un lado; cuanto mejor es, más veces lee el tiro
-    const zAt = p.z + Math.tan(a0) * (gx - p.x), q = gkSkill(kk.lv).k, mid = Math.abs(zAt) < 1, hitS = r() < (mid ? 0.1 + 0.12 * q : 0.3 + 0.28 * q), side = mid ? (r() < 0.5 ? -1 : 1) : -Math.sign(zAt);
+  if (m.fk && m.fk.pen && (p.human || m.tanda) && kk && !kk.human) { // PENAL: el arquero elige un lado; cuanto mejor es, más veces lee el tiro
+    const zAt = p.z + Math.tan(a0) * (gx - p.x), q = gkSkill(kk.lv).k, mid = Math.abs(zAt) < 1, hitS = r() < (mid ? 0.1 + 0.12 * q : 0.3 + 0.28 * q) * (p.human ? 1 : 0.5), side = mid ? (r() < 0.5 ? -1 : 1) : -Math.sign(zAt);
     kk.ai.sh = b.shot; kk.intent = hitS && mid ? null : { k: 'dive', dz: hitS ? zAt - kk.z : side * 2.1, dur: 0.42 }; if (hitS && mid) kk.ai.sh = null;
   }
   if (kind !== 4) m.lastSh = { i: p.i, t: m.elapsed };
@@ -684,7 +686,7 @@ export function setupPenalty(m, taker, defT) {
   m.fk = { t: taker.human ? 7 : 2.2, i: taker.i, pen: true, gx };
   taker.steal = m.fk.t; taker.ai.t = 1.3 + m.rng() * 0.6;
   emit(m, { k: 'penalty', i: taker.i, t: taker.t });
-  emit(m, { k: 'msg', s: '🎯 ¡PENAL!', t: taker.t });
+  if (!m.tanda) emit(m, { k: 'msg', s: '🎯 ¡PENAL!', t: taker.t });
 }
 
 function foul(m, p, victim) {
@@ -1099,6 +1101,7 @@ function updPlayer(m, p, dt) {
   if (p.stun <= 0 && p.downT <= 0 && p.slideT <= 0 && p.recT <= 0 && p.dashT <= 0 && p.chilT <= 0 && p.diveT <= 0 && p.tackleT <= 0 && p.dhT <= 0 && (play || back || fest >= 0)) {
     if (p.faceTo != null) p.f += adiff(p.f, p.faceTo) * Math.min(1, dt * (p.ai.look && !p.human ? 9 : 15)); // contener mirando al rival
     else if (mm > 0.1) p.f += adiff(p.f, Math.atan2(iz, ix)) * Math.min(1, dt * (p.chg ? 8 : 15));
+    else if (fkTaker && m.fk && m.fk.pen) { const g = m.fk.gx, sd = p.human ? clamp(p.in.x, -1, 1) : 0; p.f += adiff(p.f, Math.atan2(Math.sign(g) * sd * GW * 0.8 - p.z, g - p.x)) * Math.min(1, dt * 8); } // en el penal siempre mira al arco
     else if (fkTaker && hyp(aimX, aimZ) > 0.1) p.f += adiff(p.f, Math.atan2(aimZ, aimX)) * Math.min(1, dt * 8);
     p.faceTo = null;
   }
@@ -1652,17 +1655,18 @@ export function step(m, dt) {
   if (m.slowT > 0) { m.slowT = Math.max(0, m.slowT - dt); dt *= 0.4; } // TIEMPO BALA (chilena): el partido va lento un instante
   const rt = dt; if (m.ph === PH.PLAY) dt *= TUNE.pace; // RITMO: jugadores y balón van más pausados; el reloj (rt) sigue igual
   m.tick++;
-  if (m.ph === PH.KICK) { m.kc -= dt; if (m.kc <= 0) { m.ph = PH.PLAY; emit(m, { k: 'whistle' }); if (m.drill) drillGo(m); else variedKickoff(m); } }
+  if (m.ph === PH.KICK) { m.kc -= dt; if (m.kc <= 0) { m.ph = PH.PLAY; emit(m, { k: 'whistle' }); if (m.drill) drillGo(m); else if (m.tanda) tandaGo(m); else variedKickoff(m); } }
   else if (m.ph === PH.GOAL) { m.gT -= dt; m.gst -= dt; if (m.varT > 0) { m.varT -= dt; if (m.varT <= 0) emit(m, { k: 'msg', s: '✅ VAR: ¡GOL VÁLIDO! Sigue el festejo', t: -1 }); } if (m.gf) m.gf.t += dt; if (m.gst <= 0 && !m.drill) goalNext(m); }
   else if (m.ph === PH.HALF) { m.hT -= dt; if (m.hT <= 0) { m.half = 2; m.time = m.cfg.half; rivalPlan(m); kickoff(m, 1); emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🔄 ¡CAMBIO DE LADO! Ahora atacan la otra portería', t: -1 }); if (m.rainAt2 && !m.wet) { m.wet = true; emit(m, { k: 'rainstart' }); emit(m, { k: 'msg', s: '🌧️ ¡CAYÓ UN AGUACERO! El balón corre más', t: -1 }); } } }
   else if (m.ph === PH.DOG) dogStep(m, dt);
   if (m.ph === PH.END) return;
   if (m.drill && drillStep(m, dt)) { finish(m); return; }
+  if (m.tanda && tandaStep(m, rt)) { finish(m); return; }
   const play = m.ph === PH.PLAY;
   if (play) m.elapsed += rt;
   // 1) todos deciden viendo el MISMO estado; 2) se aplican en orden alterno (justo para ambos lados)
   for (const p of m.P) {
-    if (p.outT > 0) { p.in.x = p.in.z = 0; p.intent = null; }
+    if (p.outT > 0 || (m.tanda && play && !tandaOn(m, p))) { p.in.x = p.in.z = 0; p.intent = null; if (m.tanda) p.vx = p.vz = 0; }
     else if (play) { if (p.human) processHuman(m, p, dt); else botThink(m, p, dt); }
     else if (!p.human) { p.in.x = p.in.z = 0; }
   }
@@ -1701,9 +1705,10 @@ export function step(m, dt) {
   if (play && m.drill) { if (![m.ball.x, m.ball.y, m.ball.z].every(fin)) drillSet(m); }
   else if (play) {
     watchdog(m, dt);
-    if (m.golden) {
+    if (m.tanda) { /* tanda de penales: ya no corre el reloj */ }
+    else if (m.golden) {
       m.goldenT -= rt;
-      if (m.goldenT <= 0) { if (m.sc[0] === m.sc[1]) penalties(m); finish(m); }
+      if (m.goldenT <= 0) { if (m.sc[0] === m.sc[1]) { tandaInit(m); return; } finish(m); }
     } else {
       if (!m.fight && !m.out) m.time -= rt; // el reloj espera a que se acabe la bronca
       if (m.time <= 0) {
@@ -1713,10 +1718,10 @@ export function step(m, dt) {
         else { m.golden = true; m.goldenT = 120; emit(m, { k: 'extra' }); emit(m, { k: 'msg', s: '⏱️ PRÓRROGA: 2 MINUTOS · SI SIGUE EMPATADO, PENALES', t: -1 }); }
       }
     }
-    if (m.dtAt > 0 && !m.out && !m.dtDone && m.elapsed >= m.dtAt && !(m.elapsed < m.quiet) && m.ph === PH.PLAY && !m.fk && !m.dog) { m.dtDone = true; const tn = (m.cfg.teams && m.cfg.teams[m.dtTeam] && m.cfg.teams[m.dtTeam].name) || ''; emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🟨 ¡Tarjeta amarilla al DT de ' + tn + ' por protestar!', t: -1, card: 'y', i: -2 }); startDog(m, 'dt'); }
+    if (m.dtAt > 0 && !m.tanda && !m.out && !m.dtDone && m.elapsed >= m.dtAt && !(m.elapsed < m.quiet) && m.ph === PH.PLAY && !m.fk && !m.dog) { m.dtDone = true; const tn = (m.cfg.teams && m.cfg.teams[m.dtTeam] && m.cfg.teams[m.dtTeam].name) || ''; emit(m, { k: 'whistle' }); emit(m, { k: 'msg', s: '🟨 ¡Tarjeta amarilla al DT de ' + tn + ' por protestar!', t: -1, card: 'y', i: -2 }); startDog(m, 'dt'); }
     if (m.dogAt > 0 && !m.out && !m.dogDone && m.elapsed >= m.dogAt && !(m.elapsed < m.quiet) && m.ph === PH.PLAY && !m.fk && !m.ball.shot && !m.golden && !m.fight) startDog(m);
     // red de seguridad: ningún partido dura para siempre
-    if (m.elapsed > m.cfg.half * 2 + 300 && m.ph === PH.PLAY) { if (m.sc[0] === m.sc[1] && m.cfg.knockout) penalties(m); finish(m); }
+    if (m.elapsed > m.cfg.half * 2 + (m.tanda ? 800 : 300) && m.ph === PH.PLAY) { if (m.sc[0] === m.sc[1] && m.cfg.knockout) penalties(m); finish(m); }
   }
 }
 

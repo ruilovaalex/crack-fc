@@ -32,7 +32,7 @@ export function audioInit() {
       master = AC.createGain(); master.gain.value = 0.9 * VOLS.g; voiceG = AC.createGain(); voiceG.gain.value = 1.15 * VOLS.v * VOLS.g; voiceG.connect(AC.destination);
       const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
       master.connect(comp).connect(AC.destination);
-      crowdG = AC.createGain(); crowdG.gain.value = 0.04; crowdG.connect(master);
+      crowdG = AC.createGain(); crowdG.gain.value = 0.04; duckG = AC.createGain(); duckG.connect(master); crowdG.connect(duckG);
       const buf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       noiseSrc = AC.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
@@ -48,6 +48,7 @@ let voiceG = null; const VOLS = { g: 1, m: 1, v: 1 };
 try { const s = JSON.parse(localStorage.getItem('crackfc.vol') || '{}'); for (const k in VOLS) if (Number.isFinite(s[k])) VOLS[k] = Math.max(0, Math.min(1, s[k])); } catch { /* */ }
 export const getVol = (k) => VOLS[k];
 export const voiceOut = () => voiceG;
+let duckG = null; export function duck(sec) { if (!duckG) return; const g = duckG.gain, t = AC.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.5, t, 0.08); g.setTargetAtTime(1, t + sec, 0.35); } // el público baja mientras habla el narrador
 export function setVol(k, x) {
   if (!(k in VOLS)) return; VOLS[k] = Math.max(0, Math.min(1, +x || 0)); try { localStorage.setItem('crackfc.vol', JSON.stringify(VOLS)); } catch { /* */ }
   if (!AC) return; const t = AC.currentTime; master.gain.setTargetAtTime(0.9 * VOLS.g, t, 0.03); voiceG.gain.setTargetAtTime(1.15 * VOLS.v * VOLS.g, t, 0.03);

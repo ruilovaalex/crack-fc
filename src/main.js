@@ -1254,7 +1254,8 @@ let hudLast = '';
 function updateHud() {
   const m = G.m; if (!m) return;
   const t = Math.max(0, Math.ceil(m.golden ? m.goldenT : m.time));
-  const clk = m.golden ? `⏱️ PRÓRROGA ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${m.half}T · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  const so = m.pens && m.ph !== PH.END ? m.pens : null, dots = (t) => so.seq.filter((s) => s.t === t).slice(-6).map((s) => (s.ok ? '⚽' : '❌')).join('') || '·';
+  const clk = so ? `🎯 PENALES ${so.sc[0]}-${so.sc[1]} · ${dots(0)} | ${dots(1)}` : m.golden ? `⏱️ PRÓRROGA ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${m.half}T · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   const sc = `${m.sc[0]} - ${m.sc[1]}`;
   const me = G.me >= 0 ? m.P[G.me] : null;
   const outs = m.P.filter((p) => p.outT > 0 && p.outT < 1e4).map((p) => `🟥 ${esc(p.name)} vuelve en ${Math.ceil(p.outT)} s`).join('<br>');
@@ -1355,6 +1356,8 @@ function handleEvent(e) {
     case 'extra': showBanner('⏱️ PRÓRROGA', '2 minutos · si sigue empatado, penales'); whistle(true, 2); crowd(0.35, 3); break;
     case 'half': refEvent('half'); if (G.role === 'host') setTimeout(halfTalk, 1200); if (G.cfg && G.cfg.halfBreak > 9) setTimeout(() => { if (G.screen === 'match' && G.m && G.m.ph === PH.HALF && !cineActive()) { const T0 = G.cfg.teams[0]; playCine('carrito', { kit: T0, lvl: G.cfg.lvl | 0, looks: (T0.players || []).map((p) => lookP(p)) }, null); } }, 700);
       if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 Encebollado para recuperar aire: tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 7600); } break;
+    case 'tanda': showBanner('🎯 TANDA DE PENALES', 'Cinco por equipo · ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear'); crowd(0.12, 2); break;
+    case 'pk': crowd(e.ok === (e.t === 0) ? 0.2 : 0.1, 2); if (e.ok) reactTeam(e.t, ['aplauso', 'senala']); else reactFig(e.i, 'lamento'); break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
   }
 }

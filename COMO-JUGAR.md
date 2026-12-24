@@ -200,3 +200,8 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - El penal cargado ahora va adonde apuntas (fuerte y elevado).
 - Movimientos más suaves: el cuerpo ya no salta al tocar el balón, los pies no patinan al girar y el arquero estira las manos hasta la pelota.
 - En línea: las compras a medias ya no sacan a nadie del partido y las votaciones no se quedan pegadas si se cae el anfitrión.
+
+### Versión 1.7.2: penales de verdad
+- Si la prórroga termina empatada, la tanda se patea: ← → eligen la esquina y el tiro patea (tienes 9 segundos). Primero patean los jugadores humanos.
+- El goleador ya no desaparece al celebrar y la cámara lo muestra entero.
+- El narrador ya no se va callando con los partidos, y el público baja un poco cuando habla.

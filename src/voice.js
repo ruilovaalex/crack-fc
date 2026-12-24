@@ -1,5 +1,5 @@
 // NARRADOR: frases grabadas (carpeta sounds/voz). Una sola a la vez, sin repetir seguido; el gol corta cualquier otra.
-import { audioCtx, voiceOut } from './audio.js';
+import { audioCtx, voiceOut, duck } from './audio.js';
 import { L, GW } from './sim/const.js';
 
 export const PACK = {
@@ -23,7 +23,7 @@ const MSG = [[/CAÑO!/, 'cano', 3], [/SOMBRERITO/, 'sombrero', 3], [/BICICLETA/,
 // si la frase propia de la jugada ya salió en este partido, se usa otra parecida (o nada) en vez de repetirla
 const FB = { cano: 'regate', sombrero: 'regate', bici: 'regate', ruleta: 'regate', robo: 'corte', corte: 'robo', choque: 'corte', barrida: 'robo', remate: 'ataque', solo: 'ataque', centro: 'ataque', contragolpe: 'ataque', dedos: 'ataja', atrapa: 'ataja', punos: 'ataja', penalatajado: 'ataja', casi: 'fallo', fallo: 'casi', cabeza: 'gol', chilena: 'gol', lejos: 'gol', angulo: 'gol', picada: 'gol', pase: 'amb' };
 // cuántas frases distintas tienen que pasar para volver a oír la misma (aunque sea en otro partido), según lo importante que sea
-const REST = { 1: 110, 2: 95, 3: 70, 4: 45, 5: 0 };
+const REST = { 1: 40, 2: 28, 3: 12, 4: 0, 5: 0 };
 const WRAP = { gol: 0, ataja: 45, casi: 60, palo: 60, penal: 20 }; // solo estas pueden volver en el mismo partido (cuando ya salieron todas)
 // used: orden en que se han ido oyendo las frases, también en partidos anteriores
 export function newVoice(rnd = Math.random, used = new Map()) {
@@ -70,7 +70,7 @@ async function play(k) {
   try {
     let b = DEC.get(k); if (!b) { b = await a.AC.decodeAudioData(RAW[k].slice(0)); DEC.set(k, b); if (DEC.size > 24) DEC.delete(DEC.keys().next().value); }
     if (id !== seq || !on) return; // mientras se abría salió otra más importante
-    const s = a.AC.createBufferSource(); s.buffer = b; s.playbackRate.value = 0.975 + Math.random() * 0.055; s.connect(voiceOut()); s.start(); src = s; remember(); if (V.cur && V.cur.k === k) V.cur.end = clock() + b.duration + 0.12;
+    const s = a.AC.createBufferSource(); s.buffer = b; s.playbackRate.value = 0.975 + Math.random() * 0.055; s.connect(voiceOut()); s.start(); src = s; duck(b.duration); remember(); if (V.cur && V.cur.k === k) V.cur.end = clock() + b.duration + 0.12;
   } catch { if (id === seq) V.cur = null; }
 }
 export function say(g, prio = 3, o) { if (on) play(V.ask(g, prio, clock(), o)); }
@@ -104,6 +104,8 @@ export function voiceEvent(e, m, cfg, V0 = V, now = clock(), out = play) {
     case 'rainstart': A('lluvia', 4, { wait: 4 }); break;
     case 'half': A('medio', 5, { cut: 1 }); if (cfg && cfg.halfBreak > 9) V0.after('encebo', 5, now, 5); break;
     case 'extra': A('prorroga', 5, { cut: 1 }); break;
+    case 'tanda': V0.said.pens = 1; A('penales', 5, { cut: 1 }); break;
+    case 'pk': if (e.ok) A('gol', 5, { cut: 1 }); else if (!e.sv) A('fallo', 4, { wait: 1 }); break;
     case 'pens': if (!V0.said.pens) { V0.said.pens = 1; A('penales', 5, { wait: 3 }); } break;
     case 'end': { A('final', 5, { cut: 1 }); const w = Number.isInteger(e.winner) ? e.winner : -1; V0.after(w < 0 ? 'empate' : w === 0 ? 'gana' : 'pierde', 5, now, 6); break; }
     case 'msg': if (e.card === 'y') { A('amarilla', 4, { wait: 3 }); break; } if (/CAMBIO DE LADO/.test(e.s)) { A('segundo', 4, { cut: 1 }); break; } for (const [r, g, p] of MSG) if (r.test(e.s || '')) { A(g, p); break; } break;

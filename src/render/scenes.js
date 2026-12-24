@@ -134,12 +134,12 @@ function final(C, S) {
 // EL GOLEADOR: la cámara corre a su lado, lo rodea de frente mientras festeja y termina bajita, con los compañeros y la gente detrás
 function scorer(C, T) {
   const f = C.figs[E.goal.i], p = C.m.P[E.goal.i]; if (!f || !p) return false;
-  const v = Math.hypot(p.vx || 0, p.vz || 0), y = 1.28 + clamp((f.tilt.position.y || 0) * 0.75, -0.55, 0.6), sd = f.rz >= 0 ? 1 : -1;
+  const v = Math.hypot(p.vx || 0, p.vz || 0), y = 1.42 + clamp((f.tilt.position.y || 0) * 0.75, -0.55, 0.6) + (f.root.position.y || 0) * 0.6, sd = f.rz >= 0 ? 1 : -1;
   if (E.goal.still == null && T > 1 && v < 1) E.goal.still = T;
   const q = E.goal.still == null ? -1 : T - E.goal.still;
   if (q < 0) { const h = v > 1 ? Math.atan2(p.vz, p.vx) : f.rf, a = h + 0.75 * (Math.cos(h) * sd > 0 ? -1 : 1); shot(C, 'o1', f.rx + Math.cos(a) * 4.2, 1.15, f.rz + Math.sin(a) * 4.2, f.rx, y, f.rz, 42, 5); }
-  else if (q < 2.1) { const a = -PI / 2 * sd - 0.75 + q * 0.6, r = 3.5 - q * 0.45; shot(C, 'o2', f.rx + Math.cos(a) * r, 1.35 + q * 0.08, f.rz + Math.sin(a) * r, f.rx, y, f.rz, 36, 7); }
-  else { const a = -PI / 2 * sd + 0.5 - (q - 2.1) * 0.3; shot(C, 'o3', f.rx + Math.cos(a) * (3.9 + (q - 2.1) * 0.6), 0.75 + (q - 2.1) * 0.35, f.rz + Math.sin(a) * (3.9 + (q - 2.1) * 0.6), f.rx, y + 0.1, f.rz, 46, 6); }
+  else if (q < 2.1) { const a = -PI / 2 * sd - 0.75 + q * 0.6, r = 5.6 - q * 0.45; shot(C, 'o2', f.rx + Math.cos(a) * r, 1.35 + q * 0.08, f.rz + Math.sin(a) * r, f.rx, y, f.rz, 36, 7); }
+  else { const a = -PI / 2 * sd + 0.5 - (q - 2.1) * 0.3; shot(C, 'o3', f.rx + Math.cos(a) * (5 + (q - 2.1) * 0.6), 0.85 + (q - 2.1) * 0.35, f.rz + Math.sin(a) * (5 + (q - 2.1) * 0.6), f.rx, y + 0.1, f.rz, 46, 6); }
   return true;
 }
 // EXPULSADO: se va con la cabeza abajo y la cámara lo acompaña
@@ -185,6 +185,7 @@ export function sceneFrame(C) {
 function clear(C) {
   const c = C.camera.position, dx = tgt.x - c.x, dz = tgt.z - c.z, d = Math.hypot(dx, dz) || 1;
   const L0 = C.ref && !['bronca', 'var', 'tarjeta', 'dt'].includes(E.last) ? [...C.figs, C.ref] : C.figs; for (const r of C.rings) if (r) r.visible = false;
-  L0.forEach((f, i) => { const x = f.root.position.x - c.x, z = f.root.position.z - c.z, al = (x * dx + z * dz) / d, lat = Math.abs(x * dz - z * dx) / d; if (al > -0.4 && al < d - 0.4 && lat < 0.55 + al * 0.3 || ((E.last === 'novia' && i !== C.m.gf.i || E.last === 'var') && Math.hypot(f.root.position.x - tgt.x, f.root.position.z - tgt.z) < 2.4)) { f.root.visible = false; if (C.blobs[i]) C.blobs[i].visible = false; } });
+  const star = E.last === 'gol' && E.goal ? E.goal.i : -1, near = Math.min(d - 0.4, 1.5); // el que festeja nunca se oculta; los demás, solo si están pegados al lente
+  L0.forEach((f, i) => { const x = f.root.position.x - c.x, z = f.root.position.z - c.z, al = (x * dx + z * dz) / d, lat = Math.abs(x * dz - z * dx) / d; if (i !== star && (al > -0.4 && al < near && lat < 0.5 + al * 0.2 || ((E.last === 'novia' && i !== C.m.gf.i || E.last === 'var') && Math.hypot(f.root.position.x - tgt.x, f.root.position.z - tgt.z) < 0.9))) { f.root.visible = false; if (C.blobs[i]) C.blobs[i].visible = false; } });
 }
 function stop(C) { E.kind = null; E.shot = ''; E.cap = ''; if (C.camera.fov !== 42) { C.camera.fov = 42; C.camera.updateProjectionMatrix(); } }
