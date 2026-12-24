@@ -219,10 +219,11 @@ function chase(m, p, s, carrier) {
       const front = (ax * Math.cos(carrier.f) + az * Math.sin(carrier.f)) / ad;
       const good = front > -0.2 || carrier.sprinting;
       const tricked = carrier.fakeT > 0 || carrier.dodge > 0 || carrier.shield > 0;
-      const want = good && !(tricked && r() < Math.min(1, s)) ? 0.18 + 0.32 * Math.min(1, s) : 0.06 * (1.1 - Math.min(1, s));
+      const want = (good && !(tricked && r() < Math.min(1, s)) ? 0.18 + 0.32 * Math.min(1, s) : 0.06 * (1.1 - Math.min(1, s))) * 0.8;
       if (r() < want * (carrier.human ? 0.6 : 1)) { p.intent = { k: 'tackle' }; return; }
     }
-    if (d < 2.3 && p.cd.slide <= 0 && !b.hold && r() < (carrier.human ? 0.4 : 1) * (0.03 + 0.06 * Math.min(1, s))) {
+    const des = ((p.x - carrier.x) * Math.cos(carrier.f) + (p.z - carrier.z) * Math.sin(carrier.f)) / (dc || 1), eng = carrier.fakeT > 0 || carrier.dodge > 0 || carrier.shield > 0; // nunca se barre por detrás ni durante un regate
+    if (d < 2.6 && p.cd.slide <= 0 && !b.hold && des > -0.25 && !eng && r() < (carrier.human ? 0.45 : 1) * (0.06 + 0.1 * Math.min(1, s))) {
       p.intent = { k: 'slide', ang: Math.atan2(b.z - p.z, b.x - p.x) };
     }
     return;

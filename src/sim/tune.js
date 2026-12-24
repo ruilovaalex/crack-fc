@@ -1,12 +1,16 @@
 // Valores de "sensación" de movimiento, tiros e IA (sin DOM: lo usa la simulación).
 // BASE = lo aprobado y publicado. ANTES = el comportamiento anterior (solo para comparar en la página de prueba).
-export const ANTES = { runUp: 27, runUpPace: 0.09, brake: 50, turnBase: 52, turnMin: 24, leadRun: 0.85, leadSprint: 1.15, touchSprint: 0.6, touchRun: 0.38, touchWalk: 0.28, overChance: 1, overBoost: 2.6, shotHold: 0, holdTime: 0.3, aiSmart: 0, pace: 1, passSpeed: 1 };
+export const ANTES = { runUp: 27, runUpPace: 0.09, brake: 50, turnBase: 52, turnMin: 24, leadRun: 0.85, leadSprint: 1.15, touchSprint: 0.6, touchRun: 0.38, touchWalk: 0.28, overChance: 1, overBoost: 2.6, shotHold: 0, holdTime: 0.3, aiSmart: 0, pace: 1, passSpeed: 1, jog: 6, sprint: 8.4, armT: 0, press: 0.85 };
 export const BASE = {
-  runUp: 28,        // arranque: aceleración base (m/s²)
+  jog: 4.8,         // velocidad trotando (m/s de juego)
+  sprint: 7.9,      // velocidad esprintando
+  armT: 0.13,       // lo que tarda la pierna en ir atrás y llegar al balón (pase y tiro)
+  press: 0.85,      // segundos encima del rival para puntearle el balón sin barrerse
+  runUp: 20,        // arranque: aceleración base (m/s²)
   runUpPace: 0.1,   // arranque extra por velocidad del jugador
-  brake: 42,        // freno al soltar / ir contra el movimiento
-  turnBase: 48,     // agilidad de giro parado (baja con la velocidad)
-  turnMin: 20,      // giro mínimo a toda velocidad
+  brake: 24,        // freno al soltar / ir contra el movimiento
+  turnBase: 36,     // agilidad de giro parado (baja con la velocidad)
+  turnMin: 14,      // giro mínimo a toda velocidad
   leadRun: 1.3,     // distancia máx. del balón al pie, corriendo (m)
   leadSprint: 1.8, // idem, esprintando
   touchSprint: 0.55, // largo del toquecito esprintando (m)

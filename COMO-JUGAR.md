@@ -217,3 +217,10 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - Conexión: un paquete perdido ya no congela el partido.
 - Cualquiera del equipo puede abrir la sala: el club se copia en la PC de cada amigo que entra. Si otro ya la abrió, entras a la suya.
 - En la pausa (Esc) puedes cambiar los controles y tu puesto. El cambio se hace cuando se calma la jugada.
+
+### Versión 1.9.0: físicas nuevas
+- **Caídas de verdad:** cuando te barren o chocan fuerte, el cuerpo cae con peso según de dónde vino el golpe. Cada caída sale distinta, y después el jugador se sienta, se apoya y se para.
+- **Movimientos nuevos:** al correr se inclina al arrancar, frenar y girar; la cabeza y los hombros giran antes que las piernas. Al patear planta un pie, echa la otra pierna atrás y golpea el balón. La bicicleta, el corte, la ruleta y la barrida también cambiaron.
+- **Correr:** un poco más lento y con más peso.
+- **Pases:** si mantienes la tecla hasta llenar la barra, el pase sale solo. El pase busca el hueco al lado del rival y nadie te la puntea mientras lo preparas (con una barrida sí te la quitan).
+- **Robar el balón:** sobre todo con barridas. Si presionas casi un segundo pegado al rival, se la punteas y queda suelta.

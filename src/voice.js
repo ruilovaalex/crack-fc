@@ -17,7 +17,7 @@ export const PACK = {
   amb: ['amb1', 'amb2', 'amb3', 'asi', 'cansados'], pocos: ['pocos'], ultimo: ['ultimo'], ataque: ['atacan', 'cuidado'], contragolpe: ['contragolpe'], remate: ['remate'], centro: ['centro'],
 };
 // lo que dice el partido en letras → frase [grupo, importancia]
-const MSG = [[/CAÑO!/, 'cano', 3], [/SOMBRERITO/, 'sombrero', 3], [/BICICLETA/, 'bici', 2], [/RULETA/, 'ruleta', 2], [/PAGANDO|AMAGUE! 😈|ELÁSTICO/, 'regate', 2], [/CORTÓ EL PASE/, 'corte', 1], [/CHOQUE|HOMBRO|NI SE MOVIÓ/, 'choque', 1], [/^¡QUITE|ROBADA/, 'robo', 1],
+const MSG = [[/CAÑO!/, 'cano', 3], [/SOMBRERITO/, 'sombrero', 3], [/BICICLETA/, 'bici', 2], [/RULETA/, 'ruleta', 2], [/PAGANDO|AMAGUE! 😈|ELÁSTICO/, 'regate', 2], [/CORTÓ EL PASE/, 'corte', 1], [/CHOQUE|HOMBRO|NI SE MOVIÓ/, 'choque', 1], [/^¡QUITE|ROBADA|PUNTEÓ/, 'robo', 1],
   [/AL HUECO/, 'pase', 1], [/^¡CENTRO/, 'centro', 2], [/ÁRBITRO SE EQUIVOCÓ/, 'error', 4], [/VAR: ¡GOL VÁLIDO/, 'valido', 5], [/Volvió la luz/, 'luz', 4], [/DE PUÑOS/, 'punos', 3]];
 
 // si la frase propia de la jugada ya salió en este partido, se usa otra parecida (o nada) en vez de repetirla

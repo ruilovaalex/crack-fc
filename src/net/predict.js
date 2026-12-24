@@ -28,7 +28,7 @@ export function predStep(pr, m, me, inp, rtt, dt) {
     const k = Math.min(1, dt * 12);
     pr.x += (sx - pr.x) * k; pr.z += (sz - pr.z) * k; pr.vx = pr.svx; pr.vz = pr.svz;
   } else {
-    let speed = (inp.sp && p.stam > 0.03 ? 8.4 : 6.0) * statMul(p.at.pace) * (0.9 + 0.1 * p.stam);
+    let speed = (inp.sp && p.stam > 0.03 ? TUNE.sprint : TUNE.jog) * statMul(p.at.pace) * (0.9 + 0.1 * p.stam);
     if (b.owner === me) speed *= 0.95;
     steer(pr, ix * speed, iz * speed, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === me, human: true, stam: p.stam });
     pr.x += pr.vx * dt; pr.z += pr.vz * dt;

@@ -1917,8 +1917,6 @@ setAnimHook((f, p, t, dt) => {
     f.head.rotation.y = f.hy;
   }
   const v = Math.hypot(p.vx, p.vz);
-  // 3) PATADA CON CONTINUACIÓN CORTA: después del golpe la pierna sigue de largo y el cuerpo se va hacia adelante, y vuelve rápido
-  if (st === 2) { const at = f.animT, K = f.mir ? f.legL : f.legR, w = Math.sin(Math.max(0, Math.min(1, (at - 0.1) / 0.2)) * Math.PI); K.rotation.z += 0.5 * w; f.tilt.rotation.z -= 0.12 * w; f.armL.rotation.z -= 0.35 * w; }
 });
 
 const IP = { P: [], b: { x: 0, y: 0, z: 0 }, ok: false, tick: -1 };
