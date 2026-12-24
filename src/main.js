@@ -456,15 +456,15 @@ function lobbyHTML(st, isHost) {
     const opt = (k, v, l) => `<button class="fopt ${fc[k] === v ? 'on' : ''}" data-fk="${k}" data-fv="${v}">${l}</button>`;
     const tn = (i) => F.teams[i] ? `<span class="fdot" style="background:${esc(F.teams[i].colors[0])}"></span>${esc(F.teams[i].short || F.teams[i].name)}` : '<span class="muted">—</span>';
     if (!F) {
-      body = `<h3 style="margin-top:0">Torneo Relámpago</h3><div class="muted">Un torneo de una sola noche: eliminación directa contra equipos del juego. <b>No cambia tu carrera</b> (ni monedas, ni nivel, ni trofeos). Perfecto cuando hay poco tiempo.</div>
+      body = `<h3 style="margin-top:0">Torneo Rápido</h3><div class="muted">Un torneo de una sola noche: eliminación directa contra equipos del juego. <b>No cambia tu carrera</b> (ni monedas, ni nivel, ni trofeos). Perfecto cuando hay poco tiempo.</div>
         ${isHost ? `<h3>Equipos</h3><div class="row">${opt('n', 4, '4 equipos · 2 partidos')}${opt('n', 6, '6 equipos')}${opt('n', 8, '8 equipos · 3 partidos')}${opt('n', 7, 'Liga: 6 partidos + final')}</div>
         <h3>Dificultad</h3><div class="row">${FLASH_DIFF.map((d) => opt('d', d.k, d.name)).join('')}</div>
         <h3>Duración de cada partido</h3><div class="row">${opt('h', 60, '2 min')}${opt('h', 90, '3 min')}${opt('h', 120, '4 min')}</div>
-        <div class="row" style="margin-top:14px"><button class="bigplay" id="fNew">¡Armar torneo!</button></div>` : '<div class="waitp">El anfitrión puede armar un Torneo Relámpago desde aquí.</div>'}`;
+        <div class="row" style="margin-top:14px"><button class="bigplay" id="fNew">¡Armar torneo!</button></div>` : '<div class="waitp">El anfitrión puede armar un Torneo Rápido desde aquí.</div>'}`;
     } else {
       const cols = F.rounds.map((Rr, ri) => `<div class="bcol"><div class="bh">${esc(F.names[ri] || 'Final')}</div>${Rr.map((Mt) => `<div class="bm ${(Mt.a === 0 || Mt.b === 0) ? 'us' : ''}">${[Mt.a, Mt.b].map((x, k) => `<div class="bt ${Mt.w === x && Mt.w != null ? 'win' : Mt.w != null ? 'lose' : ''}">${x < 0 ? '<span class="muted">pase directo</span>' : tn(x)}<b>${(k === 0 ? Mt.sa : Mt.sb) ?? ''}</b></div>`).join('')}${Mt.pen ? `<div class="bp">penales ${Mt.pen[0]}-${Mt.pen[1]}</div>` : ''}</div>`).join('')}</div>`).join('');
-      const fin = F.champ != null ? (F.champ === 0 ? '<div class="fres ok">🏆 ¡CAMPEONES DEL TORNEO RELÁMPAGO!</div>' : `<div class="fres">🏆 Ganó ${esc(F.teams[F.champ].name)}</div>`) : F.out ? '<div class="fres bad">❌ Quedaron eliminados</div>' : '';
-      body = `<h3 style="margin-top:0">Torneo Relámpago <span class="muted">· ${F.liga ? 'Liga de 7' : F.n + ' equipos'} · ${(FLASH_DIFF.find((d) => d.k === F.diff) || {}).name || ''}</span></h3>
+      const fin = F.champ != null ? (F.champ === 0 ? '<div class="fres ok">🏆 ¡CAMPEONES DEL TORNEO RÁPIDO!</div>' : `<div class="fres">🏆 Ganó ${esc(F.teams[F.champ].name)}</div>`) : F.out ? '<div class="fres bad">❌ Quedaron eliminados</div>' : '';
+      body = `<h3 style="margin-top:0">Torneo Rápido <span class="muted">· ${F.liga ? 'Liga de 7' : F.n + ' equipos'} · ${(FLASH_DIFF.find((d) => d.k === F.diff) || {}).name || ''}</span></h3>
         ${F.liga ? tableHTML(F.table) + '<div class="muted">Los 2 primeros juegan la final.</div>' + (F.rounds.length === 7 ? `<div class="bracket">${cols.slice(cols.lastIndexOf('<div class="bcol">'))}</div>` : '') : `<div class="bracket">${cols}</div>`}${fin}
         ${F.next && !F.out && F.champ == null ? `<div class="vscard" style="margin-top:12px"><div class="vsm">${esc(F.next.round)}</div><div class="vsi">Rival: <b style="color:#fff;border-bottom:3px solid ${esc(F.next.colors[0])}">${esc(F.next.name)}</b>${F.next.nick ? ' · "' + esc(F.next.nick) + '"' : ''} · <span class="stars">${'★'.repeat(F.next.stars)}${'☆'.repeat(5 - F.next.stars)}</span></div>${isHost ? '<button class="bigplay" id="fPlay">¡Jugar: ' + esc(F.next.round) + '!</button>' : '<div class="waitp">⏳ El anfitrión inicia el partido…</div>'}</div>` : ''}
         ${isHost ? '<div class="row" style="margin-top:10px"><button class="alt" id="fEnd">' + (F.out || F.champ != null ? '🔁 Armar otro torneo' : '🚪 Abandonar torneo') + '</button></div>' : ''}`;
@@ -660,7 +660,7 @@ function sendStart(no, fl) {
   G.net && G.net.broadcast({ t: 'start', cfg: G.cfg, rl: G.rl });
   beginMatch(G.cfg);
 }
-// TORNEO RELÁMPAGO: el partido de nuestro lado; no pasa por la carrera
+// TORNEO RÁPIDO: el partido de nuestro lado; no pasa por la carrera
 function hostStartFlash() {
   const F = G.flash, nx = flashNext(F); if (!F || !nx) return;
   const c = G.career, slots = assignSlots(humansOrdered()), seed = (Date.now() ^ (F.played * 7919)) >>> 0, r = makeRng(seed ^ 0x51ed);
@@ -688,7 +688,7 @@ function flashOver(m) {
   if (o && o.champion) {
     const cup = { stage: FLASH_STAGE, reward: '¡Campeones de una noche!', club: G.career.club.name };
     G.net && G.net.broadcast({ t: 'cup', cup });
-    playCup(cup, () => { if (G.screen !== 'match') return; hostCine('photo', { cup: true, design: cupDesign(FLASH_STAGE), photoTitle: '📸 Campeones del Torneo Relámpago' }, () => hostCine('lap', { design: cupDesign(FLASH_STAGE) }, () => hostCine('parade', { design: cupDesign(FLASH_STAGE) }, back))); });
+    playCup(cup, () => { if (G.screen !== 'match') return; hostCine('photo', { cup: true, design: cupDesign(FLASH_STAGE), photoTitle: '📸 Campeones del Torneo Rápido' }, () => hostCine('lap', { design: cupDesign(FLASH_STAGE) }, () => hostCine('parade', { design: cupDesign(FLASH_STAGE) }, back))); });
     return;
   }
   const s = flashTxt(o, R.sc);
@@ -829,7 +829,7 @@ function applyPack(pack) {
   if (pack.fl) {
     const F = sanitizeFlash(jget(FLASH_KEY)); if (!F || F.played !== pack.no) { jset(LIVE_KEY, null); return null; }
     const o = flashRecord(F, pack.res.gf, pack.res.ga, pack.res.pens); jset(FLASH_KEY, F); G.flash = F; jset(LIVE_KEY, null);
-    return { flash: o && o.champion ? '🏆 ¡CAMPEONES DEL TORNEO RELÁMPAGO!' : flashTxt(o, [pack.res.gf, pack.res.ga]) };
+    return { flash: o && o.champion ? '🏆 ¡CAMPEONES DEL TORNEO RÁPIDO!' : flashTxt(o, [pack.res.gf, pack.res.ga]) };
   }
   const c = G.career || loadCareer(store).career; if (!c || c.club.code !== pack.code || c.matchNo !== pack.no) { jset(LIVE_KEY, null); return null; }
   return { news: recordPack(c, pack).news };
@@ -1050,7 +1050,7 @@ let INTRO_SEC = 4.2;
 function startIntro(cfg) {
   sceneReset(); INTRO_SEC = cfg.knockout || cfg.tunnel || cfg.pre ? 9.6 : cfg.promo ? 7.5 : 5.6; // los partidos grandes traen himno completo y saludo de capitanes
   const LOCK = cfg.tunnel ? 5.8 : 0, P0 = cfg.pre || null, pre = cfg.tunnel ? LOCK + (P0 ? P0.dur : 5) + 4.6 : P0 ? P0.dur : 0;
-  G.introT = pre + INTRO_SEC;
+  G.introT = pre + INTRO_SEC; G.kc0 = -1;
   let pre3d = false;
   if (pre) {
     try {
@@ -1083,6 +1083,13 @@ function startIntro(cfg) {
   document.body.appendChild(el);
   crowd(cfg.tunnel ? 0.55 : 0.35, cfg.tunnel ? 6 : 3); tone(220, 330, 0.5, 'triangle', 0.05);
   say('previa', 4); if (P0 && /camioneta|bus/.test(P0.kind)) setTimeout(() => { tone(330, 330, 0.25, 'square', 0.06); setTimeout(() => tone(262, 262, 0.35, 'square', 0.06), 280); }, 900);
+}
+// el invitado no recibe el tiempo jugado: sabe que el anfitrión ya empezó porque corre la cuenta del saque o ya rueda la pelota
+function hostStarted(m) {
+  if (!m) return false;
+  if (m.ph !== PH.KICK) return true;
+  if (!(G.kc0 >= 0)) { G.kc0 = m.kc; return false; }
+  return m.kc < G.kc0 - 0.1;
 }
 function endIntro() {
   if (!(G.introT > 0) && !$('intro')) return;
@@ -1908,7 +1915,7 @@ function simTick() {
         const inp = camInput(); if (G.away) inp.aw = 1; const s = JSON.stringify(inp);
         if (s !== G.lastInp || now - G.lastSent > 100) { G.net && G.net.send({ t: 'in', ...inp }); G.lastInp = s; G.lastSent = now; }
         G.ping = G.net ? G.net.rtt : 0;
-        if (G.introT > 0) { if (!G.preCine) G.introT -= dt; if (G.introT <= 0 || (G.m && G.m.elapsed > 0.3)) endIntro(); }
+        if (G.introT > 0) { if (!G.preCine) G.introT -= dt; if (G.introT <= 0 || hostStarted(G.m)) endIntro(); }
         if (G.cupT > 0) { G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
         if (G.m && G.me >= 0 && G.pred && G.predOn !== false && !(G.m.P[G.me].outT > 0)) { predStep(G.pred, G.m, G.me, inp, G.ping, 1 / 60); predApply(G.pred, G.m, G.me); }
       }

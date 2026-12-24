@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.module.js';
 
 export const CUP_NAMES = ['Copa del Barrio', 'Copa de Bronce', 'Copa Nacional', 'Copa de Plata', 'Copa del Continente', 'Globo Mundial', 'Diamante Leyenda'];
-const BY_STAGE = { 'Segunda Categoría': 0, 'Serie B': 1, 'Serie A': 2, 'Copa Sudamericana': 3, 'Copa Libertadores': 4, 'Mundial de Clubes': 5, 'Modo Leyenda': 6, '⚡ Torneo Relámpago': 1 };
+const BY_STAGE = { 'Segunda Categoría': 0, 'Serie B': 1, 'Serie A': 2, 'Copa Sudamericana': 3, 'Copa Libertadores': 4, 'Mundial de Clubes': 5, 'Modo Leyenda': 6, '⚡ Torneo Rápido': 1 };
 export function cupDesign(stage) { const d = BY_STAGE[String(stage || '')]; return Number.isInteger(d) ? d : 2; }
 
 const metal = (c, em) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.7, roughness: 0.3, envMapIntensity: 1.7, emissive: new THREE.Color(em || '#000000').lerp(new THREE.Color(c), 0.45), emissiveIntensity: 0.34 });

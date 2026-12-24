@@ -205,3 +205,7 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - Si la prórroga termina empatada, la tanda se patea: ← → eligen la esquina y el tiro patea (tienes 9 segundos). Primero patean los jugadores humanos.
 - El goleador ya no desaparece al celebrar y la cámara lo muestra entero.
 - El narrador ya no se va callando con los partidos, y el público baja un poco cuando habla.
+
+### Versión 1.7.3: pulido para jugar en línea
+- Si el anfitrión salta la presentación, se quita para todos a la vez (antes los invitados la seguían viendo unos 12 segundos con el partido ya empezado).
+- El torneo se llama "Torneo Rápido" en todas las pantallas.

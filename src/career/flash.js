@@ -1,4 +1,4 @@
-// TORNEO RELÁMPAGO: un torneo de una noche (4, 6 u 8 equipos, eliminación directa).
+// TORNEO RÁPIDO: un torneo de una noche (4, 6 u 8 equipos, eliminación directa).
 // Va guardado aparte ('crackfc.flash'): no toca la carrera (ni plata, ni XP, ni trofeos).
 import { makeRng, clamp } from '../sim/const.js';
 import { ALL_TEAMS, squadOf } from '../data/teams.js';
@@ -11,7 +11,7 @@ export const FLASH_DIFF = [
   { k: 3, name: '🔥 Bravo', lv: 6.6 },
   { k: 4, name: '💀 Locura', lv: 8.6 },
 ];
-export const FLASH_STAGE = '⚡ Torneo Relámpago';
+export const FLASH_STAGE = '⚡ Torneo Rápido';
 const ROUND_NAMES = { 4: ['Semifinal', 'Final'], 8: ['Cuartos de final', 'Semifinal', 'Final'] };
 
 export function newFlash(club, n, diff, half, seed) {
