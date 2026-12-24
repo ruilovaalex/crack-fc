@@ -1,6 +1,7 @@
-// Red P2P con PeerJS. El anfitrión (Axel) manda; los invitados envían teclas y reciben el estado.
+// Red P2P con PeerJS. El anfitrión (quien abre la sala) manda; los invitados envían teclas y reciben el estado.
 // Sala fija: el código del club. Reintentos automáticos, ping y reconexión.
 import { VERSION } from '../sim/const.js';
+import { ICE, openFast, fastOk, sendFast, sendSafe, joinParts } from './canal.js';
 
 const PREFIX = 'crackfc-v1-';
 export const peerIdFor = (code) => PREFIX + String(code).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -16,7 +17,7 @@ export class Host {
     if (this.dead) return;
     const P = window.Peer;
     if (!P) { this.h.onError && this.h.onError('No cargó PeerJS (¿sin internet?)'); return; }
-    this.peer = new P(peerIdFor(this.code), { debug: 0 });
+    this.peer = new P(peerIdFor(this.code), { debug: 0, config: ICE });
     this.peer.on('open', () => { this.ready = true; this.claim = false; this.tries = 0; log('sala abierta', this.code); this.h.onOpen && this.h.onOpen(); });
     this.peer.on('connection', (c) => this.accept(c));
     this.peer.on('disconnected', () => { log('desconectado del servidor de señal, reintento'); if (!this.dead) { clearTimeout(this.rc); this.rc = setTimeout(() => this.again(), 1500); } });
@@ -26,6 +27,7 @@ export class Host {
       if (this.claim) { const t = e.type === 'unavailable-id'; this.close(); this.h.onTaken && this.h.onTaken(t); return; }
       // con amigos conectados NO se destruye nada: ellos hablan directo con esta PC, sin pasar por ese servidor
       if (this.count() && e.type !== 'peer-unavailable') { clearTimeout(this.rc); this.rc = setTimeout(() => this.again(), 3000); return; }
+      if (e.type === 'unavailable-id' && this.tries >= 2 && this.h.onBusy) { const f = this.h.onBusy; this.close(); f(); return; } // la abrió otro del equipo
       if (e.type === 'unavailable-id' && this.tries++ < 8) { // la sala quedó "ocupada" de la vez anterior: esperar y reintentar
         this.h.onStatus && this.h.onStatus('Recuperando la sala… (' + this.tries + ')');
         try { this.peer.destroy(); } catch { /* */ }
@@ -48,9 +50,10 @@ export class Host {
   gap(key) { const c = this.conns.get(key); if (!c) return 1e9; const now = performance.now(); if (now - (c._gt || 0) > 2000) { c._g1 = c._g0 || 0; c._g0 = 0; c._gt = now; } return Math.max(c._g0 || 0, c._g1 || 0, now - (c._rx || now)); }
   accept(c) {
     let key = null;
-    c.on('data', (d) => {
+    const onData = (d) => {
       { const now = performance.now(); if (c._rx) c._g0 = Math.max(c._g0 || 0, now - c._rx); c._rx = now; }
       if (!d || typeof d !== 'object') return;
+      if (d.t === '#') { d = joinParts(c, d); if (!d) return; }
       if (d.t === 'hello') {
         if (key) return; // una conexión solo se presenta una vez (no puede cambiarse de jugador)
         if (d.v !== VERSION) { c.send({ t: 'deny', why: `Versión distinta: tú ${d.v}, anfitrión ${VERSION}. Actualiza el juego.` }); setTimeout(() => c.close(), 500); return; }
@@ -61,26 +64,32 @@ export class Host {
         if (old && old !== c) { try { old.close(); } catch { /* */ } }
         const r = this.h.onJoin ? this.h.onJoin(key, d.prof || {}) : { ok: true };
         if (!r.ok) { this.conns.delete(key); c.send({ t: 'deny', why: r.why }); setTimeout(() => c.close(), 500); return; }
+        openFast(c, onData);
         log('entra', key);
         return;
       }
       if (!key || this.conns.get(key) !== c) return;
       if (d.t === 'ping') { c.send({ t: 'pong', c: d.c }); if (Number.isFinite(d.rtt)) this.h.onPing && this.h.onPing(key, d.rtt); return; }
+      if (d.t === 'fok') { c._fok = true; return; }
+      if (d.t === 'in' && d.q) { if (d.q <= (c._inq || 0)) return; c._inq = d.q; } // tecla vieja que llegó tarde
       if (d.t === 'bye') { try { c.close(); } catch { /* */ } this.drop(c); return; }
       this.h.onMsg && this.h.onMsg(key, d);
-    });
+    };
+    c.on('data', onData);
     c.on('close', () => this.drop(c));
     c.on('error', () => { /* se maneja en close */ });
   }
-  send(key, o) { const c = this.conns.get(key); if (c && c.open) try { c.send(o); } catch { /* */ } }
-  broadcast(o) { for (const c of this.conns.values()) if (c.open) try { c.send(o); } catch { /* */ } }
+  send(key, o) { sendSafe(this.conns.get(key), o); }
+  broadcast(o) { for (const c of this.conns.values()) sendSafe(c, o); }
   // foto del partido: a quien tiene la línea atascada se le saltan fotos viejas (no los eventos) para que no acumule retraso
   sendSnap(s) {
+    s.n = this.sn = (this.sn || 0) + 1; const lite = { ...s, ev: [] };
     for (const c of this.conns.values()) {
       if (!c.open) continue;
+      if (c._f && c._f.readyState === 'open') { sendFast(c, lite); if (fastOk(c) && !s.ev.length && !c._ev && s.n % 15) continue; } // rápido siempre; por el seguro solo eventos y un repaso cada medio segundo
       if (c.dataChannel && c.dataChannel.bufferedAmount > 40000) { if (s.ev.length) c._ev = (c._ev || []).concat(s.ev).slice(-120); continue; }
       let o = s; if (c._ev) { o = { ...s, ev: c._ev.concat(s.ev) }; c._ev = null; }
-      try { c.send(o); } catch { /* */ }
+      sendSafe(c, o);
     }
   }
   count() { return this.conns.size; }
@@ -98,22 +107,25 @@ export class Guest {
     const P = window.Peer;
     if (!P) { this.h.onError && this.h.onError('No cargó PeerJS (¿sin internet?)'); return; }
     try { this.peer && this.peer.destroy(); } catch { /* */ }
-    const peer = this.peer = new P({ debug: 0 });
+    const peer = this.peer = new P({ debug: 0, config: ICE });
     clearTimeout(this.ot); this.ot = setTimeout(() => { if (!this.connected && this.peer === peer) this.retry('No contesta'); }, 9000); // nunca quedarse colgado conectando
     this.peer.on('open', () => {
       if (this.dead || this.peer !== peer || this.connected) return;
       const c = this.peer.connect(peerIdFor(this.code), { reliable: true, serialization: 'json' });
       this.c = c;
-      c.on('open', () => { if (this.dead || this.c !== c) return; clearTimeout(this.ot); this.connected = true; this.gone = false; this.tries = 0; this.lastRx = performance.now(); c.send({ t: 'hello', v: VERSION, key: this.key, prof: this.prof }); this.h.onOpen && this.h.onOpen(); });
-      c.on('data', (d) => {
+      c.on('open', () => { if (this.dead || this.c !== c) return; clearTimeout(this.ot); this.connected = true; this.sn = 0; this.fk = 0; openFast(c, (d) => { if (this.dead || this.c !== c) return; if (!this.fk) { this.fk = 1; c._fok = true; sendSafe(c, { t: 'fok' }); } onData(d); }); this.gone = false; this.tries = 0; this.lastRx = performance.now(); c.send({ t: 'hello', v: VERSION, key: this.key, prof: this.prof }); this.h.onOpen && this.h.onOpen(); });
+      const onData = (d) => {
         if (this.dead || this.c !== c) return;
         this.lastRx = performance.now();
         if (!d || typeof d !== 'object') return;
+        if (d.t === '#') { d = joinParts(c, d); if (!d) return; }
+        if (d.t === 's' && d.n) { if (d.n <= this.sn) d.old = true; else this.sn = d.n; } // foto atrasada: solo sirven sus eventos
         if (d.t === 'pong') { this.rtt = Math.round(performance.now() - d.c); return; }
         if (d.t === 'deny') { this.dead = true; this.h.onError && this.h.onError(d.why || 'No se pudo entrar'); return; }
         if (d.t === 'bye') { this.gone = true; this.lost('El anfitrión salió'); return; }
         this.h.onMsg && this.h.onMsg(d);
-      });
+      };
+      c.on('data', onData);
       c.on('close', () => { if (this.c === c && this.connected) this.lost('Se cortó la conexión'); });
       c.on('error', () => { /* close */ });
     });
@@ -122,7 +134,7 @@ export class Guest {
       if (this.dead || this.peer !== peer) return;
       if (this.connected && this.c && this.c.open) return; // falló el servidor de encuentro, pero el partido va directo entre PCs: seguir
       if (e.type === 'peer-unavailable') this.gone = true;
-      if (e.type === 'peer-unavailable') this.retry('No encuentro la sala ' + this.code + '. ¿Axel ya la abrió?');
+      if (e.type === 'peer-unavailable') this.retry('No encuentro la sala ' + this.code + '. ¿Ya la abrió alguien del equipo?');
       else this.retry('Error de red: ' + e.type);
     });
   }
@@ -140,6 +152,8 @@ export class Guest {
     try { this.c.send({ t: 'ping', c: performance.now(), rtt: this.rtt }); } catch { /* */ }
     if (performance.now() - this.lastRx > (this.h.patience ? this.h.patience() : 8000)) { const c = this.c; this.c = null; try { c.close(); } catch { /* */ } this.lost('El anfitrión no responde'); }
   }
-  send(o) { if (this.c && this.c.open) try { this.c.send(o); } catch { /* */ } }
+  send(o) { sendSafe(this.c, o); }
+  // teclas: por los dos caminos si el rápido no está confirmado
+  fast(o) { o.q = this.iq = (this.iq || 0) + 1; if (!(sendFast(this.c, o) && fastOk(this.c))) sendSafe(this.c, o); }
   close() { this.dead = true; clearInterval(this.hb); clearTimeout(this.rt); clearTimeout(this.ot); try { this.c && this.c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
 }

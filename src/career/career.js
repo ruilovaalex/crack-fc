@@ -547,7 +547,10 @@ export const SOLO_PREFIX = 'solo.';
 export const prefixStore = (store, p) => ({ getItem: (k) => store.getItem(p + k), setItem: (k, v) => store.setItem(p + k, v), removeItem: (k) => store.removeItem(p + k) });
 
 const KEY = 'crackfc.career', BAK = 'crackfc.career.bak';
-export function saveCareer(store, c) {
+// qué tan avanzado está un club: sirve para saber cuál de dos copias es la más nueva
+export const careerVer = (c) => (c ? (c.matchNo | 0) * 1e6 + (c.rev | 0) % 1e6 : -1);
+export function saveCareer(store, c, same) { // same: es una copia tal cual, no un avance
+  if (!same) c.rev = ((c.rev | 0) + 1) % 1e6;
   const json = JSON.stringify(c);
   // 1) copia de seguridad rotativa (las últimas 5)
   try {

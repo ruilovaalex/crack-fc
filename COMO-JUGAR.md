@@ -1,6 +1,6 @@
 # CRACK FC Carrera — cómo jugar esta noche
 
-## 1. Entrar al juego (Axel y cada compa)
+## 1. Entrar al juego (cada jugador)
 - Abre https://ruilovaalex.github.io/crack-fc/ en Chrome o Edge. No hay que instalar nada.
 - Pasa ese link a tus compas por WhatsApp.
 - Tu carrera se guarda en ese navegador: juega siempre desde el mismo navegador y la misma PC.
@@ -8,9 +8,9 @@
 
 ## 2. La primera vez
 1. **Crea tu jugador**: nombre, dorsal, posición, estilo y look. Es la primera pantalla.
-2. **Axel**: elige **CREAR CLUB (abrir sala)**, ponle nombre y colores, y pasa el **código de la sala** (por ejemplo `CLUB-3G74`) a tus compas. Siempre será el mismo código.
+2. **Uno de ustedes (cualquiera)**: elige **CREAR CLUB (abrir sala)**, ponle nombre y colores, y pasa el **código de la sala** (por ejemplo `CLUB-3G74`) a tus compas. Siempre será el mismo código.
 3. **Compas**: eligen **UNIRME A LA SALA DE UN AMIGO**, pegan el código y entran. El código queda guardado para la próxima vez.
-4. Axel aprieta **¡A JUGAR!** Cada humano va a su posición y los huecos los llenan bots.
+4. El que abrió la sala aprieta **¡A JUGAR!** Cada humano va a su posición y los huecos los llenan bots.
 
 ## 3. Controles
 | Tecla | Atacando | Defendiendo |
@@ -209,3 +209,11 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 ### Versión 1.7.3: pulido para jugar en línea
 - Si el anfitrión salta la presentación, se quita para todos a la vez (antes los invitados la seguían viendo unos 12 segundos con el partido ya empezado).
 - El torneo se llama "Torneo Rápido" en todas las pantallas.
+
+### Versión 1.8.0: más justo y mejor conexión
+- Solo es falta cuando de verdad golpean al rival. Las peleas son raras y como mucho una por partido.
+- Los bots te quitan menos el balón, regatean menos y defienden mejor puestos entre tu arco y el que lleva la pelota. Los arqueros de categorías bajas ya no son tan torpes.
+- El arquero no puede meterse un autogol al sacar: si apuntas a tu arco, el balón sale hacia adelante.
+- Conexión: un paquete perdido ya no congela el partido.
+- Cualquiera del equipo puede abrir la sala: el club se copia en la PC de cada amigo que entra. Si otro ya la abrió, entras a la suya.
+- En la pausa (Esc) puedes cambiar los controles y tu puesto. El cambio se hace cuando se calma la jugada.

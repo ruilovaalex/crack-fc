@@ -207,8 +207,10 @@ function keeperThink(m, p, s) {
 function chase(m, p, s, carrier) {
   const b = m.ball, r = m.rng, sg = sgOf(p.t);
   if (carrier && carrier.t !== p.t) {
-    const tx = carrier.x + carrier.vx * 0.25 - sg * 0.5, tz = carrier.z + carrier.vz * 0.25;
-    const d = setMove(p, tx, tz, true, 0.3);
+    const ogx = ownX(p.t) - carrier.x, ogz = -carrier.z * 0.8, ogl = hyp(ogx, ogz) || 1, dc = hyp(carrier.x - p.x, carrier.z - p.z), goalSide = (p.x - carrier.x) * ogx + (p.z - carrier.z) * ogz > 0;
+    const gap = goalSide && dc < 3 ? 0.75 : clamp(dc * 0.35, 0.9, 2.4), ld = clamp(dc / 9, 0.12, 0.55);
+    const tx = carrier.x + carrier.vx * ld + ogx / ogl * gap, tz = carrier.z + carrier.vz * ld + ogz / ogl * gap;
+    const d = Math.min(dc, setMove(p, tx, tz, true, 0.2)); if (goalSide && dc < 3.2) { p.ai.look = 1; }
     if (d < 4) p.press = 0.15 + 0.1 * s;
     // quite de pie: los buenos esperan el momento (de frente, o cuando el rival se pasa de velocidad)
     const db = hyp(b.x - p.x, b.z - p.z);
@@ -218,9 +220,9 @@ function chase(m, p, s, carrier) {
       const good = front > -0.2 || carrier.sprinting;
       const tricked = carrier.fakeT > 0 || carrier.dodge > 0 || carrier.shield > 0;
       const want = good && !(tricked && r() < Math.min(1, s)) ? 0.18 + 0.32 * Math.min(1, s) : 0.06 * (1.1 - Math.min(1, s));
-      if (r() < want) { p.intent = { k: 'tackle' }; return; }
+      if (r() < want * (carrier.human ? 0.6 : 1)) { p.intent = { k: 'tackle' }; return; }
     }
-    if (d < 2.3 && p.cd.slide <= 0 && !b.hold && r() < 0.03 + 0.06 * Math.min(1, s)) {
+    if (d < 2.3 && p.cd.slide <= 0 && !b.hold && r() < (carrier.human ? 0.4 : 1) * (0.03 + 0.06 * Math.min(1, s))) {
       p.intent = { k: 'slide', ang: Math.atan2(b.z - p.z, b.x - p.x) };
     }
     return;
@@ -390,7 +392,8 @@ function withBall(m, p, s) {
   const n = hyp(dx, dz) || 1;
   p.in.x = dx / n; p.in.z = dz / n;
   p.in.sp = front === 0 && p.stam > 0.3 ? 1 : 0;
-  if (od < 2.6 && r() < 0.11 + 0.28 * Math.min(1, s)) {
+  if (od < 2.6 && front > 0 && m.elapsed > (p.ai.drAt || 0) && r() < 0.1 + 0.2 * Math.min(1, s)) {
+    p.ai.drAt = m.elapsed + 5.5 - 2 * Math.min(1, s) + r() * 2; // un regate de vez en cuando, no uno tras otro
     const k = r();
     p.intent = { k: 'drib', type: k < 0.3 ? 'fake' : k < 0.4 ? 'bici' : k < 0.66 ? 'elas' : k < 0.8 ? 'front' : 'spin' };
   }
@@ -463,13 +466,13 @@ function smartDefend(m, p, s) {
   if (o) { // al hombre, del lado del arco y un poco hacia el balón
     const gx = ox - o.x, gz = -o.z, gl = hyp(gx, gz) || 1, cx = c.x - o.x, cz = c.z - o.z, cl = hyp(cx, cz) || 1;
     // con poca cabeza marca de lejos y tapando el arco; con mucha, encima y tapando el pase
-    const k = clamp((p.iq - 3) / 6.5, 0, 1), gap = 4.2 - 2.4 * k, cut = 0.1 + 0.7 * k;
+    const k = clamp((p.iq - 3) / 6.5, 0, 1), gap = (sg * o.x < -L * 0.25 ? 2.4 : 3.6) - 1.4 * k, cut = 0.1 + 0.7 * k;
     const tx = o.x + gx / gl * gap + cx / cl * cut, tz = o.z + gz / gl * gap * 0.5 + cz / cl * cut;
     setMove(p, tx, clamp(tz, -(WD - 1.5), WD - 1.5), hyp(tx - p.x, tz - p.z) > 5, 0.6); return true;
   }
   if (D.cover === p) { // cobertura: detrás del que presiona, en diagonal, para cerrar el pase y recoger el rebote
     const gx = ox - c.x, gz = -c.z, gl = hyp(gx, gz) || 1;
-    const tx = c.x + gx / gl * 5.5, tz = c.z + gz / gl * 5.5 + (p.z >= c.z ? 2 : -2);
+    const cv = sg * c.x < -L * 0.3 ? 3.2 : 5, tx = c.x + gx / gl * cv, tz = c.z + gz / gl * cv + (p.z >= c.z ? 1 : -1) * (cv > 4 ? 1.8 : 0.7); // cerca del arco se cierra y tapa el tiro
     setMove(p, tx, clamp(tz, -(WD - 1.5), WD - 1.5), hyp(tx - p.x, tz - p.z) > 5, 0.7); return true;
   }
   return false;

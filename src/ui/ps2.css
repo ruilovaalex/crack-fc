@@ -188,7 +188,7 @@ button.rcard.rd { position: relative; text-transform: none; font-style: normal; 
 /* menú de pausa y aviso al subir de categoría */
 .pausem { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(4,10,20,.6); pointer-events: auto; }
 .pausem .panel { max-height: 92vh; overflow: auto; }
-.pmbox { width: min(460px, 94vw); display: flex; flex-direction: column; gap: 12px; }
+.pmbox { width: min(460px, 94vw); display: flex; flex-direction: column; gap: 6px; }
 .pmbox h2, .pmbox p { margin: 0; }
 .pmbox .row { display: flex; gap: 10px; } .pmbox .row button { flex: 1; }
 .pv { display: grid; grid-template-columns: 150px 1fr 40px; gap: 12px; align-items: center; font-weight: 700; } .pv input { width: 100%; accent-color: var(--gold); } .pv b { text-align: right; }

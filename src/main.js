@@ -1,14 +1,16 @@
 // CRACK FC Carrera — juego principal (navegador). Anfitrión = autoridad; invitados = teclas + dibujo.
 import { VERSION, makeRng, clamp, ROLES, L, WD } from './sim/const.js';
-import { createMatch, startMatch, step, snapshot, applySnapshot, botStats, PH, SLIDE_CD, penaltyTaker, skipScene } from './sim/match.js';
+import { createMatch, startMatch, step, snapshot, applySnapshot, applySwap, askSwap, botStats, PH, SLIDE_CD, penaltyTaker, skipScene } from './sim/match.js';
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './data/teams.js';
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS, PATTERN_LBL, setClubLook,
-  prefixStore, SOLO_PREFIX, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, matchdays, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, mateIqFor, clubStats,
+  prefixStore, SOLO_PREFIX, careerVer, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, matchdays, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, mateIqFor, clubStats,
 } from './career/career.js';
 import { nameLook, dtOf } from './data/caras.js';
+import { storeFor, sharedClubs, localClub, keepClub } from './career/clubes.js';
+import { pathOf } from './net/canal.js';
 import { TRAIN, TR_MAX, trainOf, trainPts, doTrain, trainLook, squadNow, market, sign, tacOf, dtPre, dtHalf, dtPost, applyDT } from './career/plantel.js';
 import { showDV, votesDV, resultDV, closeDV } from './ui/dtvoto.js';
 import { suggestQuality, setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
@@ -74,7 +76,7 @@ function fallbackCopy(t, done) { const a = document.createElement('textarea'); a
 const store = (() => { try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; } catch { const d = {}; return { getItem: (k) => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: (k) => { delete d[k]; } }; } })();
 // la carrera en solitario guarda en sus propias claves: nunca pisa la de amigos
 const soloStore = prefixStore(store, SOLO_PREFIX);
-const cstore = () => (G.soloCareer ? soloStore : store); // almacén de la carrera abierta
+const cstore = () => (G.soloCareer ? soloStore : G.clubStore || store); // almacén de la carrera abierta
 
 /* ================= estado ================= */
 const G = window.__crack = {
@@ -195,12 +197,12 @@ function showMenu() {
   G.flashMode = false;
   stopVuvu(); closeDecision(); closeDV(); if (G.dv) { clearTimeout(G.dv.tm); G.dv = null; } if (G.dec) { clearTimeout(G.dec.t1); clearTimeout(G.dec.t2); G.dec = null; }
   leaveNet(); G.role = null; G.m = null; G.quick = null;
-  const car0 = loadCareer(store).career, has = !!car0 && !isTemp(car0); // el club de relleno del torneo rápido no cuenta como club
+  const car0 = loadCareer(store).career, has = !!car0 && !isTemp(car0), shared = sharedClubs(store); // el club de relleno del torneo rápido no cuenta como club
   const hasSolo = !!loadCareer(soloStore).career;
   const car = loadCareer(store).career || loadCareer(soloStore).career, cc = (car && car.club && car.club.colors) || ['#e11d48', '#ffffff'], pr = G.profile;
   const items = [
     ['mSolo', 'CARRERA EN SOLITARIO', hasSolo ? 'Sigue tu carrera tú solo con 4 bots. Sin sala ni internet.' : 'Funda un club solo para ti y juega la carrera con 4 bots, sin sala ni internet.'],
-    ['mHost', has ? 'CONTINUAR CON AMIGOS' : 'CREAR CLUB CON AMIGOS', has ? 'Abre la sala de tu club para que entren tus amigos.' : 'Funda tu club y abre la sala para que entren tus amigos.'],
+    ['mHost', has ? 'CONTINUAR CON AMIGOS' : shared.length ? 'ABRIR SALA CON AMIGOS' : 'CREAR CLUB CON AMIGOS', shared.length ? 'Elige qué club abrir. Cualquiera del equipo puede ser el anfitrión.' : has ? 'Abre la sala de tu club para que entren tus amigos.' : 'Funda tu club y abre la sala para que entren tus amigos.'],
     ['mJoin', 'UNIRME A UN AMIGO', 'Entra a la sala de un amigo con el código de su club.'],
     ['mQuick', 'PARTIDO RÁPIDO', 'Un partido suelto contra bots, sin tocar tu carrera.'],
     ['mFlash', 'TORNEO RÁPIDO', 'Copa de una noche con amigos: les pasas el código y listo.'],
@@ -219,7 +221,7 @@ function showMenu() {
   setPreviewAnim(8, (pr.look && pr.look.celeb) || 0);
   for (const [id, , h] of items) $(id).onmouseenter = $(id).onfocus = () => { if ($('mHelp')) $('mHelp').textContent = h; };
   $('mSolo').onclick = () => { audioInit(); hasSolo ? hostCareer(false, true) : showCreateClub(true); };
-  $('mHost').onclick = () => { audioInit(); has ? hostCareer() : showCreateClub(); };
+  $('mHost').onclick = () => { audioInit(); shared.length ? showClubs(has ? car0 : null, shared) : has ? hostCareer() : showCreateClub(); };
   $('mJoin').onclick = () => { audioInit(); showJoin(); };
   $('mQuick').onclick = () => { audioInit(); showQuick(); };
   $('mFlash').onclick = () => { audioInit(); G.lobTab = 'flash'; G.flashMode = true; if (!loadCareer(store).career) saveCareer(store, newCareer({ name: 'Torneo FC', short: 'TOR', c1: '#e11d48', c2: '#ffffff', pattern: 'liso' }, (Date.now() ^ (Math.random() * 1e9)) >>> 0)); hostCareer(); };
@@ -232,6 +234,16 @@ function showMenu() {
   $('mFil').onclick = () => { const o = Object.keys(FILTERS), k = o[(o.indexOf(getFilter()) + 1) % o.length]; setFilter(k); try { localStorage.setItem('crackfc.filter', k); } catch { /* */ } $('mFil').textContent = 'Filtro: ' + FILTERS[k].name; };
   $('mFull').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch { /* */ } };
   $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? 'Música: Sí' : 'Música: No'; updateMusic(); };
+}
+
+// CUALQUIERA PUEDE SER ANFITRIÓN: tu club y los de tus amigos (cada uno guarda una copia al jugar)
+function showClubs(own, list) {
+  const card = (c, i, t) => `<div class="rcard" style="margin:8px 0"><small>${t}</small><b>${esc(c.club.name)}</b><span class="muted">${esc((STAGES[c.stage] || {}).name || '')} · ${c.matchNo | 0} partidos · 🪙 ${c.money | 0} · ${esc(c.club.code)}</span><div class="row"><button data-cl="${i}">ABRIR SALA</button></div></div>`;
+  screen('clubs', `<div class="panel"><h2>¿Qué club abres?</h2><p class="muted">El que abre la sala es el anfitrión. Los demás entran con el mismo código de siempre y el avance se comparte entre todos.</p>
+    ${own ? card(own, -1, 'TU CLUB') : ''}${list.map((x, i) => card(x.c, i, 'CLUB DE TUS AMIGOS')).join('')}
+    <div class="row">${own ? '' : '<button class="alt" id="clNew">Crear club nuevo</button>'}<button class="alt" id="clBack">Volver</button></div></div>`);
+  for (const b of document.querySelectorAll('[data-cl]')) b.onclick = () => (+b.dataset.cl < 0 ? hostCareer() : hostCareer(false, false, list[+b.dataset.cl].code));
+  $('clBack').onclick = showMenu; if ($('clNew')) $('clNew').onclick = () => showCreateClub();
 }
 
 function showCreateClub(solo) {
@@ -259,7 +271,8 @@ function importSave(file, errEl, solo) {
     try {
       const c = validateCareer(JSON.parse(String(r.result)));
       if (!c) throw new Error('archivo no válido');
-      saveCareer(solo ? soloStore : store, c); if (!solo) jset(LIVE_KEY, null); errEl.textContent = '✅ Copia importada'; setTimeout(() => hostCareer(false, solo), 600);
+      const cs = !solo && G.clubStore, cd = cs && G.career ? G.career.club.code : null; if (cs && c.club.code !== cd) throw new Error('esa copia es de otro club');
+      saveCareer(solo ? soloStore : cs || store, c); if (!solo) jset(LIVE_KEY, null); errEl.textContent = '✅ Copia importada'; setTimeout(() => hostCareer(false, solo, cd), 600);
     } catch (e) { errEl.textContent = 'No se pudo importar: ' + e.message; }
   };
   r.readAsText(file);
@@ -271,14 +284,18 @@ function exportSave() {
 }
 
 /* ================= ANFITRIÓN (carrera) ================= */
-function hostCareer(direct, solo) {
-  const { career, from } = loadCareer(solo ? soloStore : store);
+function hostCareer(direct, solo, code, noBusy) {
+  const cs = !solo && code ? storeFor(store, code) : null;
+  const { career, from } = loadCareer(solo ? soloStore : cs || store);
   if (!career) { showCreateClub(solo); return; }
-  leaveNet(); G.soloCareer = !!solo;
+  leaveNet(); G.soloCareer = !!solo; G.clubStore = cs && cs !== store ? cs : null; G.sharedV = -1; G.clubAsk = {};
   if (!solo) { const lv = jget(LIVE_KEY); if (direct !== true && lv && lv.fr && lv.code === career.club.code && Date.now() - lv.at < 45 * 60000) { seekRelay(career.club.code); return; } }
   if (from && from !== 'crackfc.career') window.__log('carrera recuperada desde ' + from);
   G.career = career; G.role = 'host';
   try { G.flash = sanitizeFlash(JSON.parse(cstore().getItem(FLASH_KEY) || 'null')); } catch { G.flash = null; }
+  if (!solo) try { // quedó un resultado sin anotar de cuando se cayó el anfitrión: lo anota quien abre
+    const pd = cleanPack(jget(PEND_KEY)); if (pd && !pd.fl && pd.code === career.club.code && pd.no === career.matchNo) { recordPack(career, pd); jset(PEND_KEY, null); toast('💾 Se anotó el partido que quedó pendiente', 0); }
+  } catch (e) { window.__log('pendiente: ' + e.message); }
   // el anfitrión también está en la plantilla
   upsertCareerPlayer(G.profile.key, G.profile);
   G.lobby.players = new Map([[G.profile.key, { key: G.profile.key, prof: G.profile, online: true, ping: 0, host: true }]]);
@@ -286,6 +303,10 @@ function hostCareer(direct, solo) {
   G.lobby.status = 'Abriendo sala…';
   G.net = new Host(career.club.code, {
     onOpen: () => { G.lobby.status = '🟢 Sala abierta. Pasa el código a tus compas.'; renderLobby(); },
+    onBusy: noBusy ? null : () => { // otro del equipo ya abrió esta sala: entrar en vez de pelear por ella
+      const cc = career.club.code; toast('👋 Un amigo ya abrió la sala: entrando…', 0); joinRoom(cc); const n = G.net;
+      setTimeout(() => { if (G.net === n && !n.connected && G.screen === 'lobby') hostCareer(true, false, code, true); }, 11000);
+    },
     onStatus: (s) => { G.lobby.status = '🟡 ' + s; renderLobby(); },
     onError: (s) => { G.lobby.status = '🔴 ' + s + ' (puedes jugar solo igual)'; renderLobby(); },
     onJoin: (key, prof) => {
@@ -295,7 +316,7 @@ function hostCareer(direct, solo) {
       G.lobby.players.set(key, { key, prof: p, online: true, ping: 0, fresh: true });
       upsertCareerPlayer(key, p);
       toast('👋 ' + p.name + ' entró', -1); tone(600, 900, 0.15, 'triangle', 0.12);
-      if (G.m && G.screen === 'match') { liveFriends(); rejoinMatch(key); lateDV(key); } else { sendLobby(); renderLobby(); if (G.news) G.net.send(key, { t: 'news', news: G.news }); lateDV(key); }
+      if (G.m && G.screen === 'match') { liveFriends(); rejoinMatch(key); lateDV(key); } else { sendLobby(); shareClub(key); renderLobby(); if (G.news) G.net.send(key, { t: 'news', news: G.news }); lateDV(key); }
       return { ok: true };
     },
     ...hostBase(),
@@ -336,6 +357,9 @@ function hostMsg(key, d) {
       p.in = cleanInput(d, { shN: +d.shN || 0, paN: +d.paN || 0, drN: +d.drN || 0, ruN: +d.ruN || 0 });
       p.prev.shN = p.in.shN; p.prev.paN = p.in.paN; p.prev.drN = p.in.drN; p.prev.ruN = p.in.ruN; pl.fresh = false;
     } else p.in = cleanInput(d, p.in);
+  } else if (d.t === 'pos') { swapAsk(key, d.s | 0);
+  } else if (d.t === 'clubv') { if (G.screen === 'lobby' && G.career && !G.relay && !G.soloCareer && +d.v > careerVer(G.career) && !(G.clubAsk = G.clubAsk || {})[key]) { G.clubAsk[key] = 1; G.net.send(key, { t: 'clubget' }); }
+  } else if (d.t === 'clubdata') { if ((G.clubAsk || {})[key] === 1) { G.clubAsk[key] = 2; setTimeout(() => takeClub(key, d.c), 50); }
   } else if (d.t === 'pres') { takePack(key, d.pack);
   } else if (d.t === 'cel') { const p = G.m && G.m.P.find((q) => q.ctl === key); if (p) p.celeb = Math.max(0, Math.min(30, d.c | 0));
   } else if (d.t === 'num') { const p = G.m && G.m.P.find((q) => q.ctl === key); if (p) dtPress(G.m, p.i, d.n | 0);
@@ -377,7 +401,19 @@ function lobbyState() {
     squad: (() => { const se = (c.season && c.season.st) || {}; const hum = Object.entries(c.players || {}).map(([k, p]) => ({ k, name: p.name, pos: p.pos, num: p.num, lvl: p.lvl, h: 1, tr: trainOf(p), pts: trainPts(p), t: p.tot || {}, s: se[k] || {} })); const bots = squadNow(c).map(({ n, b, g }, i) => ({ name: n, pos: ROLES[i], h: 0, b, g, i, t: (c.botSt || {})[n] || {}, s: se['bot:' + n] || {}, inj: ((c.inj || {})[n]) | 0 })); return hum.concat(bots); })(),
   };
 }
-function sendLobby() { if (G.screen === 'match') return; if (G.role === 'host' && G.net && !G.relay) G.net.broadcast(lobbyState()); }
+function sendLobby() { if (G.screen === 'match') return; if (G.role === 'host' && G.net && !G.relay) { G.net.broadcast(lobbyState()); shareClub(); } }
+// reparte la copia del club para que cualquiera pueda abrir la sala otro día
+function shareClub(key) {
+  const c = G.career; if (G.role !== 'host' || !G.net || G.relay || G.soloCareer || !c || isTemp(c)) return; const v = careerVer(c);
+  if (key) G.net.send(key, { t: 'club', c }); else if (v !== G.sharedV) { G.sharedV = v; G.net.broadcast({ t: 'club', c }); }
+}
+// un amigo trae una versión más avanzada (jugaron sin esta PC): se pregunta antes de usarla
+function takeClub(key, raw) {
+  const cur = G.career; if (G.screen !== 'lobby' || !cur || G.relay || G.soloCareer) return; const c = validateCareer(raw); if (!c || c.club.code !== cur.club.code || careerVer(c) <= careerVer(cur)) return;
+  const pl = G.lobby.players.get(key), who = pl ? pl.prof.name : 'Un amigo';
+  if (!confirm(who + ' tiene el club más avanzado: ' + (c.matchNo | 0) + ' partidos (aquí van ' + (cur.matchNo | 0) + '). ¿Seguir desde ahí?')) return;
+  saveCareer(cstore(), c, true); G.career = c; for (const p of G.lobby.players.values()) upsertCareerPlayer(p.key, p.prof); toast('✅ Club actualizado', 0); sendLobby(); renderLobby();
+}
 function showLobby() { G.screen = 'lobby'; G.m = null; rainSound(false); renderLobby(); }
 // escudo simple con las iniciales y los colores del equipo
 function crest(name, colors, big, badge) {
@@ -784,7 +820,7 @@ async function seekRelay(code) {
   const F = G.relaying = {}; G.role = 'guest'; G.m = null; G.rl = null; G.screen = 'lobby';
   const ok = () => G.relaying === F;
   screen('lobby', `<div class="panel"><h2>Buscando tu partido…</h2><div class="muted">Se cortó un partido con tus amigos. Estoy viendo si lo siguieron sin ti para meterte otra vez.</div><div class="row"><button class="alt" id="skGo">Ir a la sala</button></div></div>`);
-  const quit = () => { if (!ok()) return; G.relaying = null; const lv = jget(LIVE_KEY); if (lv) { lv.fr = false; jset(LIVE_KEY, lv); } hostCareer(true); };
+  const quit = () => { if (!ok()) return; G.relaying = null; const lv = jget(LIVE_KEY); if (lv) { lv.fr = false; jset(LIVE_KEY, lv); } hostCareer(true, false, lv ? lv.code : null); };
   $('skGo').onclick = quit;
   const t0 = performance.now();
   while (ok() && performance.now() - t0 < 14000) {
@@ -821,7 +857,7 @@ function relayDone(raw) {
 function relayExit() {
   if (G.screen !== 'match' || !G.exitTo) return;
   const code = G.exitTo, own = G.owned; G.exitTo = null; G.owned = null; G.relay = null; $('hud').classList.add('hide');
-  if (own) { hostCareer(true); tellPack(own); } else joinRoom(code);
+  if (own) { hostCareer(true, false, code); tellPack(own); } else joinRoom(code);
 }
 // anota el resultado (una sola vez: el partido en juego se borra al anotarlo)
 function applyPack(pack) {
@@ -831,7 +867,8 @@ function applyPack(pack) {
     const o = flashRecord(F, pack.res.gf, pack.res.ga, pack.res.pens); jset(FLASH_KEY, F); G.flash = F; jset(LIVE_KEY, null);
     return { flash: o && o.champion ? '🏆 ¡CAMPEONES DEL TORNEO RÁPIDO!' : flashTxt(o, [pack.res.gf, pack.res.ga]) };
   }
-  const c = G.career || loadCareer(store).career; if (!c || c.club.code !== pack.code || c.matchNo !== pack.no) { jset(LIVE_KEY, null); return null; }
+  const st1 = storeFor(store, pack.code); if (!G.career) G.clubStore = st1 && st1 !== store ? st1 : null;
+  const c = G.career || loadCareer(cstore()).career; if (!c || c.club.code !== pack.code || c.matchNo !== pack.no) { jset(LIVE_KEY, null); return null; }
   return { news: recordPack(c, pack).news };
 }
 function tellPack(o) {
@@ -875,7 +912,7 @@ function sigShow(l) {
 
 /* ================= INVITADO ================= */
 function showJoin() {
-  screen('join', `<div class="panel"><h2>Unirme a la sala</h2><p class="muted">Pídele a Axel el código del club (ej. CLUB-AB12). Se guarda para la próxima.</p>
+  screen('join', `<div class="panel"><h2>Unirme a la sala</h2><p class="muted">Pídele el código del club al amigo que abrió la sala (ej. CLUB-AB12). Se guarda para la próxima.</p>
     <div class="row"><input id="jCode" placeholder="CLUB-XXXX" value="${esc(store.getItem('crackfc.lastcode') || '')}" style="flex:1;text-transform:uppercase;font-size:22px"><button id="jGo">Entrar</button></div>
     <div class="err-txt" id="jErr"></div><div class="row"><button class="alt" id="jBack">Volver</button></div></div>`);
   $('jBack').onclick = showMenu;
@@ -909,7 +946,10 @@ function guestMsg(d) {
     if (G.screen === 'match' && !G.news) { G.m = null; showLobby(); } // el anfitrión ya está en la sala (p. ej. se reinició)
     else if (G.screen === 'lobby') renderLobby();
   }
-  else if (d.t === 'start' && d.rejoin && G.m && G.screen === 'match' && G.cfg && G.cfg.seed === d.cfg.seed) { G.rl = d.rl || null; G.pred = newPred(); G.hostDone = false; if (G.loading) G.loading.go = true; else toast('✅ Conectado otra vez', -1); } // mismo partido: seguir sin volver a cargar
+  else if (d.t === 'start' && d.rejoin && G.m && G.screen === 'match' && G.cfg && G.cfg.seed === d.cfg.seed) { G.rl = d.rl || null; G.pred = newPred(); G.hostDone = false; reSlot(d.cfg); if (G.loading) G.loading.go = true; else toast('✅ Conectado otra vez', -1); } // mismo partido: seguir sin volver a cargar
+  else if (d.t === 'club') { const cc = G.net && G.net.code; try { if (keepClub(store, d.c, cc) === 'vieja') G.net.send({ t: 'clubv', v: careerVer(localClub(store, cc)) }); } catch (e) { window.__log('copia del club: ' + e.message); } }
+  else if (d.t === 'clubget') { const c = localClub(store, G.net && G.net.code); if (c) G.net.send({ t: 'clubdata', c }); }
+  else if (d.t === 'posno') { toast(String(d.s || '').slice(0, 60), -1); }
   else if (d.t === 'st') { G.copy = d; }
   else if (d.t === 'sig') { if (Array.isArray(d.l)) { const l = d.l.slice(0, 5).map((x) => [String(x[0]), x[1] | 0, x[2] | 0, x[3] ? 1 : 0]); sigShow(l); } }
   else if (d.t === 'rres') { relayDone(d.pack); }
@@ -918,7 +958,8 @@ function guestMsg(d) {
   else if (d.t === 'start') { G.rl = d.rl || null; G.copy = null; G.relay = null; G.relaying = null; G.cfg = d.cfg; G.lateJoin = !!d.rejoin; beginMatch(d.cfg); }
   else if (d.t === 'go') { if (G.loading) G.loading.go = true; }
   else if (d.t === 's') {
-    if (!G.m) return;
+    if (!G.m || (d.sd != null && G.cfg && d.sd !== (G.cfg.seed >>> 0) % 65536)) return; // foto de otro partido
+    if (d.old) { for (const e of d.ev) handleEvent(e); return; }
     const now = performance.now(); G.lastSnap = now;
     const ev = applySnapshot(G.m, d);
     const me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
@@ -1363,6 +1404,7 @@ function handleEvent(e) {
     case 'extra': showBanner('⏱️ PRÓRROGA', '2 minutos · si sigue empatado, penales'); whistle(true, 2); crowd(0.35, 3); break;
     case 'half': refEvent('half'); if (G.role === 'host') setTimeout(halfTalk, 1200); if (G.cfg && G.cfg.halfBreak > 9) setTimeout(() => { if (G.screen === 'match' && G.m && G.m.ph === PH.HALF && !cineActive()) { const T0 = G.cfg.teams[0]; playCine('carrito', { kit: T0, lvl: G.cfg.lvl | 0, looks: (T0.players || []).map((p) => lookP(p)) }, null); } }, 700);
       if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 Encebollado para recuperar aire: tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 7600); } break;
+    case 'swap': swapDone(e); break;
     case 'tanda': showBanner('🎯 TANDA DE PENALES', 'Cinco por equipo · ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear'); crowd(0.12, 2); break;
     case 'pk': crowd(e.ok === (e.t === 0) ? 0.2 : 0.1, 2); if (e.ok) reactTeam(e.t, ['aplauso', 'senala']); else reactFig(e.i, 'lamento'); break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
@@ -1391,7 +1433,7 @@ function matchPack(m) {
 }
 // anota un resultado en la carrera y arma el periódico
 function recordPack(c, pack) {
-  const out = recordResult(c, pack.res); c.lastMatch = pack.last; saveCareer(cstore(), c); if (!G.soloCareer) jset(LIVE_KEY, null);
+  const out = recordResult(c, pack.res); c.lastMatch = pack.last; saveCareer(cstore(), c); if (!G.soloCareer) jset(LIVE_KEY, null); if (G.career === c) shareClub();
   window.__log('resultado ' + pack.res.gf + '-' + pack.res.ga + ' => ' + out.kind);
   const news = out.news;
   try { news.galaLooks = Object.fromEntries(Object.values(c.players || {}).slice(0, 12).map((p) => [p.name, lookWithShop(p)])); } catch { /* */ }
@@ -1790,15 +1832,43 @@ function openPause() {
   const el = document.createElement('div'); el.id = 'pauseM'; el.className = 'pausem'; document.body.appendChild(el); drawPause();
 }
 function closePause() { const e = $('pauseM'); if (e) { e.remove(); cancelCapture(); G.paused = false; } G.pauseKeys = false; }
+// CAMBIAR DE PUESTO desde la pausa
+const PNAME = ['Arquero', 'Defensa', 'Volante 1', 'Volante 2', 'Delantero'];
+function posRow() {
+  const m = G.m, me = m && m.P[G.me]; if (!me || m.drill || m.tanda || m.ph === PH.END) return '';
+  return `<div class="muted" style="margin:8px 0 4px">Tu puesto (cambias de lugar con un bot)</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px">${PNAME.map((n, s) => { const q = m.P[me.t * 5 + s], mine = q === me, tk = !mine && q.ctl; return `<button class="${mine ? '' : 'alt'}" data-ps="${s}" style="margin:0;padding:8px 4px;font-size:14px;min-width:0" ${mine || tk ? 'disabled' : ''} title="${tk ? 'Lo tiene ' + esc(q.name) : ''}">${mine ? '✔ ' : ''}${n}${tk ? ' · ' + esc(q.name) : ''}</button>`; }).join('')}</div>`;
+}
+function swapAsk(key, s) {
+  const m = G.m, i = m ? m.P.findIndex((p) => p.ctl === key) : -1; if (i < 0 || s < 0 || s > 4) return;
+  const r = askSwap(m, i, s), t = { ocupado: 'Ese puesto lo tiene un amigo', roja: 'Espera: hay un expulsado', espera: 'Recién cambiaste: espera unos segundos', no: 'Ahora no se puede cambiar de puesto', ok: '🔁 Cambio pedido: se hace apenas se calme la jugada' }[r];
+  if (key === G.profile.key) toast(t, -1); else G.net && G.net.send(key, { t: 'posno', s: t });
+}
+// al volver de un corte: por si hubo un cambio de puesto mientras no estaba
+function reSlot(cfg) {
+  const m = G.m; if (!m || !cfg.teams) return; let ch = false;
+  m.P.forEach((p) => { const q = cfg.teams[p.t] && cfg.teams[p.t].players[p.s]; if (q && q.name !== p.name) { ch = true; p.name = q.name; p.num = q.num; p.look = q.look; p.ctl = q.ctl ?? null; p.human = !!q.human; } });
+  if (ch) { G.cfg = cfg; m.cfg = cfg; G.me = m.P.findIndex((p) => p.ctl === G.profile.key); IP.ok = false; setupTeams(m, cfg.teams); }
+}
+function swapDone(e) {
+  const m = G.m; if (!m) return; if (G.role === 'guest') applySwap(m, e.a, e.b);
+  const a = m.P[e.b]; G.me = m.P.findIndex((p) => p.ctl === G.profile.key); G.pred = G.role === 'guest' ? newPred() : null; IP.ok = false; setupTeams(m, G.cfg.teams); if (a) toast('🔁 ' + a.name + ' ahora juega de ' + PNAME[a.s].replace(/ \d/, '').toLowerCase(), a.t);
+}
+async function netLine() {
+  const n = G.net, e0 = $('pmNet'); if (!n || !e0) return; const c = G.role === 'guest' ? n.c : [...(n.conns || new Map()).values()][0]; if (!c) return;
+  const w = await pathOf(c), e = $('pmNet'); if (e) e.textContent = 'Conexión: ' + (G.role === 'guest' ? (n.rtt | 0) + ' ms · ' : '') + (w || 'midiendo') + (w === 'por servidor intermedio' ? ' (más lenta: prueben otra red o sin VPN)' : '');
+}
 function drawPause() {
   const el = $('pauseM'); if (!el) return; const pc = (k) => Math.round(getVol(k) * 100);
-  const bar = (k, l) => `<label class="pv"><span>${l}</span><input type="range" min="0" max="100" step="5" value="${pc(k)}" data-k="${k}"><b id="pv_${k}">${pc(k)}</b></label>`;
-  el.innerHTML = `<div class="panel pmbox"><h2>${G.paused ? 'PAUSA' : 'OPCIONES'}</h2>${G.paused ? '' : '<p class="muted">El partido sigue: estás jugando con amigos.</p>'}
-    <button id="pmGo" class="bigplay">SEGUIR JUGANDO</button>
+  const bar = (k, l) => `<label class="pv" style="margin:3px 0"><span>${l}</span><input type="range" min="0" max="100" step="5" value="${pc(k)}" data-k="${k}"><b id="pv_${k}">${pc(k)}</b></label>`;
+  el.innerHTML = `<div class="panel pmbox" style="width:min(620px,94vw);max-width:none;padding-top:10px;padding-bottom:10px"><h2 style="margin:0 0 6px">${G.paused ? 'PAUSA' : 'OPCIONES'}</h2>${G.paused ? '' : '<p class="muted">El partido sigue: estás jugando con amigos.</p>'}
+    <button id="pmGo" class="bigplay" style="padding:10px;font-size:20px;margin:4px 0">SEGUIR JUGANDO</button>
+    ${posRow()}
     ${bar('g', 'Volumen general')}${bar('v', 'Narrador')}${bar('m', 'Música del menú')}
     <div class="row"><button class="alt" id="pmVoice"></button><button class="alt" id="pmKeys">Cambiar controles</button></div>
+    <div class="muted" id="pmNet"></div>
     <button class="alt" id="pmOut">${mayPause() ? 'Salir al menú' : G.role === 'host' ? 'Terminar y salir al menú' : 'Dejar el partido'}</button></div>`;
   const vt = () => { $('pmVoice').textContent = 'Comentarios: ' + (voiceOn() ? 'Sí' : 'No'); }; vt();
+  netLine(); for (const b of el.querySelectorAll('[data-ps]')) b.onclick = () => { const s = +b.dataset.ps; if (G.role === 'guest') G.net && G.net.send({ t: 'pos', s }); else swapAsk(G.profile.key, s); closePause(); };
   $('pmGo').onclick = closePause; $('pmOut').onclick = exitMatch;
   $('pmVoice').onclick = () => { setVoiceOn(!voiceOn()); vt(); };
   $('pmKeys').onclick = () => { G.pauseKeys = true; showKeys(); };
@@ -1833,7 +1903,7 @@ setKeyHandler((code, e, act) => {
   else if (code === 'KeyM' && G.paused && canPause && G.screen === 'match') exitMatch();
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
 });
-function leaveNet() { if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
+function leaveNet() { G.clubStore = null; if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
 
 /* ================= bucle ================= */
 // Animación extra (cabeza que mira el balón, pasos que no patinan, pisada al frenar, patada con continuación) e interpolación del dibujo.
@@ -1906,14 +1976,14 @@ function simTick() {
             sendAcc = 0; stAcc += 1 / 30; sigAcc += 1 / 30;
             const k = m.ph + '/' + m.half + '/' + m.sc.join('-') + '/' + (m.golden ? 1 : 0);
             if (G.net.count() && (stAcc >= 1 || k !== G.stKey)) { stAcc = 0; G.stKey = k; G.net.broadcast({ t: 'st', d: packMatch(m), sc: G.scorers }); } // copia completa para el relevo
-            m.ev = G.netBuf.slice(-120); G.netBuf = []; G.net.sendSnap(snapshot(m));
+            m.ev = G.netBuf.slice(-120); G.netBuf = []; const sn = snapshot(m); sn.sd = (G.cfg.seed >>> 0) % 65536; G.net.sendSnap(sn);
             if (sigAcc >= 1) { sigAcc = 0; sigHost(); }
           }
         }
         if (m.ph === PH.END) { G.endT += dt; const es = endSec(m); if (G.endT > es && G.endT - dt <= es) matchOver(); }
       } else if (G.role === 'guest') {
         const inp = camInput(); if (G.away) inp.aw = 1; const s = JSON.stringify(inp);
-        if (s !== G.lastInp || now - G.lastSent > 100) { G.net && G.net.send({ t: 'in', ...inp }); G.lastInp = s; G.lastSent = now; }
+        if (s !== G.lastInp) G.inRep = 3; if (G.inRep > 0 || now - G.lastSent > 80) { G.net && G.net.fast({ t: 'in', ...inp }); G.inRep = Math.max(0, (G.inRep | 0) - 1); G.lastInp = s; G.lastSent = now; } // cada cambio va tres veces: si una se pierde, llega la otra
         G.ping = G.net ? G.net.rtt : 0;
         if (G.introT > 0) { if (!G.preCine) G.introT -= dt; if (G.introT <= 0 || hostStarted(G.m)) endIntro(); }
         if (G.cupT > 0) { G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
