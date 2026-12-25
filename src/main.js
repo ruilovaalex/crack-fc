@@ -22,7 +22,7 @@ import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { GRITOS, CAPI, dtPress, dtTick, openCap } from './career/dtlive.js';
 import { readInput, cleanInput, setKeyHandler, ACTIONS, keysOf, bindKey, resetBinds, captureNextKey, cancelCapture, isReserved, keyLabel, clearSlot, getBinds } from './input.js';
-import { audioInit, audioReady, tone, crowd, whistle, sfx, rainSound, crowdMood, getVol, setVol } from './audio.js';
+import { audioInit, audioReady, tone, soplo, crowd, whistle, sfx, rainSound, crowdMood, getVol, setVol } from './audio.js';
 import { say, sayAfter, voiceEvent, voiceTick, voiceReset, voiceStop, voiceOn, setVoiceOn } from './voice.js';
 import { preScene, postScene, PROMO } from './career/scenes.js';
 const pickNight = (seed, venueType) => ['grande', 'calle', 'mundial'].includes(venueType) ? false : ((seed >>> 9) % 100) < 25;
@@ -1060,7 +1060,7 @@ function beginMatch(cfg) {
   loadMatch(cfg);
 }
 // ===== PANTALLA DE CARGA DEL PARTIDO: nadie ve la cancha hasta que está lista en todas las PCs =====
-const TIPS = ['Toca el tiro para un disparo normal; mantenlo para uno fuerte y elevado.', 'Mantén el pase desde la banda para mandar un centro.', 'Tu stamina manda: corre solo cuando haga falta.', 'De espaldas al arco y con el balón alto: tiro es chilena.', 'La barrida quita más, pero si llegas tarde es falta.', 'Con C cambias de cámara en pleno partido.', 'En el medio tiempo puedes comprar encebollado y recuperar aire.', 'Con ' + keysOf('ask') + ' le pides a un compañero que pique al espacio.', 'Un pase corto a tiempo rompe más defensas que diez regates.', 'Si vas ganando, la hinchada canta más fuerte.'];
+const TIPS = ['Toca el tiro para uno raso; mientras más lo mantengas, más fuerte y más arriba va.', 'Mantén el pase desde la banda para mandar un centro.', 'Tu stamina manda: corre solo cuando haga falta.', 'De espaldas al arco y con el balón alto: tiro es chilena.', 'La barrida quita más, pero si llegas tarde es falta.', 'Con C cambias de cámara en pleno partido.', 'En el medio tiempo puedes comprar encebollado y recuperar aire.', 'Con ' + keysOf('ask') + ' le pides a un compañero que pique al espacio.', 'Un pase corto a tiempo rompe más defensas que diez regates.', 'Si vas ganando, la hinchada canta más fuerte.'];
 function loadUI(cfg) {
   let e = $('mload'); if (e) e.remove(); e = document.createElement('div'); e.id = 'mload'; e.className = 'ld mload'; const [a, b] = cfg.teams, v = VENUES[(cfg.venue || {}).type];
   e.innerHTML = `<div class="ls">${esc(cfg.stage || 'Amistoso')}${cfg.round ? ' · ' + esc(cfg.round) : ''}</div><div class="mlv"><div>${crest(a.name, a.colors, 1, a.badge)}<b>${esc(a.name)}</b></div><i>VS</i><div>${crest(b.name, b.colors, 1, b.badge)}<b>${esc(b.name)}</b></div></div><div class="mlp">${esc(v ? v.name || v.label : '')}</div><div class="lm"><span id="mTxt">Preparando…</span><b id="mPct">0%</b></div><div class="lb"><i id="mBar"></i></div><div class="lk">${esc(TIPS[Math.floor(Math.random() * TIPS.length)])}</div>`;
@@ -1366,6 +1366,7 @@ function handleEvent(e) {
     case 'bump': tone(120, 70, 0.12, 'sawtooth', 0.08); break;
     case 'bala': tone(900, 140, 0.9, 'sine', 0.12); crowd(0.3, 2); shake(0.3); break;
     case 'bounce': if (!sfx('bote', 0.15 + Math.min(1, +e.v || 0) * 0.35, vr())) tone(180, 90, 0.08, 'sine', 0.04 + (e.v || 0) * 0.1); break;
+    case 'red': soplo(2600, 0.28, 0.1 + 0.16 * (+e.v || 0)); break; // el balón estira la red
     case 'post': reactShooter(); if (!sfx('palo', 0.9, vr())) tone(900, 500, 0.25, 'triangle', 0.3); setTimeout(() => sfx('uy', 0.8, vr()), 150); crowd(0.2, 2); shake(0.4); toast('¡AL PALO!', -1); break;
     case 'save': reactShooter(); if (!sfx('quite', 0.7, 0.85)) tone(250, 60, 0.2, 'sawtooth', 0.14); sfx('uy', 0.6, vr()); crowd(0.13, 1.5); break;
     case 'msg': if (e.card) refEvent(e.card, e.i); toast(e.s, e.t); if (!/PARADÓN|ATAJADA/.test(e.s)) tone(500, 900, 0.12, 'triangle', 0.08); break;

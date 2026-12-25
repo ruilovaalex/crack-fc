@@ -90,6 +90,16 @@ export function tone(f1, f2, dur, type, v) {
     o.connect(g).connect(master); o.start(t); o.stop(t + dur);
   } catch { /* sin audio, sin drama */ }
 }
+// soplido corto (la red que se estira)
+let ruido = null;
+export function soplo(f, dur, v) {
+  if (!AC || vol <= 0) return;
+  try {
+    if (!ruido) { ruido = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate); const d = ruido.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const o = AC.createBufferSource(), q = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime; o.buffer = ruido; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = 0.8;
+    g.gain.setValueAtTime(v * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(q).connect(g).connect(master); o.start(t); o.stop(t + dur);
+  } catch { /* sin audio, sin drama */ }
+}
 // el público sube un rato y vuelve a su nivel
 export function crowd(v, dur) {
   if (!crowdG) return;

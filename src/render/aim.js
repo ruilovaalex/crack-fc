@@ -41,7 +41,7 @@ export function aimFrame(m, me, inp, figs, t) {
   const b = m.ball;
   // 1) dónde cae
   land.visible = landIn.visible = false;
-  if (b.owner < 0 && b.y > 0.9 && m.ph === 'play') {
+  if (b.owner < 0 && b.y > 0.9 && m.ph === 'play' && Math.hypot(b.vx, b.vz) < 21) { // en un tiro no hace falta marcar dónde cae
     const r = landing(b);
     if (r && Math.abs(r[0]) < L + 3) {
       const s = 0.8 + Math.min(1.6, r[2] * 1.2); // más grande cuanto más tarda en caer

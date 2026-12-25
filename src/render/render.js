@@ -4,6 +4,8 @@ import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo } from './
 import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
+import { Red, palos } from './red.js';
+import { cruce, vuelco, alza, ATRAS } from '../sim/tiro.js';
 import { TUNE } from '../sim/tune.js';
 import { buildFigure, PATTERNS } from './figure.js';
 import { buildVenue, disposeVenue } from './stadium.js';
@@ -31,7 +33,7 @@ const figs = []; const blobs = []; const rings = [];
 let labelsEl, labelEls = [];
 let ref = null, refCard = null; const refS = { x: 0, z: -7, vx: 0, vz: 0, f: 0, cardT: 0, ci: -1, pointT: 0 };
 // calidad gráfica: baja (PC básica) / media / alta
-let GFX = 'media', skyDome = null, pmrem = null, envRT = null, nets = {}, netMats = {}, netHit = {}, prints = null, printI = 0, printOn = false;
+let GFX = 'media', skyDome = null, pmrem = null, envRT = null, nets = {}, netMats = {}, prints = null, printI = 0, printOn = false;
 const QUAL = { baja: { pr: 1, sh: 0 }, media: { pr: 1.5, sh: 2048 }, alta: { pr: 2, sh: 4096 } };
 export function setQuality(q) {
   GFX = QUAL[q] ? q : 'media'; if (!renderer) return GFX;
@@ -156,18 +158,7 @@ export function initRender(cv, labels) {
 
   // porterías
   const white = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.4 });
-  const netTex = mkTex(128, 128, (c, w, h) => { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 3; for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * w / 4, 0); c.lineTo(i * w / 4, h); c.stroke(); c.beginPath(); c.moveTo(0, i * h / 4); c.lineTo(w, i * h / 4); c.stroke(); } });
-  netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping;
-  const buildGoal = (side) => {
-    const g = new THREE.Group(); g.position.x = side * L;
-    const post = (x, y, z, h, horiz) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, h, 10), white); m.position.set(x, y, z); if (horiz) m.rotation.x = Math.PI / 2; m.castShadow = true; g.add(m); };
-    post(0, GHT / 2, -GW, GHT); post(0, GHT / 2, GW, GHT); post(0, GHT, 0, GW * 2, true);
-    const plane = (w, h, x, y, z, ry, rx) => { const t = netTex.clone(); t.needsUpdate = true; t.repeat.set(w / 0.5, h / 0.5); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h, 16, 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.position.set(x, y, z); m.rotation.y = ry || 0; m.rotation.x = rx || 0; g.add(m); (netMats[side] || (netMats[side] = [])).push(m.material); return m; };
-    { const bk = plane(GW * 2, GHT, side * GD, GHT / 2, 0, Math.PI / 2); bk.userData.base = Float32Array.from(bk.geometry.attributes.position.array); nets[side] = bk; netHit[side] = { a: 0, t: 9, x: 0, y: 1, was: false }; }
-    plane(GD, GHT, side * GD / 2, GHT / 2, -GW, 0); plane(GD, GHT, side * GD / 2, GHT / 2, GW, 0); plane(GD, GW * 2, side * GD / 2, GHT, 0, 0, Math.PI / 2);
-    scene.add(g);
-  };
-  buildGoal(1); buildGoal(-1);
+  for (const side of [1, -1]) { const red = nets[side] = new Red(side); netMats[side] = [red.mat]; scene.add(palos(side, white), red.malla); }
 
   // balón
   const ballTex = ballSkin('clasica');
@@ -550,7 +541,7 @@ export function animFig(f, p, t, dt) {
     else if (p.anim === 20) f.gkMode = !BL ? 0 : Math.hypot(BL.vx, BL.vz) > 9 && BL.y > 1.1 && BL.vx * Math.cos(f.rf) + BL.vz * Math.sin(f.rf) > 3 ? 1 : BL.owner < 0 && BL.y < 1.2 && Math.hypot(BL.vx, BL.vz) > 3 && (p.y || 0) < 0.05 ? 2 : 0; // puños, saque rodado o arriba
     if (p.anim === 11) { // al empezar la estirada: lado y altura quedan fijos
       f.diveSide = (p.vz * Math.cos(f.rf) - p.vx * Math.sin(f.rf)) >= 0 ? 1 : -1;
-      f.diveHigh = ballMesh && ballMesh.position.y > 1.25;
+      f.diveY = BL ? clamp(cruce(BL, p.x).y, 0.3, 2.4) : 0.5;
     }
     if (f.animCode === 2 && (p.anim === 0 || p.anim === 1) && v > 0.6) { // la pierna con la que pateó baja y se vuelve el siguiente paso
       const D = clamp(0.64 - 0.042 * v, 0.3, 0.6), w0 = 2 * Math.PI * (D / 2 + 0.6 * (1 - D) + (f.mir ? 0.5 : 0)), th = ph * 1.3; ph = f.ph = (th + ((w0 - th) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / 1.3; }
@@ -663,15 +654,15 @@ export function animFig(f, p, t, dt) {
   else if (st === 10 && f.prevAnim !== 11) { const r = EZ(at / 0.4), w = 1 - r; f.tilt.rotation.z = -0.38 * w; f.tilt.position.set(0, -0.2 * w, 0); lL = 0.75 * w; kL = -1.15 * w - 0.05; lR = 0.1 * w; kR = -0.9 * w - 0.05; aL = 0.6 * w; aR = 0.2 * w; f.armL.rotation.x = 0.4 * w; f.armR.rotation.x = -0.4 * w; } // recupera el equilibrio
   else if (st === 11) { // estirada de arquero: despega, vuela de lado con los brazos estirados y cae
     const side = f.diveSide || 1, q = clamp(at / 0.42, 0, 1);
-    const roll = Math.min(1, at / 0.12) * (f.diveHigh ? 1.25 : 1.45);
-    const lift = Math.sin(q * Math.PI) * (f.diveHigh ? 0.75 : 0.35);
-    f.tilt.rotation.x = side * roll; f.tilt.position.set(0, lift + 0.15 * (1 - q), side * (0.3 - 1.25 * EZ(at / 0.24))); // el cuerpo queda atrás: a la pelota llegan las MANOS
+    const roll = Math.min(1, at / 0.12) * vuelco(f.diveY || 0.5);
+    const lift = Math.sin(q * Math.PI) * alza(f.diveY || 0.5);
+    f.tilt.rotation.x = side * roll; f.tilt.position.set(0, lift + 0.15 * (1 - q), -side * ATRAS * Math.min(1, at / 0.12)); // igual que el cuerpo de la simulación: a la pelota llegan las MANOS
     aL = aR = 0.6 + 2.3 * EZ(at / 0.13); eL = eR = 0.15; f.armL.rotation.x = side * 0.25; f.armR.rotation.x = side * 0.25;
     lL = 0.35; lR = -0.25; kL = -0.25; kR = -0.85; if (at < 0.05) { f.tilt.position.y -= 0.15; kL = kR = -0.9; } // impulso y vuelo
   }
   else if (st === 10 && f.prevAnim === 11) { // queda tirado en el pasto y se levanta
     const side = f.diveSide || 1, q = clamp(at / 0.45, 0, 1);
-    f.tilt.rotation.x = side * 1.45 * (1 - q * q); f.tilt.position.set(0, 0.05, side * -0.95 * (1 - q));
+    f.tilt.rotation.x = side * 1.45 * (1 - q * q); f.tilt.position.set(0, 0.05, -side * ATRAS * (1 - q));
     aL = aR = 2.6 * (1 - q); lL = 0.3; lR = -0.2; kL = kR = -0.5 * (1 - q);
   }
   else if (st === 13) { // postura de arquero: agachado, rodillas dobladas, manos adelante, saltitos de lado
@@ -939,17 +930,7 @@ export function draw(m, dt, t, me, opts = {}) {
   if (TC.punt && t - TC.at < 0.12 && t >= TC.at && !b.hold) ballMesh.position.y -= 0.42 * (1 - (t - TC.at) / 0.12); // el arquero la suelta y le pega abajo
   { const g = b.hold && b.owner >= 0 ? figs[b.owner] : null; holdW += ((g && g.animCode === 12 && g.armL.fore ? 1 : 0) - holdW) * Math.min(1, dt * 14); // el arquero la tiene de verdad entre las manos
     if (g && holdW > 0.02 && g.armL.fore) { g.root.updateWorldMatrix(true, true); hA.set(0, -0.3, 0); g.armL.fore.localToWorld(hA); hB.set(0, -0.3, 0); g.armR.fore.localToWorld(hB); hA.add(hB).multiplyScalar(0.5); ballMesh.position.lerp(hA, holdW); } }
-  for (const side of [-1, 1]) { // la red se infla donde pega el balón
-    const nh = netHit[side], net = nets[side]; if (!nh || !net) continue;
-    const inNet = side * b.x > L + GD - 0.6 && Math.abs(b.z) < GW + 0.2 && b.y < GHT + 0.2;
-    if (inNet && !nh.was) { nh.a = Math.min(1, 0.12 + Math.hypot(b.vx, b.vz, b.vy) * 0.042); nh.t = 0; nh.x = -b.z; nh.y = clamp(b.y, 0.2, GHT - 0.1) - GHT / 2; }
-    nh.was = inNet;
-    if (nh.t < 2.2) {
-      nh.t += dt; const pa = net.geometry.attributes.position, base = net.userData.base, amp = nh.a * Math.exp(-nh.t * 2.6) * Math.cos(nh.t * 17);
-      for (let i = 0; i < pa.count; i++) { const dx = base[i * 3] - nh.x, dy = base[i * 3 + 1] - nh.y; pa.array[i * 3 + 2] = side * amp * Math.exp(-(dx * dx + dy * dy) / 1.1); }
-      pa.needsUpdate = true;
-    }
-  }
+  for (const side of [-1, 1]) if (nets[side]) nets[side].mueve(ballMesh.position, vr, dt * (m.slowT > 0 ? 0.4 : 1)); // la red de tela: el balón la estira
   ballMesh.rotation.z -= b.vx * dt * 3.6; ballMesh.rotation.x += b.vz * dt * 3.6; ballMesh.rotation.y += (b.spin || 0) * dt * 14;
   if (b.top) { ballMesh.rotation.z -= Math.sign(b.vx || 1) * b.top * dt * 9; }
   ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - b.y * 0.08, 0.4, 1) * (bS + 0.06));
@@ -960,7 +941,7 @@ export function draw(m, dt, t, me, opts = {}) {
   try { vidaFrame(m, ballMesh.position, t, dt); } catch { /* adorno */ }
   try { fxFrame(m, figs, ballMesh.position, dt, venueSurface()); } catch (err) { /* un efecto nunca debe romper el partido */ }
   try { aimFrame(m, me, opts.inp, figs, t); } catch (err) { /* idem */ }
-  for (const sd of [-1, 1]) { const o = repCam && Math.sign(repCam.gx) === sd ? 0.38 : 1; for (const mt of netMats[sd] || []) mt.opacity += (o - mt.opacity) * Math.min(1, dt * 6); } // en la repetición la red no tapa la jugada
+  for (const sd of [-1, 1]) { const o = repCam && Math.sign(repCam.gx) === sd ? 0.3 : 0.6; for (const mt of netMats[sd] || []) mt.opacity += (o - mt.opacity) * Math.min(1, dt * 6); } // en la repetición la red no tapa la jugada
   // cámara
   const target = opts.follow != null && figs[opts.follow] ? figs[opts.follow].rx * 0.35 + ballMesh.position.x * 0.65 : ballMesh.position.x;
   const tx = clamp(target * 0.75, -17, 17); cx += (tx - cx) * Math.min(1, dt * 4);
@@ -1052,7 +1033,7 @@ export function draw(m, dt, t, me, opts = {}) {
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
   if (!sceneNow() && Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 && !repCam && !evOn ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
+  bulletK += (((m.slowT || 0) > 0 && m.ph === 'play' && pk < 0 && introT <= 0 && cupT <= 0 && !repCam && !evOn ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
   if (bulletK > 0.01) { // TIEMPO BALA: se acerca de costado a la chilena y vuelve suave
     const bp = ballMesh.position; bQ.copy(camera.quaternion);
     camera.position.lerp(bV.set(bp.x + 3.2, 2.4, bp.z + 7), bulletK);

@@ -10,7 +10,7 @@ const pos = new THREE.Vector3(), tgt = new THREE.Vector3(), a0 = new THREE.Vecto
 let fov = 42;
 export const sceneNow = () => (E.kind ? { kind: E.kind, cap: E.cap } : null);
 export function sceneCard(kind, i) { if (i >= 0) E.card = { i, kind, t: 0 }; }
-export function sceneGoal(i, own) { E.goal = i >= 0 && !own ? { i, t: 0 } : null; }
+export function sceneGoal(i, own) { E.goal = i >= 0 && !own ? { i, t: -0.95 } : null; } // primero se ve un momento la red estirarse; después, el festejo
 export function sceneReset() { E.kind = null; E.T = 0; E.shot = ''; E.card = E.goal = null; }
 
 // gesto encima de la animación normal, con mezcla para que no salte

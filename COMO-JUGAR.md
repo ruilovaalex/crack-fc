@@ -16,7 +16,7 @@
 | Tecla | Atacando | Defendiendo |
 |---|---|---|
 | Flechas | Moverse | Moverse |
-| **Espacio** | **Tiro**: toque = raso y fuerte · mantener (más de 0,3 s) = elevado, y cuanto más lo mantienes más fuerte, a tope a los 0,9 s (vaselina o picadita si el arquero está cerca); flecha en diagonal = a la esquina | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
+| **Espacio** | **Tiro**: toque = raso al palo · mientras más lo mantienes, más fuerte y más arriba, a tope a los 0,85 s (picadita si el arquero sale a taparte); flecha en diagonal = a la esquina | **Despeje** si el balón está suelto en tu mitad · **quitarla al pie** si el rival está pegado |
 | **S** | **Pase** (toque = corto, mantener = largo) | **Barrida** (cuando quieras, cada 2 s; si no tocas balón es falta) |
 | **Shift** | **Correr** | **Presión**: vas solo encima del rival que lleva el balón |
 | **D** | **Regate** | — |
@@ -233,3 +233,12 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Online:** los demás se mueven parejo y casi donde de verdad están, tu frenazo se ve al instante y se envían menos datos.
 - **Arreglo:** el contador para volver a barrerte daba un error y la imagen se detenía mientras recargaba.
 - Todos los amigos necesitan la 1.9.1 para jugar juntos.
+
+### Versión 1.9.2: el tiro, los arcos y los arqueros
+- **Tiro como en la beta:** el balón vuela con gravedad y aire reales, y sale apuntado a una altura del arco. Un toque va raso al palo; si mantienes, sale más fuerte y más arriba (de 90 a 130 km/h). A tope de fuerza a veces se va por encima.
+- **Arcos como en la beta:** la red es una tela que el balón estira, lo frena y lo deja caer. Suena al entrar y el gol se ve un segundo en cámara lenta.
+- **Arqueros, estirada:** se tiran en el momento justo y a la altura del balón, y llegan con las manos (antes se pasaban de largo y atajaban a distancia).
+- **Arqueros, manos:** atrapan más los tiros centrados, mandan al córner los de la esquina y dejan menos rebotes en el medio. Un cañonazo a la esquina les puede doblar la mano.
+- **Arqueros, balón suelto:** si el balón viene rodando solo hacia el área, lo esperan y lo toman con las manos.
+- El nivel del arquero se nota más: el malo reacciona tarde y el bueno llega.
+- Todos los amigos necesitan la 1.9.2 para jugar juntos.

@@ -35,7 +35,7 @@ const mixK = (a, b, k) => a + (b - a) * k;
 export function gkSkill(lv) {
   const k = 0.38 + 0.62 * Math.max(0, Math.min(1, ((lv || 5) - 1) / 9)); // hasta el más flojo sabe pararse, leer y tirarse
   return { k,
-    react: mixK(0.3, 0.12, k),  // segundos en leer un tiro
+    react: mixK(0.38, 0.19, k),  // segundos en leer un tiro
     pos: mixK(1.3, 0.25, k),    // error al ubicarse (m)
     read: mixK(2.3, 0.4, k),    // error al calcular a dónde va (m)
     time: mixK(0.35, 0.04, k),   // mal cálculo al salir (s)

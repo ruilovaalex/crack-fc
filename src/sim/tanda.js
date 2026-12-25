@@ -43,7 +43,8 @@ export function tandaStep(m, dt) {
   const D = m.tanda, b = m.ball; if (m.ph !== PH.PLAY) return false;
   if (D.st === 'end') { D.wait -= dt; if (D.wait <= 0) { if (over(m)) { ev(m, { k: 'pens', sc: m.pens.sc, seq: m.pens.seq }); return true; } tandaSet(m); } return false; }
   if (D.st !== 'go' || m.fk) return false;
-  if (b.owner === D.k) end(m, false, 'time'); // se le acabó el tiempo
+  if (m.ev.some((e) => e.k === 'save')) end(m, false, 'save'); // también si la manda al costado
+  else if (b.owner === D.k) end(m, false, 'time'); // se le acabó el tiempo
   else if (b.owner >= 0) end(m, false, 'save');
   else { D.sh += dt; const back = Math.sign(b.vx) !== Math.sign(m.P[D.g].x) && Math.abs(b.vx) > 0.5; if (back) end(m, false, m.P[D.g].diveT > 0 || m.ev.some((e) => e.k === 'save') ? 'save' : 'out'); else if (D.sh > 2.2) end(m, false, 'out'); }
   return false;

@@ -1,7 +1,8 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
-import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint } from './match.js';
+import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint, gkVel } from './match.js';
 import { TUNE, gkSkill } from './tune.js';
+import { volar, alcance } from './tiro.js';
 const smartOn = (t) => TUNE.aiSmart === 1 || (TUNE.aiSmart === 2 && t === 0) || (TUNE.aiSmart === 3 && t === 1);
 
 const goalX = (t) => sgOf(t) * L;
@@ -136,6 +137,10 @@ function keeperThink(m, p, s) {
   if (!carrier && !(shotOn && spd > 12)) {
     const [mx, mz] = meetPoint(b, p), dMe = hyp(mx - p.x, mz - p.z), far = sg * (mx - ox);
     const box = far < AREA_X && Math.abs(mz) < 8;
+    { // viene rodando solo hacia el área y no hay nadie cerca: la espera y la toma con las manos, en vez de salir a reventarla
+      const lejos = sg * (b.x - ox), v = -sg * b.vx, para = lejos - v / 1.05, e = AREA_X - 1.1;
+      if (b.y < 1 && lejos > e && para < e - 0.4 && v > 1) { const te = -Math.log(1 - 1.05 * (lejos - e) / v) / 1.05, ze = b.z + b.vz * (1 - Math.exp(-1.05 * te)) / 1.05; if (Math.abs(ze) < AREA_Z - 0.8 && dOppTo(ox + sg * e, ze) / 7.6 > te + 0.15 && dOppTo(mx, mz) > 3) { setMove(p, ox + sg * (e - 0.3), ze, hyp(ox + sg * e - p.x, ze - p.z) > 6.5 * te, 0.15); return; } }
+    }
     if (far < AREA_X + 1 + 7 * Q.aggr && Math.abs(mz) < AREA_Z + 3 && !(b.passTo >= 0 && m.P[b.passTo].t === p.t && !box)) {
       const tMe = dMe / 7.2 + 0.06 + A.et, tOpp = dOppTo(mx, mz) / 7.6, dMate = Math.min(99, ...m.P.filter((q) => q.t === p.t && q !== p).map((q) => hyp(q.x - mx, q.z - mz)));
       const go = A.rush > m.elapsed && A.rushK === 1;
@@ -151,14 +156,16 @@ function keeperThink(m, p, s) {
   if (b.shot && A.sh !== b.shot) { // lee cada tiro una sola vez
     A.sh = b.shot; let hid = 0;
     for (const q of m.P) if (q !== p && q.i !== b.shot.by && segDist(b.x, b.z, p.x, p.z, q.x, q.z) < 0.7) hid = 0.05; // le tapan la vista
-    A.rt = Q.react + hid + r() * 0.05; A.se = (r() + r() - 1) * Q.read; A.frozen = r() < Q.freeze;
+    A.rt = Q.react * (0.5 + 0.85 * r()) + hid; // a veces la adivina, a veces llega tarde
+    A.se = (r() + r() - 1) * Q.read; A.frozen = r() < Q.freeze;
   }
   const fresh = b.shot && m.elapsed - b.shot.t < (A.rt || 0.12);
   if (fresh && shotOn) { p.in.x = p.in.z = 0; return; } // plantado mientras lee
   if (b.vx * -sg > 4 && spd > 9 && !carrier) {
     const readK = b.shot ? clamp((m.elapsed - b.shot.t - 0.12) / 0.45, 0, 1) : 1; // la curva se lee tarde
     let px = b.x, pz = b.z, py = b.y, vy = b.vy, vx = b.vx, vz = b.vz, sp = b.spin * readK, tt = 0;
-    for (let i = 0; i < 60 && sg * (px - p.x) > 0; i++) {
+    if (b.shot && b.shot.vr) { const o = { x: px, y: py, z: pz, vx, vy, vz, spin: sp, top: b.top }; for (let i = 0; i < 60 && sg * (o.x - p.x) > 0; i++) { volar(o, 0.03); if (o.y < 0.3) { o.y = 0.3; o.vy = o.vy < -1.6 ? -o.vy * 0.6 : 0; } tt += 0.03; } px = o.x; py = o.y; pz = o.z; }
+    else for (let i = 0; i < 60 && sg * (px - p.x) > 0; i++) {
       const h = 0.03;
       vy -= 22 * h; py += vy * h; if (py < 0.3) { py = 0.3; vy = vy < -1.6 ? -vy * 0.6 : 0; }
       const fr = Math.exp(-(py <= 0.31 ? 1.05 : 0.06) * h); vx *= fr; vz *= fr;
@@ -169,8 +176,9 @@ function keeperThink(m, p, s) {
     const tz = clamp(pz, -(GW + 0.4), GW + 0.4);
     if (A.frozen && b.shot) { p.in.x = p.in.z = 0; return; }
     if (Math.abs(real) > GW + 1.1 || (b.shot && py > 3.4)) { setMove(p, p.x, clamp(tz, -GW, GW), false, 0.3); p.in.x *= 0.4; p.in.z *= 0.4; return; } // se va afuera: la acompaña con la vista
-    const need = Math.abs(tz - p.z) - 0.6, dv = 8 + p.at.gk / 40; // lo que falta además del alcance estirado
-    if (need > 0.3 && Math.abs(pz) < GW + 0.7 && tt < need / dv + 0.14) p.intent = { k: 'dive', dz: tz - p.z, dur: clamp(need / dv + 0.1, 0.2, 0.45) };
+    // se tira en el momento justo y solo lo necesario: a la pelota llegan las manos, no pasa de largo
+    const dz = Math.abs(tz - p.z), D = Math.max(0, dz - alcance(Math.min(2.4, py))), dv = gkVel(p);
+    if (dz > 0.6 && Math.abs(pz) < GW + 0.6 && tt < 0.15 + D / dv) p.intent = { k: 'dive', dz: tz - p.z, dur: tt + 0.12, v: clamp(D / Math.max(0.08, tt - 0.05), 1.2, dv) };
     setMove(p, p.x, tz, false, 0.1);
     p.in.x *= 0.55 + 0.25 * Q.k; p.in.z *= 0.55 + 0.25 * Q.k; // paso lateral de arquero, no carrera
     return;
