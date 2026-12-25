@@ -224,3 +224,12 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Correr:** un poco más lento y con más peso.
 - **Pases:** si mantienes la tecla hasta llenar la barra, el pase sale solo. El pase busca el hueco al lado del rival y nadie te la puntea mientras lo preparas (con una barrida sí te la quitan).
 - **Robar el balón:** sobre todo con barridas. Si presionas casi un segundo pegado al rival, se la punteas y queda suelta.
+
+### Versión 1.9.1: se siente como la beta y online más fluido
+- **Balón y giros:** el balón va más pegado al pie, y si sueltas las teclas te frenas con él. El jugador ya no se va solo.
+- **Cuerpo:** el tuyo, el del que lleva el balón y los que están cerca de otro jugador tienen músculos y peso todo el tiempo. Un roce los desequilibra y levantarse toma más tiempo.
+- **Piernas:** al caminar ya no van agachados, al frenar apoyan los dos pies y de costado dan pasos cortos sin cruzar las piernas.
+- **Cámaras:** se empieza con la normal con un poco más de zoom. Con la tecla de cámara siguen todas las de antes y una nueva, la cercana.
+- **Online:** los demás se mueven parejo y casi donde de verdad están, tu frenazo se ve al instante y se envían menos datos.
+- **Arreglo:** el contador para volver a barrerte daba un error y la imagen se detenía mientras recargaba.
+- Todos los amigos necesitan la 1.9.1 para jugar juntos.

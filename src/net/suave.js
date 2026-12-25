@@ -1,0 +1,35 @@
+// SUAVIZADO PARA INVITADOS: entre una foto y la siguiente, cada jugador y el balón siguen avanzando con la velocidad que traían,
+// adelantados además lo que tarda la red (igual que la predicción con tu propio jugador). Al llegar la foto nueva no saltan:
+// la diferencia se reparte en unos cuadros. Solo cambia lo que se dibuja, nunca el partido.
+import { TUNE } from '../sim/tune.js';
+export const ADE = { k: 1, max: 0.12, e: 9, eb: 14, calla: 0.12 }; // k: parte del viaje que se adelanta · e: rapidez con que se borra la diferencia · calla: sin noticias más que esto, se quedan quietos
+const turn = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+export const newSuave = () => ({ P: [], b: { vx: 0, vz: 0, ex: 0, ey: 0, ez: 0, x: 0, y: 0, z: 0 }, at: 0, T: 0, ok: false });
+const cuanto = (S, m, now, rtt) => (Math.min(ADE.calla, Math.max(0, (now - S.at) / 1000)) + Math.min(ADE.max, (rtt || 0) / 2000 * ADE.k)) * (m.ph === 'play' ? TUNE.pace : 1) * (m.slowT > 0 ? 0.4 : 1);
+const va = (p) => !(p.anim === 14 || p.outT > 0);
+function balon(m, a) { // con dueño, el balón viaja con él; suelto, sigue su vuelo
+  const b = m.ball, o = b.owner >= 0 ? m.P[b.owner] : null, vx = o ? o.vx : b.vx, vz = o ? o.vz : b.vz;
+  return [b.x + vx * a, o || b.y < 0.25 ? b.y : Math.max(0.2, b.y + b.vy * a - 9 * a * a), b.z + vz * a];
+}
+// justo después de aplicar la foto: anota la diferencia entre lo que se veía y lo que ahora toca ver
+export function suaveFoto(S, m, now, rtt = 0) {
+  S.at = now; const a = cuanto(S, m, now, rtt), d = Math.min(0.05, Math.max(0, (now - S.T) / 1000)); // d: lo que habría avanzado desde el último cuadro dibujado
+  m.P.forEach((p, i) => {
+    const q = S.P[i] || (S.P[i] = { x: p.x, z: p.z, f: p.f, ex: 0, ez: 0, ef: 0, vx: 0, vz: 0 }), g = va(p) ? a : 0; q.ex = q.x + q.vx * d - p.x - p.vx * g; q.ez = q.z + q.vz * d - p.z - p.vz * g; q.ef = turn(q.f - p.f);
+    if (!S.ok || q.ex * q.ex + q.ez * q.ez > 6) q.ex = q.ez = q.ef = 0; // lo recolocaron: ahí sí salta
+  });
+  const B = S.b, [x, y, z] = balon(m, a); B.ex = B.x + B.vx * d - x; B.ey = B.y - y; B.ez = B.z + B.vz * d - z; if (!S.ok || B.ex * B.ex + B.ez * B.ez > 9) B.ex = B.ey = B.ez = 0; S.ok = true;
+}
+// en cada cuadro: coloca todo donde toca dibujarlo y devuelve la función que lo deja como estaba. me: tu jugador (ya lo adelanta la predicción)
+export function suaveCuadro(S, m, me, now, dt, rtt = 0) {
+  if (!S.ok) return null;
+  const a = cuanto(S, m, now, rtt), k = Math.exp(-ADE.e * dt), kb = Math.exp(-ADE.eb * dt), sv = [], b = m.ball, B = S.b, bx = b.x, by = b.y, bz = b.z, mio = b.owner >= 0 && b.owner === me, [nx, ny, nz] = mio ? [bx, by, bz] : balon(m, a);
+  const rit = (m.ph === 'play' ? TUNE.pace : 1) * (m.slowT > 0 ? 0.4 : 1), ow = b.owner >= 0 ? m.P[b.owner] : null; S.T = now; B.vx = (ow ? ow.vx : b.vx) * rit; B.vz = (ow ? ow.vz : b.vz) * rit;
+  m.P.forEach((p, i) => {
+    sv.push(p.x, p.z, p.f); const q = S.P[i]; if (!q) return;
+    if (i === me) { q.x = p.x; q.z = p.z; q.f = p.f; q.ex = q.ez = q.ef = q.vx = q.vz = 0; return; }
+    const g = va(p) ? a : 0; q.ex *= k; q.ez *= k; q.ef *= kb; q.vx = g ? p.vx * rit : 0; q.vz = g ? p.vz * rit : 0; q.x = p.x += p.vx * g + q.ex; q.z = p.z += p.vz * g + q.ez; q.f = p.f += q.ef;
+  });
+  B.ex *= kb; B.ey *= kb; B.ez *= kb; B.x = b.x = nx + B.ex; B.y = b.y = Math.max(Math.min(by, 0.2), ny + B.ey); B.z = b.z = nz + B.ez;
+  return () => { m.P.forEach((p, i) => { p.x = sv[i * 3]; p.z = sv[i * 3 + 1]; p.f = sv[i * 3 + 2]; }); b.x = bx; b.y = by; b.z = bz; };
+}

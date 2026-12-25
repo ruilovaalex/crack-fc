@@ -34,10 +34,10 @@ export function cuerpo(f, p, t, dt, v, bp, B) {
   const c = Math.cos(f.rf), s = Math.sin(f.rf), vf = p.vx * c + p.vz * s, vl = -p.vx * s + p.vz * c, id = Math.max(dt, 1e-3), ez = 1 - Math.exp(-9 * dt);
   const ax = clamp((p.vx - (F.vx ?? p.vx)) / id, -40, 40), az = clamp((p.vz - (F.vz ?? p.vz)) / id, -40, 40); F.vx = p.vx; F.vz = p.vz; // el peso del cuerpo: se inclina al arrancar, frenar y girar
   F.lf += (clamp((ax * c + az * s) / 9.81 * 0.28, -0.3, 0.35) - F.lf) * ez; F.ls += (clamp((ax * s - az * c) / 9.81 * 0.3, -0.35, 0.35) - F.ls) * ez; const tu = -(f.turnS || 0); F.mi += (clamp(tu * 0.16, -1.2, 1.2) - F.mi) * (1 - Math.exp(-12 * dt));
-  const sty = f.run | 0, zan = P.stride(v) * (sty === 2 ? 0.76 : 1); F.ph = (F.ph + v * dt / zan) % 1;
-  if (st === 7) return ragdoll(f, p, t, dt, nuevo); if (F.rag && st !== 7) soltar(f);
+  const sty = f.run | 0, zan = P.stride(v) * (sty === 2 ? 0.76 : 1) * P.paso(v > 0.1 ? Math.abs(vl) / v : 0); F.ph = (F.ph + v * dt / zan) % 1;
+  if (st === 7) return ragdoll(f, p, t, dt, nuevo); if (F.rag && !F.rag.vivo) soltar(f);
   if (st === 10 && prev === 7 || (st === 10 && F.sube)) { // LEVANTARSE: sentado o de rodillas, en cuclillas y de pie
-    const u = F.sube; if (!u) return false; u.t += dt; const k = clamp(u.t / 0.5, 0, 1), r = 1 - sm(0.25, 1, k), yr = -adif(f.rf, u.yaw) * r, o = P.getup(0.12 + 0.88 * k, u.prone), dx = u.x - f.rx, dz = u.z - f.rz; poner(f, o, 1, yr, (dx * s - dz * c) * r, (dx * c + dz * s) * r); return true; }
+    const u = F.sube; if (!u) return false; u.t += dt; const k = clamp(u.t / 1.0, 0, 1), r = 1 - sm(0.25, 1, k), yr = -adif(f.rf, u.yaw) * r, o = P.getup(0.12 + 0.88 * k, u.prone), dx = u.x - f.rx, dz = u.z - f.rz; poner(f, o, 1, yr, (dx * s - dz * c) * r, (dx * c + dz * s) * r); return true; }
   if (st !== 10) F.sube = null;
   if (st === 3) { poner(f, P.blend(corre(F, v, vf, vl, t, sty, p), P.SLIDE, sm(0, 0.16, at)), 1); return true; }
   if (st === 10 && f.prevAnim === 3) { poner(f, P.blend(P.SLIDE, P.pose({}), sm(0, 0.5, at)), 1); return true; }
@@ -52,7 +52,7 @@ export function cuerpo(f, p, t, dt, v, bp, B) {
   if (st === 2 && F.no) { F.kt = -1; return false; } // taco y estirón: se quedan como estaban
   // REGATES
   if (nuevo && (st === 23 || st === 5 || st === 6)) { const lat = Math.abs(vl) > 0.35 * v; F.kt = -1; F.mv = st === 23 ? { k: 'bici', L: (F.lado *= -1) > 0 ? 'I' : 'D', r: 1.15 } : st === 6 ? { k: 'pisada', L: 'D', s: tu >= 0 ? 1 : -1, r: 1.05 } : lat ? { k: 'corte', L: vl > 0 ? 'I' : 'D', s: vl > 0 ? -1 : 1, r: 1.25 } : null; if (F.mv) { F.mv.t = 0; if (F.mv.k !== 'pisada') clavar(F, f, P.otro(F.mv.L), 0.3, 0.07, Math.min(v, 3)); } }
-  const w = F.kt >= 0 || F.mv || st === 1 ? 1 : sm(0.45, 1.5, v); if (w <= 0) { F.plt = null; return false; } // quieto: la pose de siempre (respira, pisa el balón, espera en puntas de pie)
+  const w = F.kt >= 0 || F.mv || st === 1 || (B && !(p.y > 0)) ? 1 : sm(0.45, 1.5, v); if (w <= 0) { F.plt = null; return false; } // quieto: la pose de siempre (respira, pisa el balón, espera en puntas de pie)
   let o = corre(F, v, vf, vl, t, sty, p); o.hy += F.mi * 0.5; o.cy += F.mi * 0.3; // la cabeza y los hombros giran antes que las piernas
   if (!F.co && v > 2 && Math.abs(tu) > 3.6) F.co = { t: 0, s: Math.sign(tu), a: clamp(Math.abs(tu) / 7, 0.4, 1) };
   if (F.co) { const C = F.co; C.t += dt; const k = Math.sin(Math.PI * Math.min(1, C.t / 0.36)) * C.a; o.y -= 0.1 * k; o.ro -= C.s * 0.17 * k; o.cy += C.s * 0.2 * k; o.abI += 0.4 * k; o.abD += 0.4 * k; o.cp += 0.08 * k; if (C.t > 0.36) F.co = null; }
@@ -63,7 +63,7 @@ export function cuerpo(f, p, t, dt, v, bp, B) {
   poner(f, o, w); return w > 0.5;
 }
 function corre(F, v, vf, vl, t, sty, p) {
-  const o = P.locomotion(F.ph, vf, -vl, t + p.i, 0), k = Math.min(1, v / 5); o.pi += F.lf; o.ro -= F.ls; o.hp -= F.lf * 0.6; const br = (sw, el, ab = 0) => { for (const L of 'ID') { o['sw' + L] *= mix(1, sw, k); o['el' + L] = mix(o['el' + L], el, k); o['ab' + L] += ab * k; } };
+  const o = P.locomotion(F.ph, vf, -vl, t + p.i, 0, sty === 2 ? 0.76 : 1), k = Math.min(1, v / 5); o.pi += F.lf; o.ro -= F.ls; o.hp -= F.lf * 0.6; const br = (sw, el, ab = 0) => { for (const L of 'ID') { o['sw' + L] *= mix(1, sw, k); o['el' + L] = mix(o['el' + L], el, k); o['ab' + L] += ab * k; } };
   if (sty === 1) { o.pi -= 0.07 * k; br(0.7, 1.1); } else if (sty === 2) br(0.9, 1.55); else if (sty === 3) { o.pi += 0.1 * k; br(1.3, 1.6); } else if (sty === 4) br(0.6, 0.45, 0.3); // la forma de correr elegida en el editor
   if (p.stam < 0.3) { const q = (0.3 - p.stam) / 0.3 * k; o.pi += 0.12 * q; o.hp += 0.15 * q; } return o; // cansado: va más caído
 }
@@ -71,7 +71,7 @@ function corre(F, v, vf, vl, t, sty, p) {
 export const mezcla = (a0, b0) => (GRUPO(a0) === GRUPO(b0) || a0 < 0 || b0 === 7 || (a0 === 1 && b0 === 2) ? 0 : a0 === 7 ? 0.24 : [1, 2, 9, 11, 15, 16, 19].includes(b0) ? 0.08 : 0.15);
 
 /* ---------- CAÍDAS: 13 piezas con peso unidas por articulaciones ---------- */
-let R = null, W = null, last = -1; const kin = [], rags = new Set();
+let R = null, W = null, EQ = null, vivoOn = true; const DE = new Map(); export const cuerpoVivo = (v) => { vivoOn = v; }; const kin = [], rags = new Set();
 const cap = (r, h, y) => ({ r, h, y }), box = (x, y, z, r, oy, ox = 0) => ({ x, y2: y, z, r, y: oy, ox }), KN = [-2.4, -0.03], EL = [0.03, 2.4];
 const HU = [ // kilos, forma de choque y topes (los mismos de la beta, a la medida de estas figuras)
   { kg: 11, c: box(0.05, 0.05, 0.09, 0.05, 0) }, { kg: 25, c: box(0.055, 0.19, 0.11, 0.05, 0.27), max: 0.7 }, { kg: 5, c: { b: 0.125, y: 0.02 }, max: 0.7 },
@@ -79,42 +79,75 @@ const HU = [ // kilos, forma de choque y topes (los mismos de la beta, a la medi
   { kg: 9, c: cap(0.07, 0.15, -0.23), max: 1.25 }, { kg: 4, c: cap(0.048, 0.17, -0.23), hin: KN }, { kg: 1.3, c: box(0.09, 0.012, 0.022, 0.022, -0.036, 0.055), max: 0.6 },
   { kg: 9, c: cap(0.07, 0.15, -0.23), max: 1.25 }, { kg: 4, c: cap(0.048, 0.17, -0.23), hin: KN }, { kg: 1.3, c: box(0.09, 0.012, 0.022, 0.022, -0.036, 0.055), max: 0.6 }];
 export async function cargarFisica() {
-  try { const m = await import('../../vendor/rapier.js'), r = m.default && m.default.World ? m.default : m; await r.init(); W = new r.World({ x: 0, y: -9.81, z: 0 }); W.numSolverIterations = 6; W.createCollider(r.ColliderDesc.cuboid(90, 0.5, 90).setTranslation(0, -0.5, 0).setFriction(0.8).setCollisionGroups((1 << 16) | 0xffff)); R = r; } catch { R = null; }
+  try { const m = await import('../../vendor/rapier.js'), r = m.default && m.default.World ? m.default : m; await r.init(); W = new r.World({ x: 0, y: -9.81, z: 0 }); W.numSolverIterations = 6; EQ = new r.EventQueue(true); W.createCollider(r.ColliderDesc.cuboid(90, 0.5, 90).setTranslation(0, -0.5, 0).setFriction(0.8).setCollisionGroups((1 << 16) | 0xffff)); R = r; } catch { R = null; }
   return !!R;
 }
 export const fisicaLista = () => !!R;
 const jq = PAR.map(() => new Q4()), jp = PAR.map(() => new V3()), rv = (q, o) => { const s = q.w < 0 ? -1 : 1, x = q.x * s, y = q.y * s, z = q.z * s, l = hyp(x, y, z), k = l < 1e-6 ? 2 : 2 * Math.atan2(l, q.w * s) / l; return o.set(x * k, y * k, z * k); };
 const grupo = (i, todo) => ((1 << (2 + i % 12)) << 16) | (todo ? 0xffff & ~(1 << (2 + i % 12)) : 1);
-function nace(f, p) { // el cuerpo físico empieza exactamente en la pose y con la velocidad que llevaba
-  const J = JT(f), s = f.jsn; if (s) { const L = [f.tilt, f.chest, f.head, f.legL, f.legR, f.legL.shin, f.legR.shin, f.legL.shin.foot, f.legR.shin.foot, f.armL, f.armR, f.armL.fore, f.armR.fore]; L.forEach((j, i) => j.quaternion.copy(s.q[i])); f.tilt.position.copy(s.p); }
+function nace(f, p, yaPuesta) { // el cuerpo físico empieza exactamente en la pose y con la velocidad que llevaba
+  const J = JT(f), s = f.jsn; if (s && !yaPuesta) { const L = [f.tilt, f.chest, f.head, f.legL, f.legR, f.legL.shin, f.legR.shin, f.legL.shin.foot, f.legR.shin.foot, f.armL, f.armR, f.armL.fore, f.armR.fore]; L.forEach((j, i) => j.quaternion.copy(s.q[i])); f.tilt.position.copy(s.p); }
   f.root.updateWorldMatrix(true, true); J.forEach((j, i) => { j.getWorldQuaternion(jq[i]); if (i) j.getWorldPosition(jp[i]); else { jp[0].set(0, 1, 0); f.tilt.localToWorld(jp[0]); } });
-  const G = { b: [], j: [], t: 0, f, p, i: p.i, todo: false }, h = f.hint && performance.now() - f.hint.at < 1200 ? f.hint : null; f.hint = null;
+  const G = { b: [], j: [], t: 0, f, p, i: p.i, todo: false, vivo: false, mus: new Float32Array(13).fill(1), tone: 1, stag: 0, tp: PAR.map(() => new V3()), tq: PAR.map(() => new Q4()), pp: jp.map((v) => v.clone()), pq: jq.map((q) => q.clone()), v0: PAR.map(() => new V3(p.vx, 0, p.vz)), at: 0, sin: 0 };
   J.forEach((_, i) => { const o = HU[i], c = o.c, b = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(jp[i].x, Math.max(jp[i].y, 0.05), jp[i].z).setRotation(jq[i]).setLinvel(p.vx, 0, p.vz).setLinearDamping(0.05).setAngularDamping(0.4).setCanSleep(false));
-    const d = (c.b ? R.ColliderDesc.ball(c.b) : c.h ? R.ColliderDesc.capsule(c.h, c.r) : R.ColliderDesc.roundCuboid(c.x, c.y2, c.z, c.r)).setTranslation(c.ox || 0, c.y, 0).setMass(o.kg).setFriction(i === 9 || i === 12 ? 0.5 : 0.7).setRestitution(0.2).setRestitutionCombineRule(R.CoefficientCombineRule.Min).setCollisionGroups(grupo(p.i, false)); G.b.push(b); (G.c || (G.c = [])).push(W.createCollider(d, b));
+    const d = (c.b ? R.ColliderDesc.ball(c.b) : c.h ? R.ColliderDesc.capsule(c.h, c.r) : R.ColliderDesc.roundCuboid(c.x, c.y2, c.z, c.r)).setTranslation(c.ox || 0, c.y, 0).setMass(o.kg).setFriction(i === 9 || i === 12 ? 0.5 : 0.7).setRestitution(0.2).setRestitutionCombineRule(R.CoefficientCombineRule.Min).setCollisionGroups(grupo(p.i, false)); G.b.push(b); d.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); const cl = W.createCollider(d, b); DE.set(cl.handle, [G, i]); (G.c || (G.c = [])).push(cl);
     if (i) { const k = PAR[i]; a.copy(jp[i]).sub(jp[k]).applyQuaternion(q1.copy(jq[k]).invert()); const z = { x: 0, y: 0, z: 0 }, j = o.hin ? R.JointData.revolute(a.clone(), z, { x: 0, y: 0, z: 1 }) : R.JointData.spherical(a.clone(), z); if (o.hin) { j.limitsEnabled = true; j.limits = o.hin; } W.createImpulseJoint(j, G.b[k], b, true).setContactsEnabled(false); } });
+  rags.add(G); return G;
+}
+function derriba(G, p) { // se apagan los músculos y recibe el golpe
+  const f = G.f, h = f.hint && performance.now() - f.hint.at < 1200 ? f.hint : null; f.hint = null; G.vivo = false; G.t = 0; G.todo = false; for (const c of G.c) c.setCollisionGroups(grupo(G.i, false));
   // el golpe: de quién viene, con cuánta fuerza y dónde pega (en las piernas si lo barren, en el pecho si chocan)
   let dx = Math.cos(f.rf), dz = Math.sin(f.rf), best = 2.4; for (const k of kin) { if (!k || k.f === f || k.t === p.t) continue; const x = f.rx - k.f.rx, z = f.rz - k.f.rz, d = hyp(x, z); if (d < best) { best = d; const kv = hyp(k.vx, k.vz); dx = kv > 2 ? k.vx / kv : x / (d || 1); dz = kv > 2 ? k.vz / kv : z / (d || 1); } }
   const F = clamp(h ? h.v : 6, 4, 12), hit = (i, k, y) => { const u = G.b[i].linvel(); G.b[i].setLinvel({ x: u.x + dx * F * k, y: u.y + y, z: u.z + dz * F * k }, true); };
   if (h && h.h === 'cho') { hit(1, 0.42, 0.5); hit(2, 0.42, 0.5); hit(0, 0.24, 0.3); } else { for (const i of [8, 9, 11, 12]) hit(i, 0.75, 0.6); hit(0, 0.36, 1.1); hit(1, 0.24, 0.9); }
-  rags.add(G); return G;
+}
+const com = HU.map((o) => new V3(o.c.ox || 0, o.c.y, 0)), g1 = new V3(), g2 = new V3(), g3 = new V3(), gq = new Q4(), gr = new Q4();
+let roces = 0, tropiezos = 0;
+function roce([A, i], [B, j]) { // un cuerpo toca a otro: los músculos de esa parte aflojan un momento y, si es fuerte, trastabilla
+  if (!A.vivo || A.tone < 1) return; roces++; const v = g1.copy(B.v0[j]).sub(A.v0[i]).length(), M = B.vivo ? 40 : 60, loc = clamp(v * M / (M + HU[i].kg) / 9, 0, 0.85); let q = i, k = loc; while (q >= 0 && k > 0.05) { A.mus[q] = Math.min(A.mus[q], 1 - k); q = q ? PAR[q] : -1; k *= 0.55; } if (v > 2.6) tropiezos++, A.stag = Math.max(A.stag, 0.45 * clamp(v / 6, 0.4, 1));
+}
+function musculos(G, h, u) { // cada pieza busca su sitio en la pose según la fuerza que le queda
+  if (G.sube != null) { G.sube += h; G.tone = sm(0, 0.38, G.sube); if (G.sube > 0.45) { G.sube = null; G.tone = 1; } } G.stag = Math.max(0, G.stag - h);
+  for (let i = 0; i < 13; i++) {
+    const b = G.b[i], m = (G.mus[i] = Math.min(1, G.mus[i] + h * 2.6)) * G.tone, k = 1 - Math.pow(1 - Math.min(0.85, m * m * 0.75), h * 120), t = b.translation(), r = b.rotation(), w = b.angvel(), v = b.linvel(), id = 1 / h; q1.set(r.x, r.y, r.z, r.w);
+    gq.copy(G.pq[i]).slerp(G.nq[i], u); gr.copy(G.pq[i]).slerp(G.nq[i], Math.max(0, u - G.du)); // a dónde va la pose y de dónde viene
+    q0.copy(q1).invert().premultiply(gq); rv(q0, a).multiplyScalar(34); q0.copy(gr).invert().premultiply(gq); rv(q0, b3).multiplyScalar(id); a.add(b3); if (a.lengthSq() > 1600) a.setLength(40); b.setAngvel({ x: w.x + (a.x - w.x) * k, y: w.y + (a.y - w.y) * k, z: w.z + (a.z - w.z) * k }, true);
+    g1.copy(com[i]).applyQuaternion(gq).add(g3.copy(G.pp[i]).lerp(G.np[i], u)); g2.copy(com[i]).applyQuaternion(gr).add(g3.copy(G.pp[i]).lerp(G.np[i], Math.max(0, u - G.du))); X.copy(g1).sub(g2).multiplyScalar(id); b3.copy(com[i]).applyQuaternion(q1); b3.x += t.x; b3.y += t.y; b3.z += t.z;
+    g1.sub(b3).multiplyScalar(34).add(X); if (g1.lengthSq() > 900) g1.setLength(30); const kl = k * (i ? 0.8 : 1), nx = v.x + (g1.x - v.x) * kl, ny = v.y + (g1.y - v.y) * kl + 9.81 * h * kl, nz = v.z + (g1.z - v.z) * kl; b.setLinvel({ x: nx, y: ny, z: nz }, true); G.v0[i].set(nx, ny, nz);
+  }
+}
+// los que están en la jugada tienen cuerpo físico: el que controlas, el del balón y los que tienen a alguien cerca. Se llama después de animFig
+export function apunta(f, p, cerca) {
+  const F = f.fis; if (!R || !F || !f.root.visible) return; let G = F.rag; if (G && !G.vivo) return; const st = p.anim, no = !vivoOn || st === 7 || st === 8 || st === 14 || st === 12 || (!cerca && !(G && G.sube != null)); if (!G && (no || st === 10 && F.sube)) return;
+  if (no) { G.sin += 1; if (G.sin > 20 || !vivoOn || st === 8 || st === 14 || st === 12) quitar(G); if (F.rag !== G) return; } else if (G) G.sin = 0;
+  if (!G) { f.root.updateWorldMatrix(true, true); G = F.rag = nace(f, p, true); G.vivo = true; for (const c of G.c) c.setCollisionGroups(grupo(G.i, true)); }
+  if (G.stag > 0) { const q = G.stag * 2; f.chest.rotation.z -= Math.sin(performance.now() / 59) * 0.25 * q; f.tilt.rotateX(Math.sin(performance.now() / 91) * 0.14 * q); }
+  f.root.updateWorldMatrix(true, true); JT(f).forEach((j, i) => { j.getWorldQuaternion(G.tq[i]); if (i) j.getWorldPosition(G.tp[i]); else { G.tp[0].set(0, 1, 0); f.tilt.localToWorld(G.tp[0]); } });
+  const x = G.b[0].translation(), lejos = hyp(x.x - G.tp[0].x, x.y - G.tp[0].y, x.z - G.tp[0].z); if (G.fresco || hyp(G.pp[0].x - G.tp[0].x, G.pp[0].z - G.tp[0].z) > 0.6) { G.fresco = false; G.pp.forEach((v, i) => v.copy(G.tp[i])); G.pq.forEach((q, i) => q.copy(G.tq[i])); }
+  if (lejos > 1.1 && G.sube == null) quitar(G); // lo reubicaron de golpe (saque, gol): vuelve a empezar desde la pose
+}
+function pinta(G) { // del cuerpo físico a la figura
+  const f = G.f, J = JT(f), x = G.b[0].translation(); if (!Number.isFinite(x.x)) { quitar(G); return; } G.b.forEach((b, i) => { const r = b.rotation(); jq[i].set(r.x, r.y, r.z, r.w); }); const par = f.tilt.parent; par.getWorldQuaternion(q1).invert(); f.tilt.quaternion.copy(q1).multiply(jq[0]); a.set(x.x, x.y, x.z); par.worldToLocal(a); b3.set(0, 1, 0).applyQuaternion(f.tilt.quaternion); f.tilt.position.copy(a).sub(b3); for (let i = 1; i < 13; i++) J[i].quaternion.copy(q2.copy(jq[PAR[i]]).invert()).multiply(jq[i]);
 }
 function floja(G, dt) { // topes de articulaciones y un poco de roce, para que no sea de goma; y no se aleja de donde el partido dice que está
   for (let i = 1; i < 13; i++) { const o = HU[i], k = PAR[i], b = G.b[i], c = G.b[k], w = b.angvel(), u = c.angvel(), r = b.rotation(), s = c.rotation(), fr = Math.min(0.25, dt * 8.4); a.set(w.x - u.x, w.y - u.y, w.z - u.z).multiplyScalar(-fr);
     if (o.max) { q1.set(s.x, s.y, s.z, s.w); q2.copy(q1).invert(); q0.set(r.x, r.y, r.z, r.w).premultiply(q2); rv(q0, b3); const l = b3.length(); if (l > o.max) { b3.applyQuaternion(q1).multiplyScalar(-(l - o.max) / l * 7); a.add(b3); } if (a.lengthSq() > 36) a.setLength(6); }
     const g = o.kg / (o.kg + HU[k].kg); b.setAngvel({ x: w.x + a.x * (1 - g), y: w.y + a.y * (1 - g), z: w.z + a.z * (1 - g) }, true); c.setAngvel({ x: u.x - a.x * g * 0.5, y: u.y - a.y * g * 0.5, z: u.z - a.z * g * 0.5 }, true); }
-  const x = G.b[0].translation(), dx = G.f.rx - x.x, dz = G.f.rz - x.z, d = hyp(dx, dz); if (d > 0.2) for (const i of [0, 1]) { const v = G.b[i].linvel(), k = (d - 0.2) / d * Math.min(1, dt * 26); G.b[i].setLinvel({ x: v.x + dx * k, y: v.y, z: v.z + dz * k }, true); }
+  const x = G.b[0].translation(), dx = G.f.rx - x.x, dz = G.f.rz - x.z, d = hyp(dx, dz); if (d > 0.2) for (let i = 0; i < (d > 0.6 ? 13 : 2); i++) { const v = G.b[i].linvel(), k = (d - 0.2) / d * Math.min(1, dt * (d > 0.6 ? 60 : 26)); /* si se aleja mucho, tira de todo el cuerpo */ G.b[i].setLinvel({ x: v.x + dx * k, y: v.y, z: v.z + dz * k }, true); }
 }
 // un paso del mundo físico por cuadro; los que están de pie también estorban
 export function pasoFisica(m, figs, dt, t) {
   figs.forEach((f, i) => { const p = m.P[i]; if (!f || !p) return; const k = kin[i] || (kin[i] = {}); k.f = f; k.t = p.t; k.vx = p.vx; k.vz = p.vz; k.st = p.anim; }); kin.length = figs.length; if (!R) return;
+  EQ.drainCollisionEvents((h1, h2, on) => { if (!on) return; const A = DE.get(h1), B = DE.get(h2); if (!A || !B || A[0] === B[0]) return; roce(A, B); roce(B, A); });
   for (const G of [...rags]) if (G.f.fis?.rag !== G || !figs.includes(G.f)) quitar(G); if (!rags.size) { for (const k of kin) if (k && k.b) { W.removeRigidBody(k.b); k.b = null; } return; }
-  for (const k of kin) { if (!k || !k.f) continue; const on = ![3, 7, 10, 11].includes(k.st) && k.f.root.visible; if (on && !k.b) { k.b = W.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k.f.rx, 0.8, k.f.rz)); W.createCollider(R.ColliderDesc.capsule(0.55, 0.2).setCollisionGroups((2 << 16) | 0xffff), k.b); } else if (!on && k.b) { W.removeRigidBody(k.b); k.b = null; } else if (on) k.b.setNextKinematicTranslation({ x: k.f.rx, y: 0.8, z: k.f.rz }); }
-  const n = Math.max(1, Math.min(6, Math.ceil(dt * 120))), h = Math.min(dt, 0.05) / n; if (h <= 0) return; W.timestep = h; for (let i = 0; i < n; i++) { for (const G of rags) floja(G, h); W.step(); }
-  for (const G of rags) { G.t += dt; if (!G.todo && G.t > 0.3) { G.todo = true; for (const c of G.c) c.setCollisionGroups(grupo(G.i, true)); } }
+  for (const k of kin) { if (!k || !k.f) continue; const on = ![3, 7, 10, 11].includes(k.st) && k.f.root.visible && !k.f.fis?.rag; if (on && !k.b) { k.b = W.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(k.f.rx, 0.8, k.f.rz)); W.createCollider(R.ColliderDesc.capsule(0.55, 0.2).setCollisionGroups((2 << 16) | 0xffff), k.b); } else if (!on && k.b) { W.removeRigidBody(k.b); k.b = null; } else if (on) k.b.setNextKinematicTranslation({ x: k.f.rx, y: 0.8, z: k.f.rz }); }
+  const n = Math.max(1, Math.min(6, Math.ceil(dt * 118))), h = Math.min(dt, 0.05) / n; if (h <= 0) return; for (const G of rags) G.du = 1 / n; W.timestep = h; for (const G of rags) if (G.vivo) G.nq = G.tq.map((q) => q.clone()), G.np = G.tp.map((v) => v.clone()); for (let i = 0; i < n; i++) { for (const G of rags) if (G.vivo) musculos(G, h, (i + 1) / n); else { floja(G, h); G.b.forEach((b, j) => { const v = b.linvel(); G.v0[j].set(v.x, v.y, v.z); }); } W.step(EQ); }
+  for (const G of rags) if (G.vivo) { G.pp.forEach((v, i) => v.copy(G.np[i])); G.pq.forEach((q, i) => q.copy(G.nq[i])); pinta(G); }
+  for (const G of rags) { G.t += dt; if (!G.vivo && !G.todo && G.t > 0.3) { G.todo = true; for (const c of G.c) c.setCollisionGroups(grupo(G.i, true)); } }
 }
-const quitar = (G) => { rags.delete(G); for (const b of G.b) W.removeRigidBody(b); G.b = []; if (G.f.fis && G.f.fis.rag === G) G.f.fis.rag = null; };
+const quitar = (G) => { rags.delete(G); for (const c of G.c) DE.delete(c.handle); for (const b of G.b) W.removeRigidBody(b); G.b = []; if (G.f.fis && G.f.fis.rag === G) G.f.fis.rag = null; };
 function ragdoll(f, p, t, dt, nuevo) {
-  const F = f.fis; F.kt = -1; F.mv = F.plt = F.co = null; if (!R || !kin.some((k) => k && k.f === f)) return false; if (nuevo && F.rag) quitar(F.rag); if (!F.rag) { if (!nuevo && f.animT > 0.1) return false; F.rag = nace(f, p); F.sube = null; }
+  const F = f.fis; F.kt = -1; F.mv = F.plt = F.co = null; if (!R || !kin.some((k) => k && k.f === f)) return false; if (!F.rag) { if (!nuevo && f.animT > 0.1) return false; F.rag = nace(f, p); derriba(F.rag, p); F.sube = null; } else if (F.rag.vivo) { derriba(F.rag, p); F.sube = null; }
   const G = F.rag, J = JT(f), x = G.b[0].translation(); if (!Number.isFinite(x.x) || hyp(x.x - f.rx, x.z - f.rz) > 4) { quitar(G); return false; }
   G.b.forEach((b, i) => { const r = b.rotation(); jq[i].set(r.x, r.y, r.z, r.w); }); const par = f.tilt.parent; par.updateWorldMatrix(true, false); par.getWorldQuaternion(q1).invert(); f.tilt.quaternion.copy(q1).multiply(jq[0]);
   a.set(x.x, x.y, x.z); par.worldToLocal(a); b3.set(0, 1, 0).applyQuaternion(f.tilt.quaternion); f.tilt.position.copy(a).sub(b3); for (let i = 1; i < 13; i++) J[i].quaternion.copy(q2.copy(jq[PAR[i]]).invert()).multiply(jq[i]);
@@ -122,6 +155,6 @@ function ragdoll(f, p, t, dt, nuevo) {
 }
 function soltar(f) { // terminó la caída: recuerda cómo quedó (boca arriba o abajo) para levantarse desde ahí
   const F = f.fis, G = F.rag, x = G.b[0].translation(), r = G.b[1].rotation(); q1.set(r.x, r.y, r.z, r.w); a.set(1, 0, 0).applyQuaternion(q1); const prone = a.y < 0; b3.set(0, 1, 0).applyQuaternion(q1); const s = prone ? 1 : -1, yaw = Math.atan2(a.z + b3.z * s, a.x + b3.x * s) /* sirve acostado y también si quedó sentado */, k = prone ? 0 : 0.42;
-  F.sube = { t: 0, prone, yaw, x: x.x + Math.cos(yaw) * k, z: x.z + Math.sin(yaw) * k }; quitar(G);
+  F.sube = { t: 0, prone, yaw, x: x.x + Math.cos(yaw) * k, z: x.z + Math.sin(yaw) * k }; if (vivoOn) { G.vivo = true; G.tone = 0; G.fresco = true; G.sube = 0; G.mus.fill(1); for (const c of G.c) c.setCollisionGroups(grupo(G.i, true)); } else quitar(G);
 }
-export const estadoFisica = () => ({ lista: !!R, caidos: rags.size, G: [...rags] });
+export const estadoFisica = () => ({ lista: !!R, roces, tropiezos, caidos: rags.size, G: [...rags] });

@@ -1,5 +1,6 @@
 // CANALES: el partido viaja por un canal rápido que no espera a los paquetes perdidos (la foto siguiente ya trae lo nuevo).
 // Lo importante (eventos, sala, votos) sigue por el canal seguro. Los mensajes grandes se parten: PeerJS descarta sin avisar lo que pasa de 16 KB.
+import { encFoto, decFoto } from './foto.js';
 const FAST_ID = 77, CUT = 4000, MAX_PARTS = 400;
 export const ICE = { iceServers: [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
@@ -10,12 +11,14 @@ export function openFast(c, onData) {
   try {
     const pc = c.peerConnection; if (!pc || c._f) return;
     const f = c._f = pc.createDataChannel('rapido', { negotiated: true, id: FAST_ID, ordered: false, maxRetransmits: 0 });
-    f.onmessage = (e) => { let d = null; try { d = JSON.parse(e.data); } catch { return; } if (d && typeof d === 'object') onData(d); };
+    f.binaryType = 'arraybuffer';
+    f.onmessage = (e) => { let d = null; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : decFoto(e.data); } catch { return; } if (d && typeof d === 'object') onData(d); };
   } catch { c._f = null; } // sin canal rápido se juega igual, por el de siempre
 }
 // el otro lado confirmó que recibe por el canal rápido (algunas redes lo bloquean)
 export const fastOk = (c) => !!(c && c._f && c._f.readyState === 'open' && c._fok);
-export function sendFast(c, o) { if (!c || !c._f || c._f.readyState !== 'open') return false; if (c._f.bufferedAmount > 30000) return true; try { c._f.send(JSON.stringify(o)); return true; } catch { return false; } }
+export const empaca = (s) => encFoto(s) || JSON.stringify(s); // una sola vez, aunque haya varios invitados
+export function sendFast(c, o) { if (!c || !c._f || c._f.readyState !== 'open') return false; if (c._f.bufferedAmount > 30000) return true; try { c._f.send(typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o)); return true; } catch { return false; } }
 
 let bigId = 0;
 export function sendSafe(c, o) {

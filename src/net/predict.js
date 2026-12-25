@@ -23,7 +23,8 @@ export function predStep(pr, m, me, inp, rtt, dt) {
   if (mm > 1) { ix /= mm; iz /= mm; }
   const b = m.ball, rivalBall = b.owner >= 0 && m.P[b.owner] && m.P[b.owner].t !== p.t;
   // cuando el juego te mueve solo (ayudas, presión con Shift) o estás en una acción especial, manda el anfitrión
-  const auto = mm < 0.15 || (inp.sp && rivalBall) || m.ph !== 'play' || m.outI === me || SERVER_ANIMS.has(p.anim) || (p.y || 0) > 0.02;
+  const conBalon = b.owner === me && m.ph === 'play'; // llevando el balón nadie te mueve solo: el frenazo también se ve al instante
+  const auto = (mm < 0.15 && !conBalon) || (inp.sp && rivalBall) || m.ph !== 'play' || m.outI === me || SERVER_ANIMS.has(p.anim) || (p.y || 0) > 0.02;
   if (auto) {
     const k = Math.min(1, dt * 12);
     pr.x += (sx - pr.x) * k; pr.z += (sz - pr.z) * k; pr.vx = pr.svx; pr.vz = pr.svz;
@@ -44,7 +45,7 @@ export function predStep(pr, m, me, inp, rtt, dt) {
 export function predApply(pr, m, me) {
   const p = m.P[me];
   if (!p || !pr.on) return;
-  p.x = pr.x; p.z = pr.z;
+  p.x = pr.x; p.z = pr.z; if (!SERVER_ANIMS.has(p.anim)) { p.vx = pr.vx; p.vz = pr.vz; } // las piernas van al paso de lo que ves
   if (hyp(pr.vx, pr.vz) > 0.5 && !SERVER_ANIMS.has(p.anim)) p.f = Math.atan2(pr.vz, pr.vx);
   if (m.ball.owner === me) { m.ball.x = pr.bx + pr.dx; m.ball.z = pr.bz + pr.dz; }
 }

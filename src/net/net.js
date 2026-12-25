@@ -1,7 +1,7 @@
 // Red P2P con PeerJS. El anfitrión (quien abre la sala) manda; los invitados envían teclas y reciben el estado.
 // Sala fija: el código del club. Reintentos automáticos, ping y reconexión.
 import { VERSION } from '../sim/const.js';
-import { ICE, openFast, fastOk, sendFast, sendSafe, joinParts } from './canal.js';
+import { ICE, openFast, fastOk, sendFast, sendSafe, empaca, joinParts } from './canal.js';
 
 const PREFIX = 'crackfc-v1-';
 export const peerIdFor = (code) => PREFIX + String(code).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -83,10 +83,10 @@ export class Host {
   broadcast(o) { for (const c of this.conns.values()) sendSafe(c, o); }
   // foto del partido: a quien tiene la línea atascada se le saltan fotos viejas (no los eventos) para que no acumule retraso
   sendSnap(s) {
-    s.n = this.sn = (this.sn || 0) + 1; const lite = { ...s, ev: [] };
+    s.n = this.sn = (this.sn || 0) + 1; let lite = null;
     for (const c of this.conns.values()) {
       if (!c.open) continue;
-      if (c._f && c._f.readyState === 'open') { sendFast(c, lite); if (fastOk(c) && !s.ev.length && !c._ev && s.n % 15) continue; } // rápido siempre; por el seguro solo eventos y un repaso cada medio segundo
+      if (c._f && c._f.readyState === 'open') { sendFast(c, lite || (lite = empaca({ ...s, ev: [] }))); if (fastOk(c) && !s.ev.length && !c._ev && s.n % 15) continue; } // rápido siempre; por el seguro solo eventos y un repaso cada medio segundo
       if (c.dataChannel && c.dataChannel.bufferedAmount > 40000) { if (s.ev.length) c._ev = (c._ev || []).concat(s.ev).slice(-120); continue; }
       let o = s; if (c._ev) { o = { ...s, ev: c._ev.concat(s.ev) }; c._ev = null; }
       sendSafe(c, o);

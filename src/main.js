@@ -2,6 +2,8 @@
 import { VERSION, makeRng, clamp, ROLES, L, WD } from './sim/const.js';
 import { createMatch, startMatch, step, snapshot, applySnapshot, applySwap, askSwap, botStats, PH, SLIDE_CD, penaltyTaker, skipScene } from './sim/match.js';
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
+import { newSuave, suaveFoto, suaveCuadro } from './net/suave.js';
+import { TUNE } from './sim/tune.js';
 import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './data/teams.js';
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
@@ -965,6 +967,7 @@ function guestMsg(d) {
     const me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
     if (me !== G.me || !G.pred) G.pred = newPred();
     G.me = me;
+    if (G.suM !== G.m) { G.su = newSuave(); G.suM = G.m; } suaveFoto(G.su, G.m, now, G.net ? G.net.rtt : 0);
     if (me >= 0 && G.predOn !== false) { predServer(G.pred, G.m.P[me], G.m.ball); predApply(G.pred, G.m, me); }
     for (const e of ev) handleEvent(e);
   }
@@ -1940,6 +1943,14 @@ function ipApply(a) {
 }
 
 
+// lo que ve un invitado en este cuadro: los demás adelantados y sin saltos; tú, avanzado hasta este instante
+function guestView(m, now, dt) {
+  const p = G.me >= 0 && G.predOn !== false && G.pred && G.pred.on ? m.P[G.me] : null, a = p && p.anim < 1 && G.predT ? Math.min(0.02, Math.max(0, (now - G.predT) / 1000)) * (m.ph === 'play' ? TUNE.pace : 1) : 0;
+  const undo = suaveCuadro(G.su, m, p ? G.me : -1, now, dt, G.ping); if (!undo || !a) return undo;
+  const x = p.x, z = p.z, b = m.ball, bx = b.x, bz = b.z, dx = G.pred.vx * a, dz = G.pred.vz * a; p.x += dx; p.z += dz; if (b.owner === G.me) { b.x += dx; b.z += dz; }
+  return () => { p.x = x; p.z = z; b.x = bx; b.z = bz; undo(); };
+}
+
 // La simulación y la red van en un temporizador propio: siguen aunque la ventana esté minimizada
 // (requestAnimationFrame se pausa en segundo plano; el dibujo sí puede pausarse, el partido no).
 let last = performance.now(), acc = 0, sendAcc = 0, drawErrs = 0, simLast = performance.now(), simErrs = 0;
@@ -1970,10 +1981,11 @@ function simTick() {
         }
         if (G.role === 'host' && G.net) {
           sendAcc += dt;
-          if (sendAcc >= 1 / 30) {
-            sendAcc = 0; stAcc += 1 / 30; sigAcc += 1 / 30;
+          if (sendAcc >= 1 / 30 - 0.004) {
+            sendAcc = Math.min(0.02, Math.max(-0.01, sendAcc - 1 / 30)); // parejo: lo que sobra cuenta para el próximo envío
+            stAcc += 1 / 30; sigAcc += 1 / 30;
             const k = m.ph + '/' + m.half + '/' + m.sc.join('-') + '/' + (m.golden ? 1 : 0);
-            if (G.net.count() && (stAcc >= 1 || k !== G.stKey)) { stAcc = 0; G.stKey = k; G.net.broadcast({ t: 'st', d: packMatch(m), sc: G.scorers }); } // copia completa para el relevo
+            if (G.net.count() && (stAcc >= 2 || k !== G.stKey)) { stAcc = 0; G.stKey = k; G.net.broadcast({ t: 'st', d: packMatch(m), sc: G.scorers }); } // copia completa para el relevo
             m.ev = G.netBuf.slice(-120); G.netBuf = []; const sn = snapshot(m); sn.sd = (G.cfg.seed >>> 0) % 65536; G.net.sendSnap(sn);
             if (sigAcc >= 1) { sigAcc = 0; sigHost(); }
           }
@@ -1985,7 +1997,7 @@ function simTick() {
         G.ping = G.net ? G.net.rtt : 0;
         if (G.introT > 0) { if (!G.preCine) G.introT -= dt; if (G.introT <= 0 || hostStarted(G.m)) endIntro(); }
         if (G.cupT > 0) { G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
-        if (G.m && G.me >= 0 && G.pred && G.predOn !== false && !(G.m.P[G.me].outT > 0)) { predStep(G.pred, G.m, G.me, inp, G.ping, 1 / 60); predApply(G.pred, G.m, G.me); }
+        if (G.m && G.me >= 0 && G.pred && G.predOn !== false && !(G.m.P[G.me].outT > 0)) { predStep(G.pred, G.m, G.me, inp, G.ping, Math.min(0.05, dt)); G.predT = now; predApply(G.pred, G.m, G.me); }
       }
     }
     simErrs = 0;
@@ -2034,8 +2046,8 @@ function frame(now) {
     if (G.rep) { const rm = replayFrame(m, t); if (rm) { draw(rm, dt * G.rep.speed, t, G.me, { smooth: false, showBots: true }); drawErrs = 0; return; } }
     if (m && G.screen === 'match') { updateHud(); if (!G.paused && !G.rep) momFrame(m, dt, () => crowd(0.35, 6), () => { tone(62, 40, 0.13, 'sine', 0.3); setTimeout(() => tone(55, 36, 0.12, 'sine', 0.22), 170); }); } sceneUi();
     if (G.screen === 'match' && m && (G.miniF = (G.miniF | 0) + 1) % 2 === 0) drawMini(m); // minimapa a 30 cuadros: suficiente y ahorra
-    const undoIp = (m && G.screen === 'match' && (G.role === 'host' || G.role === 'solo') && !G.paused && G.introT <= 0) ? ipApply(acc / DT) : null;
-    try { draw(G.screen === 'match' ? m : null, dt, t, G.me, { smooth: G.role === 'guest', lag: G.role === 'guest' ? Math.min(0.1, (G.ping || 0) / 2000) : 0, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null }); } finally { if (undoIp) undoIp(); }
+    const undoIp = (m && G.screen === 'match' && (G.role === 'host' || G.role === 'solo') && !G.paused && G.introT <= 0) ? ipApply(acc / DT) : m && G.screen === 'match' && G.role === 'guest' && G.su && G.suM === m ? guestView(m, now, dt) : null;
+    try { draw(G.screen === 'match' ? m : null, dt, t, G.me, { fino: G.role === 'guest' && !!undoIp, cheer: m && m.ph === PH.GOAL, follow: G.me >= 0 ? G.me : null, showBots: true, inp: G.screen === 'match' ? camInput() : null }); } finally { if (undoIp) undoIp(); }
     drawErrs = 0;
   } catch (e) {
     drawErrs++; window.__log('frame: ' + e.message);

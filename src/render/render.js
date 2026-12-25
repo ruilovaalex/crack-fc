@@ -1,6 +1,6 @@
 // Escena 3D (three.js): estadio, porterías, público, balón y 10 muñecos personalizables.
 import { celebrate, resetJoints, grab, fade, startFade, festKind } from './pose.js';
-import { cuerpo, mezcla, cargarFisica, pasoFisica } from './fisica.js';
+import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo } from './fisica.js';
 import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
@@ -106,7 +106,7 @@ function setSky(hex, night) {
   } else scene.environment = null;
 }
 let clasOn = false; const clas = { x: 0, z: 0, h: 17 }; // cámara clásica: alta, inclinada y pegada a la jugada
-let camMode = 0, cx = 0, shakeAmt = 0, preview = null;
+const cineOnly = (p) => p.outT > 0; const ver = { x: 0, z: 0, D: 1, on: false }; let camMode = 5, cx = 0, shakeAmt = 0, preview = null;
 const tmpM = new THREE.Matrix4(), tmpV = new THREE.Vector3();
 const trailHist = [];
 
@@ -334,7 +334,7 @@ function blackoutFrame(m, t, dt) {
 export function setRainNow() { try { if (venue) { applyWeather('rain', venue.env); setSky('#' + scene.background.getHexString(), true); baseSun = sun.intensity; baseHemi = hemi.intensity; } } catch { /* */ } }
 let prevCel = 0, prevCelT = 0;
 export function setPreviewAnim(anim, celeb) { prevCel = celeb | 0; prevCelT = celeb < 0 ? 0 : celeb === 18 || celeb === 22 ? 3.2 : 2.8; }
-export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador', '⚽ Cámara clásica'];
+export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador', '⚽ Cámara clásica', '🎥 Cámara normal con zoom', '🎬 Cámara cercana'];
 // ===== HINCHADA: cabezas, banderas y bengalas (todo dentro del grupo del estadio, se borra con él) =====
 let crowdX = null, olaT = 0, hypeK = 0;
 function buildCrowdExtras(v, spec) {
@@ -800,7 +800,7 @@ export function cupActive() { return cupT > 0; }
 export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
 let repCam = null, repK = 0; export function setReplayK(k) { repK = k; } const repV = new THREE.Vector3(), repL = new THREE.Vector3();
 export function setReplayCam(v) { repCam = v && Number.isFinite(v.gx) ? { gx: v.gx, side: v.side >= 0 ? 1 : -1, on: false } : null; }
-export function toggleCam() { camMode = (camMode + 1) % 5; clasOn = false; return camMode; }
+export function toggleCam() { camMode = (camMode + 1) % 7; clasOn = false; ver.on = false; return camMode; }
 export function confetti(team) {
   confLife = 4; conf.visible = true;
   const pal = [[1, 0.2, 0.2], [0.2, 0.5, 1], [1, 0.85, 0.2], [1, 1, 1], [0.2, 1, 0.5]]; const col = confGeo.attributes.color.array;
@@ -879,9 +879,8 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   if (preview) preview.root.visible = false;
   ballMesh.visible = true; ballShadow.visible = true; trail.visible = true;
-  const k = Math.min(1, dt * (opts.smooth ? 14 : 30));
+  const k = Math.min(1, opts.fino ? 1 : dt * (opts.smooth ? 14 : 30)); // fino: ya viene suavizado (invitados)
   endScene(m, dt); BL = endS ? endS.b : m.ball; if (m.ph === 'play') seeTouch(BL, ballMesh.position, t, m.P);
-  pasoFisica(m, figs, dt * (m.ph === 'play' || m.rp ? TUNE.pace : 1) * (m.slowT > 0 ? 0.4 : 1), t);
   m.P.forEach((p0, i) => {
     figT[i] = p0.t;
     const f = figs[i], p = endS ? endS.P[i] : p0; if (!f || !p) return;
@@ -897,7 +896,8 @@ export function draw(m, dt, t, me, opts = {}) {
       const blk = p.role === 'POR' && p.anim === 13 && car && car.t !== p.t && Math.hypot(car.x - p.x, car.z - p.z) < 4.5 ? 1 : 0;
       f.block = (f.block || 0) + (blk - (f.block || 0)) * Math.min(1, dt * 8);
     }
-    { const kv = m.ph === 'play' || m.rp ? TUNE.pace : 1, vx0 = p.vx, vz0 = p.vz; p.vx *= kv; p.vz *= kv; animFig(f, p, t, dt); p.vx = vx0; p.vz = vz0; } // los pasos van al ritmo real del juego: el pie no patina
+    { const kv = m.ph === 'play' || m.rp ? TUNE.pace : 1, vx0 = p.vx, vz0 = p.vz; p.vx *= kv; p.vz *= kv; animFig(f, p, t, dt); p.vx = vx0; p.vz = vz0;
+      let cer = i === me || m.ball.owner === i; if (!cer && !endS) for (const q of m.P) if (q !== p0 && Math.abs(q.x - p.x) < 2.2 && Math.abs(q.z - p.z) < 2.2) { cer = true; break; } apunta(f, p, cer && !endS && !cineOnly(p)); } // los pasos van al ritmo real del juego: el pie no patina
     if (printOn && (p.y || 0) < 0.05) { // huellas
       f.stepD = (f.stepD || 0) + Math.hypot(p.vx, p.vz) * dt;
       if (f.stepD > 0.75) { f.stepD = 0; f.stepS = -(f.stepS || 1); const ox = -Math.sin(f.rf) * 0.12 * f.stepS, oz = Math.cos(f.rf) * 0.12 * f.stepS;
@@ -908,7 +908,7 @@ export function draw(m, dt, t, me, opts = {}) {
     rings[i].material.color.set(i === me ? '#ffd62e' : p.human ? '#7dd3fc' : '#ff9d00');
     if (p.star && !p.human) { rings[i].material.opacity = 0.55 + Math.sin(t * 6) * 0.35; rings[i].scale.setScalar(1.1 + Math.sin(t * 6) * 0.12); } else { rings[i].material.opacity = 0.9; rings[i].scale.setScalar(1); }
   });
-  BL = null;
+  BL = null; cuerpoVivo(perfLv < 2); pasoFisica(m, figs, Math.max(0, dt) * (m.slowT > 0 ? 0.4 : 1), t);
   if (ref) { // árbitro: diagonal a unos metros del balón; con tarjeta va hacia el jugador
     const bp = ballMesh.position; let tx, tz;
     refS.cardT = Math.max(0, refS.cardT - dt); refS.pointT = Math.max(0, refS.pointT - dt);
@@ -933,7 +933,7 @@ export function draw(m, dt, t, me, opts = {}) {
   const b = endS ? endS.b : m.ball;
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);
   // pelota más chica SOLO en el dibujo (la física sigue con BR): ~36 cm de lejos para que se vea, ~26 cm detrás del jugador (real: 22)
-  const bS = sceneNow() ? 0.34 : camMode === 3 ? 0.38 : camMode === 0 || camMode === 4 ? 0.52 : 0.44, vr = BR * 1.15 * bS; ballMesh.scale.setScalar(bS);
+  const bS = sceneNow() ? 0.34 : camMode === 5 ? 0.46 : camMode === 6 ? 0.36 : camMode === 3 ? 0.38 : camMode === 0 || camMode === 4 ? 0.52 : 0.44, vr = BR * 1.15 * bS; ballMesh.scale.setScalar(bS);
   const of = !endS && b.owner >= 0 ? figs[b.owner] : null, kt = of && (of.fwB || of.tk); ballOfX += ((kt ? kt.bx * Math.cos(of.rf) - kt.bz * Math.sin(of.rf) : 0) - ballOfX) * Math.min(1, dt * 26); ballOfZ += ((kt ? kt.bx * Math.sin(of.rf) + kt.bz * Math.cos(of.rf) : 0) - ballOfZ) * Math.min(1, dt * 26); // en los regates el balón va con el pie
   ballMesh.position.lerp(tmpV.set(bx + ballOfX, Math.max(vr, b.y - BR + vr), bz + ballOfZ), opts.smooth ? Math.min(1, dt * 20) : 1);
   if (TC.punt && t - TC.at < 0.12 && t >= TC.at && !b.hold) ballMesh.position.y -= 0.42 * (1 - (t - TC.at) / 0.12); // el arquero la suelta y le pega abajo
@@ -966,7 +966,7 @@ export function draw(m, dt, t, me, opts = {}) {
   const tx = clamp(target * 0.75, -17, 17); cx += (tx - cx) * Math.min(1, dt * 4);
   const sh = shakeAmt; shakeAmt *= Math.pow(0.02, dt);
   const rnd = () => (Math.random() - 0.5) * sh;
-  const goalZoom = m.ph === 'goal' ? 1 : 0;
+  const goalZoom = m.ph === 'goal' ? 1 : 0; let fov = 42;
   if (cupT > 0 && cupObj) {
     cupT = Math.max(0, cupT - dt);
     const el = cupDur - cupT, k = Math.min(1, el / 1.6), e = 1 - Math.pow(1 - k, 3);
@@ -1039,8 +1039,19 @@ export function draw(m, dt, t, me, opts = {}) {
     clas.x += (ax - clas.x) * Math.min(1, dt * 3.4); clas.z += (az - clas.z) * Math.min(1, dt * 3.4); clas.h += (h - clas.h) * Math.min(1, dt * 1.6);
     const H = clas.h - goalZoom * 2; camera.position.set(clas.x - H * 0.2 + rnd(), H + rnd(), clas.z + H * 0.72 + rnd()); camera.lookAt(clas.x, 0, clas.z);
   }
+  else if (camMode === 5) { // NORMAL CON ZOOM: el mismo ángulo de la normal, más cerca; se abre si tu jugador y el balón se separan
+    if (penOn) penOn = false; const bp = ballMesh.position, f = me >= 0 && m.P[me].outT <= 0 ? figs[me] : null, dx = f ? f.rx - bp.x : 0, dz = f ? f.rz - bp.z : 0, w = clamp((Math.hypot(dx, dz) - 6) / 12, 0, 1) * 0.45, ax = clamp((bp.x + dx * w) * 0.88, -21, 21), az = clamp((bp.z + dz * w) * 0.4, -5, 5), D = clamp(0.72 + Math.max(0, Math.abs(dx) / Math.max(1, camera.aspect) * 1.7 - 9) * 0.03 + Math.max(0, Math.abs(dz) - 12) * 0.02, 0.72, 1.05);
+    if (!ver.on) { ver.on = true; ver.x = ax; ver.z = az; ver.D = D; } ver.x += (ax - ver.x) * Math.min(1, dt * 4); ver.z += (az - ver.z) * Math.min(1, dt * 3); ver.D += (D - ver.D) * Math.min(1, dt * 2); const g = ver.D - goalZoom * 0.08; fov = clamp(2 * Math.atan(Math.tan(21 * Math.PI / 180) * g) * 57.2958, 18, 46);
+    camera.position.set(ver.x + rnd(), 27 + rnd(), 30 + ver.z * 0.5 + rnd()); camera.lookAt(ver.x, 0, 1 + ver.z);
+  }
+  else if (camMode === 6) { // CERCANA (la de la beta): de costado y con zoom, sigue a tu jugador y al balón; se abre si quedan lejos
+    if (penOn) penOn = false; const bp = ballMesh.position, f = me >= 0 && m.P[me].outT <= 0 ? figs[me] : null, d = f ? Math.hypot(f.rx - bp.x, f.rz - bp.z) : 0, mz = d > 16 ? 0.62 : 0.5; let ax = f ? f.rx + (bp.x - f.rx) * mz + clamp(m.P[me].vx * 0.35, -3, 3) : bp.x, az = f ? f.rz + (bp.z - f.rz) * mz : bp.z; const an = f ? Math.max(Math.abs(f.rx - bp.x) / Math.max(1, camera.aspect), Math.abs(f.rz - bp.z) * 0.55) : 0, D = 1.12 + Math.max(0, an - 6.5) * 0.085;
+    if (!ver.on) { ver.on = true; ver.x = ax; ver.z = az; ver.D = D; } const q = 1 - Math.exp(-4.5 * dt); ver.x += (ax - ver.x) * q; ver.z += (az - ver.z) * q; ver.D += (D - ver.D) * (1 - Math.exp(-2 * dt)); const g = ver.D * (1 - goalZoom * 0.12);
+    const pz = Math.min(ver.z * 0.6 + 25 * g, 23.5), py = 10.2 * Math.min(g, 1.5), dist = Math.hypot(py - 0.9, pz - ver.z * 0.85 + 0.6); fov = clamp(2 * Math.atan(5.95 * g / dist) * 57.2958, 14, 62) * (camera.aspect < 1.2 ? 1.25 : 1); camera.position.set(ver.x * 0.96 + rnd(), py + rnd(), pz + rnd()); camera.lookAt(ver.x, 0.9, ver.z * 0.85 - 0.6);
+  }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
+  if (!sceneNow() && Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   bulletK += (((m.slowT || 0) > 0 && pk < 0 && introT <= 0 && cupT <= 0 && !repCam && !evOn ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
   if (bulletK > 0.01) { // TIEMPO BALA: se acerca de costado a la chilena y vuelve suave
     const bp = ballMesh.position; bQ.copy(camera.quaternion);
