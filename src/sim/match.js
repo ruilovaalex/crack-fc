@@ -431,7 +431,7 @@ export function doPass(m, p, long, c, target, thru = false, lead = false, cross 
   if (!q || p.role === 'POR') a = noOwn(m, p, a);
   let v, vy = 0;
   if (thru && !long) { v = clamp(dd * 0.95 + 4, 8, 22); }
-  else if (!long) { v = p.human ? clamp(dd * 1.3 + 8.5, 13, 31) : clamp(dd * 1.05 + 5, 8, 26); v *= Math.sqrt((m.surf || SURF0).fric / 1.05) * TUNE.passSpeed; } // humanos: raso tenso, llega rápido al pie (en arena, más fuerte)
+  else if (!long) { v = p.human ? clamp(dd * 1.25 + 6.8, 11, 29) : clamp(dd * 1.05 + 5, 8, 26); v *= Math.sqrt((m.surf || SURF0).fric / 1.05) * TUNE.passSpeed; } // humanos: raso tenso, llega rápido al pie (en arena, más fuerte)
   else { T = clamp(0.55 + dd / 28, 0.6, 1.6); v = clamp((dd / T) * 1.04, 6, 30); vy = (GRAV * T) / 2; }
   if (holdKick && !long) { v *= 0.85; vy = 0.6; p.thrT = 0.35; } // saque con la mano: rodado
   b.vx = Math.cos(a) * v; b.vz = Math.sin(a) * v; b.vy = vy; b.spin = 0; b.top = 0; b.cross = null;
@@ -548,6 +548,8 @@ function hueco(m, p, x, z) {
   }
   return { o, li };
 }
+// ¿va por el aire? solo si está muy lejos o si de verdad hay un rival tapando el camino; lo demás, por el piso
+export const porAlto = (m, p, q, dd) => dd > 26 || (dd > 12 && hueco(m, p, q.x + q.vx * 0.5, q.z + q.vz * 0.5).li < 0.4);
 // AYUDA AL PASE (humanos): eliges hacia dónde con las flechas; el juego pone la fuerza y el tipo
 export function passPlan(m, p, ang) {
   // el compañero que mejor encaja con hacia dónde apuntas (la distancia casi no importa: si está lejos se bombea)
@@ -564,7 +566,7 @@ export function passPlan(m, p, ang) {
   }
   if (!q) return { q: null, long: false };
   const dd = hyp(q.x - p.x, q.z - p.z);
-  return { q, long: dd > 30 || (dd > 9 && hueco(m, p, q.x + q.vx * 0.5, q.z + q.vz * 0.5).li < 0.7) }; // lejos o tapado = bombeado
+  return { q, long: porAlto(m, p, q, dd) };
 }
 export function passAssist(m, p) {
   const { q, long } = passPlan(m, p, inputDir(p));

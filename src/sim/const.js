@@ -1,6 +1,6 @@
 // Constantes y utilidades compartidas por la simulación (sin DOM ni three.js).
 import { TUNE } from './tune.js';
-export const VERSION = '1.9.2';
+export const VERSION = '1.9.3';
 
 // Cancha (metros). x = largo (el equipo 0 ataca hacia +x), z = ancho.
 export const L = 28;          // medio largo

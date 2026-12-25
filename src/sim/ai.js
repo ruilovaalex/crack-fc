@@ -1,6 +1,6 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
-import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint, gkVel } from './match.js';
+import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint, gkVel, porAlto } from './match.js';
 import { TUNE, gkSkill } from './tune.js';
 import { volar, alcance } from './tiro.js';
 const smartOn = (t) => TUNE.aiSmart === 1 || (TUNE.aiSmart === 2 && t === 0) || (TUNE.aiSmart === 3 && t === 1);
@@ -117,7 +117,7 @@ function keeperThink(m, p, s) {
   if (b.owner === p.i) {
     if (b.hold && b.holdT < 0.7 + (1.1 - s) * 0.6) { p.in.x = p.in.z = 0; return; }
     const q = bestPass(m, p, s, true);
-    if (q && q.score > -1 && !(b.hold && b.holdT < 2.2 && q.d > 18 && Q.k > 0.4)) p.intent = { k: 'pass', target: q.q.i, long: q.d > 18, c: 0.5 };
+    if (q && q.score > -1 && !(b.hold && b.holdT < 2.2 && q.d > 18 && Q.k > 0.4)) p.intent = { k: 'pass', target: q.q.i, long: porAlto(m, p, q.q, q.d), c: 0.5 };
     else if (b.hold && b.holdT < 2.4) { p.in.x = p.in.z = 0; } // nadie libre: aguanta el balón y espera
     else p.intent = { k: 'shot', c: 0.7, dir: Math.atan2(-p.z * 0.3, sg) };
     return;
@@ -331,7 +331,7 @@ function withBall(m, p, s) {
     const q = m.P[w.by], sp = hyp(q.vx, q.vz), fwd = sg * q.vx > 1.5;
     if (q.stun <= 0 && (q.call > 0 || (sp > 4.5 && fwd))) {
       m.wall = null; q.call = 0;
-      p.intent = { k: 'pass', target: q.i, long: hyp(q.x - p.x, q.z - p.z) > 18, c: 0.5, lead: true };
+      p.intent = { k: 'pass', target: q.i, long: porAlto(m, p, q, hyp(q.x - p.x, q.z - p.z)), c: 0.5, lead: true };
       return;
     }
   }
@@ -339,7 +339,7 @@ function withBall(m, p, s) {
   if (caller && !(dg < 9 && front === 0)) {
     const d = hyp(caller.x - p.x, caller.z - p.z);
     caller.call = 0;
-    p.intent = { k: 'pass', target: caller.i, long: d > 16, c: 0.5, lead: hyp(caller.vx, caller.vz) > 4 };
+    p.intent = { k: 'pass', target: caller.i, long: porAlto(m, p, caller, d), c: 0.5, lead: hyp(caller.vx, caller.vz) > 4 };
     return;
   }
   // 1b) centrar desde la banda si hay compañeros en el área
@@ -373,14 +373,14 @@ function withBall(m, p, s) {
     const thr = pressured ? 0.2 : 2.4 + (dg < 16 ? 1.5 : 0);
     if (callWant || (bp.score > thr && r() < 0.35 + 0.4 * Math.min(1, s))) {
       const fwd = sg * (bp.q.x - p.x) > 4 && sg * bp.q.x < L - 8 && bp.q.role !== 'DEF';
-      p.intent = { k: 'pass', target: bp.q.i, long: bp.d > 18, c: 0.5, thru: fwd && r() < (TUNE.xThru && smartOn(p.t) ? 0.3 + 0.2 * Math.min(1, s) : 0.1 + 0.15 * Math.min(1, s)) };
+      p.intent = { k: 'pass', target: bp.q.i, long: porAlto(m, p, bp.q, bp.d), c: 0.5, thru: fwd && r() < (TUNE.xThru && smartOn(p.t) ? 0.3 + 0.2 * Math.min(1, s) : 0.1 + 0.15 * Math.min(1, s)) };
       return;
     }
   }
   // 2b) (IA con noción) rodeado por 2 o más: soltarla al mejor compañero libre antes de perderla
   if (smartOn(p.t) && !TUNE.noPas && front >= 2 && od < 3.2) {
     const bp2 = bestPass(m, p, s, false);
-    if (bp2 && bp2.score > -0.8) { p.intent = { k: 'pass', target: bp2.q.i, long: bp2.d > 18, c: 0.5 }; return; }
+    if (bp2 && bp2.score > -0.8) { p.intent = { k: 'pass', target: bp2.q.i, long: porAlto(m, p, bp2.q, bp2.d), c: 0.5 }; return; }
   }
   // 3) regatear hacia la portería
   let dx = gx - p.x, dz = clamp(p.z * 0.5, -6, 6) - p.z;

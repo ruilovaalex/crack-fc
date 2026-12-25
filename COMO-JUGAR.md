@@ -242,3 +242,8 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros, balón suelto:** si el balón viene rodando solo hacia el área, lo esperan y lo toman con las manos.
 - El nivel del arquero se nota más: el malo reacciona tarde y el bueno llega.
 - Todos los amigos necesitan la 1.9.2 para jugar juntos.
+
+### Versión 1.9.3: pases más suaves y por el piso
+- **Fuerza:** tus pases rasos salen un poco más suaves (cerca de 13 % menos) y son más fáciles de controlar.
+- **Por el piso:** los compañeros, los rivales y los arqueros ya no elevan todo pase largo. Solo lo elevan si un rival tapa el camino o si el compañero está muy lejos (más de 26 m). Los centros siguen igual.
+- Todos los amigos necesitan la 1.9.3 para jugar juntos.
