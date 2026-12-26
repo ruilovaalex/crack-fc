@@ -247,3 +247,9 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Fuerza:** tus pases rasos salen un poco más suaves (cerca de 13 % menos) y son más fáciles de controlar.
 - **Por el piso:** los compañeros, los rivales y los arqueros ya no elevan todo pase largo. Solo lo elevan si un rival tapa el camino o si el compañero está muy lejos (más de 26 m). Los centros siguen igual.
 - Todos los amigos necesitan la 1.9.3 para jugar juntos.
+
+### Versión 1.9.4: espacio al arquero
+- **Saque de arco y balón en las manos:** los rivales esperan fuera del área. Si estás adentro, tu jugador sale solo; si estás afuera, no pasa de la línea.
+- El área se abre cuando el balón sale de ella, cuando lo toca otro jugador o poco después de que el arquero lo suelta.
+- **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
+- Todos los amigos necesitan la 1.9.4 para jugar juntos.

@@ -1,4 +1,5 @@
 // Inteligencia de los bots. Nivel 1..10 (p.lv): reacción, puntería, decisiones y agresividad.
+import { estorba } from './saque.js';
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
 import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint, gkVel, porAlto } from './match.js';
 import { TUNE, gkSkill } from './tune.js';
@@ -115,7 +116,8 @@ function keeperThink(m, p, s) {
   const b = m.ball, r = m.rng, sg = sgOf(p.t), ox = ownX(p.t), A = p.ai, Q = gkSkill(p.lv);
   A.t = 0.05 + r() * 0.03; // mira la jugada seguido; lo que cambia con el nivel es cuánto tarda en reaccionar y cuánto se equivoca
   if (b.owner === p.i) {
-    if (b.hold && b.holdT < 0.7 + (1.1 - s) * 0.6) { p.in.x = p.in.z = 0; return; }
+    if (b.hold && (b.holdT < 0.7 + (1.1 - s) * 0.6 || (b.holdT < 3 && m.P.some((q) => estorba(m, q))))) { // espera a que los rivales salgan del área
+      p.in.x = p.in.z = 0; return; }
     const q = bestPass(m, p, s, true);
     if (q && q.score > -1 && !(b.hold && b.holdT < 2.2 && q.d > 18 && Q.k > 0.4)) p.intent = { k: 'pass', target: q.q.i, long: porAlto(m, p, q.q, q.d), c: 0.5 };
     else if (b.hold && b.holdT < 2.4) { p.in.x = p.in.z = 0; } // nadie libre: aguanta el balón y espera
@@ -304,11 +306,11 @@ function bestPass(m, p, s, keeper) {
       if (o.t === p.t) continue;
       open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
       const ox = o.x - p.x, oz = o.z - p.z, pr = (ox * dx + oz * dz) / (d * d);
-      if (pr > 0.05 && pr < 1) { const px = p.x + dx * pr - o.x, pz = p.z + dz * pr - o.z; if (hyp(px, pz) < 1.4) blocked++; }
+      if (pr > 0.05 && pr < 1) { const px = p.x + dx * pr - o.x, pz = p.z + dz * pr - o.z; const h = hyp(px, pz); if (h < 1.4) blocked++; if (keeper && h < 3 && pr * d < 14) blocked += 2; } // el arquero no saca por donde un rival puede cortarla
     }
     const progress = sg * (q.x - p.x);
     const sty = styleOf(m, p.t), styB = sty === 'toque corto' ? (d > 16 ? -1.5 : 0.6) : sty === 'pelotazo' ? (d > 18 ? 1.6 : -0.3) : sty === 'contraataque' ? progress * 0.06 : 0;
-    const score = styB + progress * 0.15 + Math.min(open, 6) * 0.4 - blocked * (d > 18 ? 0.6 : 2) - d * 0.03 + (q.human ? 1.2 : 0) + (q.call > 0 ? 3 : 0) + (m.rng() - 0.5) * (1.2 - Math.min(1, s));
+    const score = styB + progress * 0.15 + Math.min(open, 6) * 0.4 - blocked * (d > 18 && !keeper ? 0.6 : 2) - d * 0.03 + (q.human ? 1.2 : 0) + (q.call > 0 ? 3 : 0) + (m.rng() - 0.5) * (1.2 - Math.min(1, s));
     if (!best || score > best.score) best = { q, score, d };
   }
   return best;

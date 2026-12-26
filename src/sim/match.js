@@ -5,6 +5,7 @@ import {
 import { botThink } from './ai.js';
 import { volar, apuntar, frenaRed, cruce, vuelco, alza, alcance, ATRAS } from './tiro.js';
 import { TUNE, gkSkill } from './tune.js';
+import { cierra, estorba, salida, frenaBorde } from './saque.js';
 import { drillInit, drillSet, drillGo, drillGoal, drillStep } from './drill.js';
 import { tandaInit, tandaGo, tandaStep, tandaGoal, tandaOn } from './tanda.js';
 
@@ -1060,6 +1061,7 @@ function updPlayer(m, p, dt) {
   else if (play && p.human && !m.fk && b.owner >= 0 && m.P[b.owner].t !== p.t && p.role !== 'POR' && !p.in.sp) { // CONTENER: cerca del rival y retrocediendo o quieto, no le das la espalda
     const c = m.P[b.owner], dx = c.x - p.x, dz = c.z - p.z, d = hyp(dx, dz); if (d < 4.5 && (mm < 0.1 || (ix * dx + iz * dz) / d < 0.1)) p.faceTo = Math.atan2(dz, dx);
   }
+  if (play && estorba(m, p)) { [ix, iz] = salida(m, p); mm = 1; walkTo = true; p.chg = 0; p.chgT = 0; p.intent = null; p.slQ = 0; } // muy cerca del arquero que va a sacar: sale solo
   if (walkTo || fighting || (m.fk && m.fk.setup > 0)) { /* reposición: sin ayudas */ }
   else if (play && b.owner < 0 && b.passTo === p.i && (!p.human || mm < 0.2) && p.stun <= 0) {
     const [tx, tz] = meetPoint(b, p);
@@ -1134,8 +1136,10 @@ function updPlayer(m, p, dt) {
   else if (p.spinT > 0) { const dx = mm > 0.1 ? ix : Math.cos(p.f), dz = mm > 0.1 ? iz : Math.sin(p.f); const n = hyp(dx, dz) || 1; tvx = (dx / n) * 7.6; tvz = (dz / n) * 7.6; acc = 70; }
   if (acc === 60) steer(p, tvx, tvz, dt, { pace: p.at.pace, drib: p.at.drib, carrier: b.owner === p.i, human: p.human, stam: p.stam, jockey: p.jockey }); // carrera normal: con inercia
   else if (acc > 0) { const ex = tvx - p.vx, ez = tvz - p.vz, el = hyp(ex, ez); if (el > 0) { const s = Math.min(el, acc * dt) / el; p.vx += ex * s; p.vz += ez * s; } }
+  const x0 = p.x, z0 = p.z;
   p.x = clamp(p.x + p.vx * dt, -(L + 0.3), L + 0.3);
   p.z = clamp(p.z + p.vz * dt, -(WD - 0.2), WD - 0.2);
+  if (play) frenaBorde(m, p.t, p, x0, z0);
   if (Math.abs(p.x) > L - 0.3 && Math.abs(p.z) < GW + 0.5) p.x = clamp(p.x, -(L - 0.3), L - 0.3);
   if (b.hold && b.owner === p.i) { // el portero no sale del área con el balón en las manos
     const gx = ownX(p.t);
@@ -1761,6 +1765,7 @@ export function step(m, dt) {
     const n = m.P.length, rev = m.tick & 1;
     for (let k = 0; k < n; k++) { const i = rev ? n - 1 - ((k + 5) % n) : k; applyIntent(m, m.P[i]); }
   }
+  const c0 = m.cerr; cierra(m, dt, play); if (m.cerr >= 0 && c0 !== m.cerr && !m.out && m.P.some((p) => p.human && estorba(m, p))) emit(m, { k: 'msg', s: '🧤 ¡DALE ESPACIO AL ARQUERO!', t: m.cerr });
   for (const p of m.P) updPlayer(m, p, dt);
   collide(m);
   benchOut(m, dt);
@@ -1821,7 +1826,7 @@ export function snapshot(m) {
     b: [r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner, b.hold ? 1 : 0],
     p: m.P.map((p) => [r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.f), p.anim, r2(p.stam), r2(p.chgT), p.chg, r2(p.cd.fake), r2(p.cd.elas), r2(p.cd.spin), r2(p.cd.slide), r2(p.spinT), r2(p.diveT), p.call > 0 ? 1 : 0, p.human ? 1 : 0, p.ctl, r2(p.y || 0), p.celeb | 0, Math.ceil(p.outT || 0)]),
     gs: m.ph === PH.GOAL ? m.gs : 0, ev: m.ev, res: m.result, pens: m.pens, pk: m.fk && m.fk.pen ? m.fk.i : -1,
-    dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, INV_K.indexOf(m.dog.kind), r2(m.dog.x0)] : 0, vr: m.varT > 0 ? r2(m.varT) : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0, ou: m.out ? m.out.i : -1,
+    dg: m.dog ? [r2(m.dog.x), r2(m.dog.z), r2(m.dog.t), m.dog.dir, INV_K.indexOf(m.dog.kind), r2(m.dog.x0)] : 0, vr: m.varT > 0 ? r2(m.varT) : 0, fs: m.fk && m.fk.setup > 0 ? 1 : 0, ou: m.out ? m.out.i : -1, ce: m.cerr ?? -1,
     bs: [r2(b.spin || 0), r2(b.top || 0)], sl: r2(m.slowT || 0),
     rs: m.ph === PH.HALF ? m.P.map((p) => [p.rec.g, p.rec.a, p.rec.sh, p.rec.pc, p.rec.ps, p.rec.tk, p.rec.sv]) : 0, // números en el medio tiempo
     gfx: m.gf ? [m.gf.i, r2(m.gf.t)] : 0, fg: m.fight ? [m.fight.a, m.fight.b, r2(m.fight.t)] : 0, wt: m.wet ? 1 : 0,
@@ -1838,7 +1843,7 @@ export function applySnapshot(m, s) {
     p.x = a[0]; p.z = a[1]; p.vx = a[2]; p.vz = a[3]; p.f = a[4]; p.anim = a[5]; p.stam = a[6]; p.chgT = a[7]; p.chg = a[8];
     p.cd.fake = a[9]; p.cd.elas = a[10]; p.cd.spin = a[11]; p.cd.slide = a[12]; p.spinT = a[13]; p.diveT = a[14]; p.call = a[15] ? 1 : 0; p.human = !!a[16]; p.ctl = a[17]; p.y = Number.isFinite(a[18]) ? clamp(a[18], 0, 4) : 0; if (Number.isInteger(a[19])) p.celeb = clamp(a[19], 0, 30); p.outT = Number.isFinite(a[20]) ? clamp(a[20], 0, 30) : 0;
   });
-  m.gs = typeof s.gs === 'string' ? s.gs : null; m.pkView = s.pk ?? -1; m.fkSetup = !!s.fs; m.outI = s.ou ?? -1;
+  m.gs = typeof s.gs === 'string' ? s.gs : null; m.pkView = s.pk ?? -1; m.fkSetup = !!s.fs; m.outI = s.ou ?? -1; m.cerr = s.ce === 0 || s.ce === 1 ? s.ce : -1;
   if (Array.isArray(s.bs)) { b.spin = +s.bs[0] || 0; b.top = +s.bs[1] || 0; }
   m.slowT = Number.isFinite(s.sl) ? clamp(s.sl, 0, 2) : 0;
   m.dog = Array.isArray(s.dg) ? { x: +s.dg[0] || 0, z: +s.dg[1] || 0, t: +s.dg[2] || 0, dir: s.dg[3] === -1 ? -1 : 1, x0: +s.dg[5] || 0, kind: INV_K[s.dg[4] | 0] || 'dog', dur: INV_DUR[INV_K[s.dg[4] | 0] || 'dog'] } : null; m.varT = Number.isFinite(s.vr) ? clamp(s.vr, 0, 5) : 0;
