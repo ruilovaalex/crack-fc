@@ -262,6 +262,11 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.9.7: peinados nuevos
+- **Peinados:** los 14 del editor están rehechos con mechones de verdad: nacen con la forma natural de la frente, dejan libre o tapan bien la oreja y terminan en puntas irregulares. Los nombres y el orden son los mismos, así que tu jugador conserva el que eligió.
+- **Degradados:** en Volumen, Cresta y Rapado el pelo se desvanece hacia los lados.
+- **Rendimiento:** cada jugador se sigue dibujando de una sola vez y con la misma textura; ningún peinado pasa de 600 triángulos.
+
 ### Versión 1.9.6: regates con peso y rivales que pican
 - **Regates:** cada uno tiene su movimiento. En la bicicleta el pie rodea el balón y el cuerpo cae hacia ese lado; en la elástica el mismo pie saca el balón y lo devuelve; en la ruleta gira de verdad pisándolo; en el freno lo mata con la suela y arranca.
 - **Rivales:** el que se come el engaño carga la pierna del lado equivocado, tarda en voltearse y se recompone. En el caño cierra las rodillas tarde, en el sombrerito la mira pasar y en la ruleta mete la pierna y no encuentra nada. Pica más si defiende mal o está muy cerca.

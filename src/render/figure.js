@@ -2,6 +2,9 @@
 // (como en esa época) y una malla por articulación. Los pivotes (cadera, rodilla, hombro, codo, cabeza) los mueve animFig en render.js.
 import * as THREE from '../../vendor/three.module.js';
 import { drawBadge } from '../career/crest.js';
+import { nace, azar } from './pelo-base.js';
+import { CORTOS } from './pelo-corto.js';
+import { LARGOS } from './pelo-largo.js';
 export const HAIR_NAMES = ['Rapado', 'Corto', 'Raya', 'Volumen', 'Flequillo', 'Bob', 'Melena', 'Largo', 'Cola', 'Cresta', 'Afro', 'Rastas', 'Moño', 'Trenzas'];
 export const PATTERNS = ['liso', 'aros', 'rayas', 'mitades', 'franja', 'hombros'];
 const fc = new Map(); export function flat(c) { if (!fc.has(c)) fc.set(c, new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.85 })); return fc.get(c); }
@@ -85,14 +88,16 @@ function paint(o, look) {
   reg('hand', (W, H) => { const c = o.keeper || GL[look.glove | 0] ? (o.gloveC || GL[look.glove | 0] || '#f4f4f4') : skin; fill(c, W, H); sides(W, H, 0.25); x.strokeStyle = S(0.6); x.lineWidth = 3; for (const u of [0, 0.5]) for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo((u + 0.4 + i * 0.07) % 1 * W, H * 0.55); x.lineTo((u + 0.4 + i * 0.07) % 1 * W, H); x.stroke(); } soft(W * 0.5, H * 0.5, 40, 6, S(0.35)); soft(W, H * 0.5, 40, 6, S(0.35)); soft(0, H * 0.5, 40, 6, S(0.35)); });
   reg('boot', (W, H) => { const c = SHOE[look.shoe | 0] || look.boots || '#111'; fill(c, W, H); soft(W * 0.25, H * 0.3, 26, 30, L(0.35)); soft(W * 0.75, H * 0.6, 40, 50, S(0.35)); x.strokeStyle = '#fff'; x.lineWidth = 4; for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(W * 0.2, H * (0.22 + i * 0.12)); x.lineTo(W * 0.3, H * (0.25 + i * 0.12)); x.stroke(); } x.lineWidth = 7; x.strokeStyle = look.stripe || '#fff'; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W * (0.25 + s * 0.27), H * 0.3); x.quadraticCurveTo(W * (0.25 + s * 0.2), H * 0.95, W * (0.25 + s * 0.09), H * 0.62); x.stroke(); } x.fillStyle = S(0.35); x.fillRect(0, H * 0.9, W, H); });
   // ---- pelo: mechones pintados
-  reg('hair', (W, H) => { fill(hc, W, H); for (let i = 0; i < 90; i++) { x.strokeStyle = i % 3 ? 'rgba(0,0,0,.2)' : 'rgba(255,225,190,.13)'; x.lineWidth = 1 + i % 3; const a = (i * 47) % W, b = (i * 29) % H; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 5, b + 16, a - 3, b + 34); x.stroke(); } });
+  reg('hair', (W, H) => { const R = hairKind(look) === 'rizos', oro = new THREE.Color(hc).getHSL({}).l > 0.45; fill(hc, W, H); const osc = (a) => `rgba(${oro ? '70,35,10' : '0,0,0'},${a})`, cla = (a) => `rgba(255,232,200,${a})`;
+    if (R) { for (let i = 0; i < 420; i++) { const a = azar(i, 1) * W, b = azar(i, 2) * H, r = 1.6 + i % 3 * 0.8; x.lineWidth = 1.3; x.strokeStyle = i % 2 ? osc(0.34) : cla(0.13); x.beginPath(); x.arc(a, b, r, i, i + 2.6); x.stroke(); } return; }
+    for (let i = 0; i < 70; i++) { const a = (i * 47.3) % W, d = (i * 13) % 7 - 3; x.lineWidth = 0.8 + i % 3 * 0.7; x.strokeStyle = i % 5 < 3 ? osc(0.1 + i % 4 * 0.05) : cla(0.05 + i % 3 * 0.03); x.beginPath(); x.moveTo(a, 0); x.bezierCurveTo(a + d, H * 0.3, a - d, H * 0.7, a + d * 0.5, H); x.stroke(); } // hebras a lo largo
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, osc(0.3)); g.addColorStop(0.22, osc(0)); g.addColorStop(0.34, cla(0)); g.addColorStop(0.46, cla(0.15)); g.addColorStop(0.6, cla(0)); g.addColorStop(0.75, osc(0)); g.addColorStop(1, osc(0.28)); x.fillStyle = g; x.fillRect(0, 0, W, H); }); // raíz oscura y brillo al medio
   // ---- cara pintada
   reg('head', (W, H) => {
     const V = (y) => (HY0 - y) / HH * H, cx = W * 0.25, dark = mix(skin, '#1c0a08', 0.62), mid = mix(skin, '#5a1f14', 0.45);
     fill(skin, W, H); const hk = hairKind(look);
-    if (hk !== 'rapado') for (const s of [-1, 1]) soft(cx + s * W * 0.235, V(0.075), W * 0.115, 50, new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.95)')); // degradado en las sienes
-    if (hk !== 'rapado') { x.fillStyle = hc; x.fillRect(W * 0.5, 0, W * 0.5, V(-0.015)); soft(W * 0.75, V(-0.02), W * 0.26, 26, new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.9)')); }
-    else { x.globalAlpha = 0.5; x.fillStyle = hc; x.fillRect(W * 0.5, 0, W * 0.5, V(0.0)); x.globalAlpha = 1; } if (hk === 'rapado') soft(cx, 0, W * 0.8, V(0.075), new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ',.4)'));
+    { const hb = new THREE.Color(hc).getStyle().replace('rgb(', 'rgba(').replace(')', ','), [arr, ab] = CUERO[hk] || [0.95, 0.62], n = 128; // pelo pintado en el cuero: sigue el nacimiento y se desvanece en el borde
+      for (let i = 0; i < n; i++) { const yb = V(nace((i + 0.5) / n * TAU)) + (i * 7 % 5) * 0.8, g = x.createLinearGradient(0, yb - 62, 0, yb + 7); g.addColorStop(0, hb + arr + ')'); g.addColorStop(0.8, hb + ab + ')'); g.addColorStop(1, hb + '0)'); x.fillStyle = g; x.fillRect(i * W / n, 0, W / n + 0.4, yb + 7); } }
     if (look.fem || look.kid) { // rostro de mujer o de niño: ojos grandes, ceja fina, sin sombras duras
       const K = !!look.kid, eyY = K ? 0.0 : 0.016, mY = K ? -0.074 : -0.084; soft(cx, V(-0.155), W * 0.22, 26, S(0.3));
       for (const s of [-1, 1]) {
@@ -149,6 +154,7 @@ function paint(o, look) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t;
 }
 const SHOE = [null, '#f5c542', '#d9dee5', '#39ff14', '#ff2fb0', '#ff5a1f', '#7dd3fc'], BAND = [null, '#e11d48', '#2563eb', '#facc15', '#111111', '#f5c542'], GL = [null, '#111111', '#f8fafc', '#dc2626', '#f5c542'], WR = [null, '#f8fafc', '#111111', '#facc15'];
+const CUERO = { rapado: [0.7, 0.55], trenzas: [0.45, 0.35], cresta: [0.8, 0.3], puntas: [0.95, 0.55], corto: [0.95, 0.75], mono: [0.95, 0.5] }; // cuánto se ve el pelo pintado arriba y en el borde
 const hairKind = (l) => typeof l.hair === 'string' ? l.hair : ['rapado', 'corto', 'raya', 'puntas', 'flequillo', 'bob', 'melena', 'largo', 'cola', 'cresta', 'rizos', 'rastas', 'mono', 'trenzas'][Math.max(0, Math.round(l.hair ?? 1)) % 14];
 
 /* ---------- cabeza ---------- */
@@ -161,51 +167,14 @@ let HR = HR0;
 const setFace = (k) => { HR = !k ? HR0 : HR0.map((r) => { const q = r.slice(), y = r[0], jaw = sst(0.02, -0.13, y), mid = 1 - Math.min(1, Math.abs(y + 0.05) / 0.12); const w = k === 1 ? 1 + 0.1 * mid + 0.12 * jaw : k === 2 ? 1 + 0.03 * mid + 0.2 * jaw : k === 3 ? 0.95 - 0.03 * jaw : 0.98 - 0.17 * jaw; q[3] *= w; q[1] *= k === 1 ? 1 + 0.03 * mid : 1; if (k === 2 && jaw > 0.3) q[6] = 3.2; return q; }); };
 const hUV = (p) => { let a = Math.atan2(p[0], p[2]); if (a < 0) a += TAU; return [a / TAU, (HY0 - p[1]) / HH]; };
 const hAt = (a, y, off) => { let i = 0; while (i < HR.length - 2 && HR[i + 1][0] > y) i++; const A0 = HR[i], B = HR[i + 1], t = Math.min(1, Math.max(0, (A0[0] - y) / (A0[0] - B[0]))), R = [0, 1, 2, 3, 4, 5, 6].map((k) => { const d = k === 6 ? 2 : 0; return (A0[k] ?? d) * (1 - t) + (B[k] ?? d) * t; }), p = ringPt(R, a), l = Math.hypot(p[0], p[2]) || 1; return [p[0] * (1 + off / l), y, p[2] * (1 + off / l)]; };
-function hairCap(line, vol, seg = 16, rows = 4) { // casco de pelo que nace en la línea del pelo (con grosor)
-  const P = [], U = [], pt = (r, i) => { const a = (i % seg) / seg * TAU, y0 = line(a); if (r > rows) return hAt(a, y0 - 0.004, -0.008); const t = r / rows, y = 0.15 * (1 - t) + y0 * t, o = vol(a, t, i % seg), p = hAt(a, y, r ? o : -0.02); p[1] += o * (1 - t) ** 0.7; return p; };
-  const tri = (...c) => { for (const [r, i] of c) { P.push(...pt(r, i)); U.push(i / seg * 2 % 1.0001, Math.min(1, r / (rows + 1))); } };
-  for (let r = 0; r <= rows; r++) for (let i = 0; i < seg; i++) { tri([r, i], [r + 1, i], [r, i + 1]); tri([r, i + 1], [r + 1, i], [r + 1, i + 1]); }
-  const c = [-0.01, 0.152 + vol(0, 0, 0), 0]; for (let i = 0; i < seg; i++) { P.push(...c, ...pt(0, i), ...pt(0, i + 1)); U.push(0.5, 0.5, 0.2, 0.9, 0.8, 0.9); }
-  return mk(P, U);
-}
 function headParts(add, look) {
   { const g = loft(HR, 22), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setY(i, (HY0 - p.getY(i)) / HH); add(g, 'head'); }
   { const [nk, nw, ny] = [[0.158, 0.026, -0.026], [0.146, 0.021, -0.024], [0.16, 0.036, -0.03], [0.176, 0.024, -0.036], [0.164, 0.024, -0.016], [0.137, 0.017, -0.022], [0.14, 0.017, -0.024]][look.kid ? 5 : look.fem ? 6 : look.nose | 0] || [0.158, 0.026, -0.026]; const T = look.kid ? [0.12, 0.004, 0] : look.fem ? [0.118, 0.026, 0] : look.nose === 3 ? [0.128, 0.03, 0] : [0.12, 0.034, 0], K = [nk, ny, 0], B = [0.112, -0.046, 0], l = [0.108, -0.034, nw], r = [0.108, -0.034, -nw], a = [0.113, 0.03, 0.011], b = [0.113, 0.03, -0.011]; const P = [], U = []; for (const t of [[a, l, K], [a, K, T], [b, K, r], [b, T, K], [K, l, B], [K, B, r]]) for (const v of t) { P.push(...v); const w = hUV(v); U.push(w[0], w[1]); } add(mk(P, U), 'head'); }
   for (const s of [-1, 1]) add(loft([[0.034, 0.012, 0.016, 0.006, 0, s * 0.01], [0.022, 0.018, 0.024, 0.012, 0, s * 0.012], [-0.018, 0.012, 0.018, 0.011, 0.004, s * 0.004], [-0.034, 0.006, 0.008, 0.005, 0.008]], 5), 'skin', -0.004, 0.0, s * 0.108, 0, s * 0.3);
-  const k = hairKind(look), front = (a) => Math.max(0, Math.sin(a)), back = (a) => Math.max(0, -Math.sin(a)), side = (a) => Math.abs(Math.cos(a));
-  const line = (hi, sd, bk) => (a) => front(a) ** 0.7 * hi + back(a) * bk + side(a) ** 3 * sd * (1 - 0.0 * a), jag = (i) => (i * 7 % 5) * 0.003;
-  const spikes = (list) => list.forEach(([x, y, z, h, rz, rx, r = 0.03]) => add(prim(new THREE.ConeGeometry(r, h, 7)), 'hair', x, y, z, rz, 0, rx));
-  if (k === 'corto' || k === 'fade') { add(hairCap(line(0.085, 0.06, -0.035), (a, t, i) => 0.026 * (1 - t * 0.55) + jag(i) + 0.014 * front(a) * (1 - t)), 'hair'); spikes([[0.1, 0.135, 0.04, 0.06, -0.9, 0.3], [0.108, 0.137, 0, 0.065, -0.95, 0], [0.1, 0.135, -0.04, 0.06, -0.9, -0.3]]); }
-  if (k === 'trenzas') { add(hairCap(line(0.09, 0.055, -0.05), (a, t, i) => (i % 2 ? 0.004 : 0.02), 28, 5), 'hair'); for (let i = 0; i < 6; i++) { const a = Math.PI * (1.2 + i * 0.12), p = hAt(a, -0.05, 0.012); add(loft([[0.03, 0.013, 0.013, 0.013], [-0.06, 0.012, 0.012, 0.012], [-0.12, 0.003, 0.003, 0.003]], 5), 'hair', p[0], p[1], p[2]); } }
-  if (k === 'mono') { add(hairCap(line(0.09, 0.03, -0.06), (a, t, i) => 0.012 + 0.006 * front(a) * (1 - t)), 'hair'); add(prim(new THREE.IcosahedronGeometry(0.058, 1)), 'hair', -0.09, 0.165, 0); add(prim(new THREE.TorusGeometry(0.034, 0.011, 4, 8)), 'tie', -0.066, 0.142, 0, 0.9, Math.PI / 2, 0); }
+  { const k = hairKind(look), F = CORTOS[k] || LARGOS[k]; if (F) F({ hAt, look, pon: (g, r = 'hair', ...q) => add(g, r, ...q) }); }
   if (look.beard === 4) for (let i = 0; i < 7; i++) { const a = Math.PI * (0.2 + i * 0.1), p = hAt(a, -0.13, 0.004), c = 1 - Math.abs(i - 3) / 3.6; add(loft([[0.045, 0.02, 0.02, 0.026], [0, 0.026, 0.026, 0.032], [-0.05 - 0.05 * c, 0.016, 0.016, 0.02], [-0.075 - 0.075 * c, 0.003, 0.003, 0.003]], 5), 'hair', p[0] * 0.92, -0.125, p[2] * 0.92); }
   if (look.beard === 5) add(loft([[0.02, 0.014, 0.014, 0.03], [-0.02, 0.02, 0.018, 0.03], [-0.07, 0.002, 0.002, 0.003]], 6), 'hair', 0.1, -0.135, 0);
-  const strand = (a, y, off, L, w, out = 0, seg = 4) => { const p = hAt(a, y, off), dx = Math.sin(a), dz = Math.cos(a); add(loft([[0.05, w * 0.8, w * 0.8, w], [0, w, w, w * 1.15, dx * out * 0.2, dz * out * 0.2], [-L * 0.65, w * 0.85, w * 0.85, w, dx * out * 0.7, dz * out * 0.7], [-L, w * 0.15, w * 0.15, w * 0.2, dx * out, dz * out]], seg), 'hair', p[0], y, p[2]); };
-  if (k === 'raya') { // raya al costado: un lado bajito y el otro peinado con volumen
-    add(hairCap(line(0.088, 0.062, -0.03), (a, t, i) => { const c = Math.cos(a); return 0.012 + (c < 0.35 ? 0.03 : 0.004) * (1 - t * 0.6) + 0.012 * front(a) * (1 - t) * (c < 0.35 ? 1 : 0); }, 20, 5), 'hair');
-    for (let i = 0; i < 4; i++) add(loft([[0.075, 0.012, 0.012, 0.016], [0.01, 0.024, 0.024, 0.03], [-0.07, 0.008, 0.008, 0.012]], 5), 'hair', 0.092 - i * 0.034, 0.142 + (i ? 0.012 : 0), -0.02, 0.25, 0, -1.25);
-  }
-  if (k === 'flequillo') { // cerquillo recto sobre la frente
-    add(hairCap(line(0.066, 0.02, -0.06), (a, t, i) => 0.02 + 0.01 * (1 - t) + jag(i) * 0.5, 18), 'hair');
-    for (let i = 0; i < 7; i++) strand(Math.PI * (0.29 + i * 0.07), 0.085, 0.012, 0.045 + (i % 2) * 0.008, 0.019, 0.004);
-  }
-  if (k === 'bob') { // redondo hasta la mandíbula, tapa las orejas
-    add(hairCap(line(0.082, 0.0, -0.09), (a, t, i) => 0.026 + 0.012 * side(a), 18), 'hair');
-    for (let i = 0; i < 11; i++) strand(Math.PI * (0.93 + i * 0.114), 0.012, 0.004, 0.135, 0.034, -0.008, 5);
-  }
-  if (k === 'largo') { // hasta media espalda
-    add(hairCap(line(0.09, 0.02, -0.1), (a, t, i) => 0.018 + 0.016 * back(a) + 0.008 * front(a) * (1 - t), 18), 'hair');
-    for (let i = 0; i < 9; i++) { const b = Math.abs(i - 4); strand(Math.PI * (1.04 + i * 0.115), -0.02, 0.02, 0.42 - b * 0.045, 0.034, 0.03 + (4 - b) * 0.012, 5); }
-  }
-  if (look.fem) { const L3 = k === 'largo' ? 0.36 : k === 'melena' ? 0.26 : k === 'cola' ? 0.13 : 0; if (L3) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) strand(Math.PI * (s > 0 ? 0.15 - i * 0.11 : 0.85 + i * 0.11), 0.05 - i * 0.012, 0.012, L3 + 0.05 * i * (k === 'cola' ? 0 : 1), k === 'cola' ? 0.017 : 0.028, 0.014, 5); }
-  if (k === 'puntas') { add(hairCap(line(0.088, 0.07, 0.05), (a, t, i) => 0.012 + 0.014 * (1 - t) + jag(i) * 0.6), 'hair'); const l = []; for (let i = 0; i < 5; i++) for (let j = -1; j <= 1; j++) l.push([0.09 - i * 0.045 + (j ? -0.012 : 0), 0.19 - Math.abs(j) * 0.028 - (i === 4 ? 0.035 : i ? 0 : 0.012), j * 0.056, 0.085, -0.95 + i * 0.36, j * 0.6, 0.04]); spikes(l); }
-  if (k === 'cresta') { const l = []; for (let i = 0; i < 6; i++) l.push([0.095 - i * 0.042, 0.178 - (i > 3 ? (i - 3) * 0.03 : 0) - (i ? 0 : 0.02), 0, 0.15, -0.6 + i * 0.32, 0, 0.042]); spikes(l); add(hairCap((a) => 0.115, (a, t, i) => 0.012), 'hair'); }
-  if (k === 'rizos') { add(hairCap(line(0.08, 0.02, -0.03), (a, t, i) => 0.035 + jag(i), 14), 'hair'); for (let i = 0; i < 34; i++) { const t = (i + 0.5) / 34, y = 0.19 - t * 0.19, a = i * 2.4; if (Math.sin(a) > 0.1 && y < 0.105) continue; const p = hAt(a, Math.min(0.15, y), 0.036); add(prim(new THREE.IcosahedronGeometry(0.042, 0)), 'hair', p[0] * (y > 0.15 ? 0.7 : 1), y, p[2] * (y > 0.15 ? 0.7 : 1), a, a); } }
-  if (k === 'cola' || k === 'melena') { add(hairCap(line(0.09, 0.03, k === 'cola' ? -0.05 : -0.1), (a, t, i) => 0.014 + (k === 'melena' ? 0.02 * back(a) : 0) + 0.006 * front(a) * (1 - t)), 'hair');
-    if (k === 'cola') { add(loft([[0.04, 0.014, 0.014, 0.014], [0, 0.04, 0.04, 0.042, -0.02], [-0.08, 0.044, 0.044, 0.046, -0.035], [-0.17, 0.028, 0.028, 0.03, -0.03], [-0.25, 0.004, 0.004, 0.004, -0.005]], 6), 'hair', -0.155, 0.085, 0, -0.3); add(prim(new THREE.TorusGeometry(0.024, 0.011, 4, 6)), 'tie', -0.146, 0.1, 0, 0, Math.PI / 2); }
-    else for (let i = 0; i < 7; i++) { const a = Math.PI * (1.08 + i * 0.14), p = hAt(a, -0.03, 0.02); add(loft([[0.08, 0.03, 0.03, 0.034], [0, 0.03, 0.03, 0.036], [-0.12, 0.022, 0.022, 0.026], [-0.18, 0.003, 0.003, 0.003]], 4), 'hair', p[0], p[1] - 0.02, p[2]); } }
-  if (k === 'rastas') { add(hairCap(line(0.09, 0.04, 0), (a, t, i) => 0.024 + jag(i)), 'hair'); for (let i = 0; i < 11; i++) { const a = Math.PI * (0.94 + i * 0.112), p = hAt(a, 0.02, 0.026); add(loft([[0.05, 0.016, 0.016, 0.016], [-0.12, 0.017, 0.017, 0.017], [-0.2 - (i % 3) * 0.02, 0.006, 0.006, 0.006]], 5), 'hair', p[0], p[1], p[2], 0.12 * Math.sin(a), 0, -0.14 * Math.cos(a)); } }
-  if (look.band || look.acc === 1) add(loft([0.096, 0.066].map((y) => { const p = hAt(Math.PI / 2, y, 0.008)[0], q = -hAt(Math.PI * 1.5, y, 0.03)[0], w = hAt(0, y, 0.02)[2]; return [y, p, q, w, 0, 0, 2.3]; }), 16, false, false), 'band');
+  if (look.band || look.acc === 1) add(loft([0.096, 0.066].map((y) => { const p = hAt(Math.PI / 2, y, 0.008)[0], q = -hAt(Math.PI * 1.5, y, hairKind(look) === 'flequillo' ? 0.012 : 0.03)[0], w = hAt(0, y, 0.02)[2]; return [y, p, q, w, 0, 0, 2.3]; }), 16, false, false), 'band');
   if (look.acc === 2) { for (const s of [-1, 1]) add(prim(new THREE.BoxGeometry(0.016, 0.036, 0.062)), 'dark', 0.128, 0.012, s * 0.04); add(prim(new THREE.BoxGeometry(0.012, 0.009, 0.03)), 'dark', 0.13, 0.024, 0); for (const s of [-1, 1]) add(prim(new THREE.BoxGeometry(0.13, 0.014, 0.008)), 'dark', 0.06, 0.03, s * 0.112); }
 }
 
