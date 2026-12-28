@@ -262,6 +262,13 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.9.6: regates con peso y rivales que pican
+- **Regates:** cada uno tiene su movimiento. En la bicicleta el pie rodea el balón y el cuerpo cae hacia ese lado; en la elástica el mismo pie saca el balón y lo devuelve; en la ruleta gira de verdad pisándolo; en el freno lo mata con la suela y arranca.
+- **Rivales:** el que se come el engaño carga la pierna del lado equivocado, tarda en voltearse y se recompone. En el caño cierra las rodillas tarde, en el sombrerito la mira pasar y en la ruleta mete la pierna y no encuentra nada. Pica más si defiende mal o está muy cerca.
+- **Sombrerito:** si te sale, el rival burlado ya no puede cortar el balón al instante; tiene que esperar a que baje.
+- En los demás regates es solo dibujo: los controles y quién gana cada jugada siguen igual.
+- Todos los amigos necesitan la 1.9.6 para jugar juntos.
+
 ### Versión 1.9.5: tiros, pases, golpes en el aire, choques y barridas como en la vida real
 - **Mientras cargas:** el jugador ya no se queda parado. Retrocede dos pasos, se perfila y abre los brazos; si viene corriendo, prepara el cuerpo sin dejar de correr.
 - **Al soltar:** da un último paso largo, planta el pie junto al balón y le pega con el empeine. La pierna sigue de largo y cae sobre ella.

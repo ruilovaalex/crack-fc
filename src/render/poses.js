@@ -63,19 +63,3 @@ export function kickPose(t, b, L, pow, high, tipo) {
   r['sw' + O] = kf(t, [[0, 0.1], [0.11, -0.75 * pw], [H, 0.35], [0.37, 1.15 * pw], [0.66, 0.1]]); r['ab' + O] = kf(t, [[0, 0.2], [0.11, 1.15 * pw], [H, 0.85 * pw], [0.4, 0.4], [0.66, 0.2]]); r['el' + O] = 0.35; r['sw' + L] = kf(t, [[0, 0.1], [0.11, 0.55 * pw], [0.37, -0.95 * pw], [0.66, 0.1]]); r['ab' + L] = 0.2 + 0.35 * g; r['el' + L] = 0.55;
   return r;
 }
-// REGATES. m = { k, t, L: pierna que trabaja, s: lado }, b = balón visto desde el jugador, p = pose de correr por debajo
-export const DUR = { bici: 0.62, corte: 0.46, pisada: 0.62 };
-export function regatePose(m, b, p) {
-  const { t, L } = m, s = lado(L), O = otro(L), T = DUR[m.k], q = pose({}), w = sm(0, 0.07, t) * (1 - sm(T - 0.16, T, t)), bx = clamp(b.x, -0.35, 0.35), bz = clamp(b.z, 0.12, 0.7);
-  const pie = (X, Y, Z) => { q['fx' + L] = kf(t, X); q['fy' + L] = max(0.09, kf(t, Y)); q['fz' + L] = kf(t, Z); }; q['fx' + O] = -s * 0.16; q['fz' + O] = 0.05; q.abI = q.abD = 0.75; q.elI = q.elD = 0.6;
-  if (m.k === 'bici') { // el pie rodea el balón por delante, el hombro engaña hacia ese lado y se sale por el otro
-    pie([[0, s * 0.12], [0.09, bx - s * 0.12], [0.18, bx + s * 0.05], [0.26, bx + s * 0.27], [0.34, s * 0.44], [0.62, s * 0.2]], [[0, 0.1], [0.09, 0.27], [0.18, 0.33], [0.26, 0.23], [0.34, 0.09], [0.62, 0.09]], [[0, -0.1], [0.09, bz - 0.06], [0.18, bz + 0.2], [0.26, bz + 0.06], [0.34, 0.14], [0.62, -0.1]]);
-    const f = sm(0.08, 0.3, t) * (1 - sm(0.36, 0.5, t)), e = sm(0.38, 0.5, t); q.x = s * 0.13 * f; q.y = 0.9 - 0.09 * f - 0.04 * e; q.ro = -s * 0.2 * f + s * 0.24 * e; q.cr = -s * 0.24 * f; q.cy = s * 0.35 * f - s * 0.45 * e; q.ya = s * 0.15 * f; q.pi = 0.12; q.cp = 0.16; q['fp' + L] = 0.35 * (1 - f); q['sw' + O] = 0.5 * f; q['sw' + L] = -0.4 * f; }
-  else if (m.k === 'corte') { // amaga abriendo la pierna y mete el balón con el interior del pie hacia el otro lado
-    const d = -s; pie([[0, s * 0.14], [0.09, bx + s * 0.34], [0.17, bx + s * 0.13], [0.25, bx + d * 0.22], [0.36, d * 0.12]], [[0, 0.1], [0.09, 0.19], [0.17, 0.11], [0.25, 0.14], [0.36, 0.09]], [[0, -0.12], [0.09, bz - 0.12], [0.17, bz - 0.04], [0.25, bz + 0.05], [0.36, 0.3]]);
-    const f = sm(0, 0.09, t) * (1 - sm(0.12, 0.2, t)), e = sm(0.13, 0.26, t); q.x = s * 0.07 * f; q.y = 0.9 - 0.1 * max(f, e * (1 - sm(0.3, 0.46, t))); q.ro = -s * 0.12 * f - d * 0.34 * e; q.cr = -s * 0.25 * f + d * 0.1 * e; q.cy = s * 0.25 * f + d * 0.5 * e; q.hy = d * 0.45 * e; q.pi = 0.1; q.cp = 0.15; q['fw' + L] = s * 0.9 * (1 - sm(0.26, 0.4, t)); q['fx' + O] = d * 0.2; q['ab' + O] = 1.1; }
-  else { // pisada: la suela frena el balón y lo arrastra hacia atrás mientras el cuerpo se da vuelta
-    const h = 1 - sm(0.32, 0.42, t); pie([[0, s * 0.12], [0.1, bx], [0.32, bx], [0.5, s * 0.13]], [[0, 0.1], [0.06, 0.38], [0.11, 0.325], [0.32, 0.325], [0.42, 0.2], [0.5, 0.09]], [[0, 0], [0.1, bz - 0.05], [0.32, bz - 0.05], [0.5, 0.1]]);
-    q.y = 0.955 - 0.07 * sm(0.04, 0.14, t); q.pi = 0.2 * h; q.cp = 0.24 * h; q.hp = 0.2 * h; q.cy = m.s * 0.55 * sm(0.12, 0.3, t); q.hy = m.s * 0.5 * sm(0.12, 0.28, t); q.abI = q.abD = 0.95; q['fp' + L] = -0.15 * h; }
-  return blend(p, q, w);
-}

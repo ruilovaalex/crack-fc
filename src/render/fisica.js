@@ -5,6 +5,7 @@ import * as P from './poses.js';
 import { cargaTiro, tiroPose, cargaPase, pasePose, marca, FIN, FINP } from './patada.js';
 import { voleaPose, cabezaPose, palomaPose, tijeraPose, chilenaPose, FINT, FINC } from './aereo.js';
 import { empujon, forcejeo, barridaPose, fuerza, DCH } from './contacto.js';
+import { regatePose, picado, cuanto, tarda, DEN, DUR as DURG } from './regate.js';
 import { espera, estirada, enPiso, agarre, porAlto, DLEV } from './arquero.js';
 const { clamp, sm, mix } = P, V3 = THREE.Vector3, Q4 = THREE.Quaternion, hyp = Math.hypot, TH = 0.46, SH = 0.47, S = 1.1;
 const e = new THREE.Euler(), rot = (o, x, y, z) => o.setFromEuler(e.set(x, y, z, 'YXZ')), adif = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -29,7 +30,7 @@ function poner(f, p, w = 1, yr = 0, ox = 0, oz = 0) {
 }
 
 /* ---------- MOVIMIENTOS: correr, patear, regatear, barrerse y levantarse ---------- */
-const NOKICK = new Set([3, 7]), LOCO = new Set([0, 1, 2, 5, 6, 21, 23, 24, 25]), VUELO = new Set([3, 9, 15, 16, 19]), GRUPO = (s) => (s === 0 || s === 24 || s === 21 ? 0 : s);
+const NOKICK = new Set([3, 7]), LOCO = new Set([0, 1, 2, 4, 5, 6, 21, 23, 24, 25]), VUELO = new Set([3, 9, 15, 16, 19]), GRUPO = (s) => (s === 0 || s === 24 || s === 21 ? 0 : s);
 const pin = (F, f, q, dt, p) => { q.t += dt; const dx = q.x - f.rx, dz = q.z - f.rz, c = Math.cos(f.rf), s = Math.sin(f.rf), z = dx * c + dz * s, x = dx * s - dz * c, w = sm(0, q.w, q.t) * (1 - sm(q.T - 0.1, q.T, q.t)); if (q.t > q.T || hyp(x, z) > 0.75) { F.plt = null; return; } const L = q.L; p['fx' + L] = mix(p['fx' + L], x, w); p['fz' + L] = mix(p['fz' + L], z, w); p['fy' + L] = mix(p['fy' + L], 0.09 + 0.1 * Math.sin(Math.PI * Math.min(1, q.t / q.w)), w); p['fp' + L] *= 1 - w; p['lo' + L] *= 1 - w; };
 const clavar = (F, f, L, T1, w, v) => { const k = L === 'I' ? 1 : -1, c = Math.cos(f.rf), s = Math.sin(f.rf), d = 0.08 + Math.min(v, 5) * 0.07; F.plt = { L, t: 0, T: T1, w, x: f.rx + c * d + s * 0.16 * k, z: f.rz + s * d - c * 0.16 * k }; }; // pie de apoyo clavado en el pasto
 // se llama desde animFig cuando ya está lista la pose de siempre. Devuelve true si esta pose manda
@@ -54,28 +55,31 @@ export function cuerpo(f, p, t, dt, v, bp, B, toco = -1) {
   else if (st === 1 && B) { if (F.kt < 0 || F.kt > P.HIT) { if (F.kt > P.HIT) F.cg = 0; F.kt = 0.03; F.en = 1; F.fijo = false; if (!(F.cg > 0)) { F.sab = !!p.arm; F.pas = !(p.arm && p.arm.k === 'shot'); F.L = Math.abs(lz) > 0.14 ? (lz < 0 ? 'I' : 'D') : 'D'; F.cg = 0; } F.lg = F.pas && (F.cg > 0.22 || !!(p.arm && p.arm.long)); if (!(F.cg > 0.22)) F.mx = F.lg ? 1 : 0; F.pw = F.pas ? (F.lg ? 0.55 : 0.35) : 0.8; F.hi = 0; clavar(F, f, P.otro(F.L), 0.44, 0.08, v); } F.kt = Math.min(P.HIT, F.kt + dt * (P.HIT - 0.03) / 0.165); } // el pie llega al balón justo cuando sale
   else if (st === 2 && nuevo) { F.no = NOKICK.has(f.kick); if (F.kt < 0) { F.kt = prev === 25 ? 0.18 : 0.16; F.en = 0; F.sab = false; if (pb) { const X = (pb.x - f.rx) * c + (pb.z - f.rz) * s, Z = -(pb.x - f.rx) * s + (pb.z - f.rz) * c; if (Math.abs(Z) > 0.14) f.mir = Z < 0; F.b = { x: clamp(-Z, -0.4, 0.4), y: pb.y / S, z: clamp(X, 0.3, 1) / S }; F.fijo = true; } F.mx = B && B.vy > 3 ? 1 : 0; if (!(F.cg > 0)) F.L = f.mir ? 'I' : 'D'; if (!F.no) clavar(F, f, P.otro(F.L), 0.36, 0.03, v); } else F.kt = P.HIT; f.mir = F.L === 'I'; const sp = B ? hyp(B.vx, B.vz) : 12; if (!F.sab) F.pas = !(B && (B.tiro ?? !!B.shot)); // el juego avisa si fue tiro o pase
     F.lg = F.pas && !!B && B.vy > 3; F.pw = clamp(sp / 28, 0.25, 1); if (F.pas) F.pw = Math.min(F.pw, 0.7); F.hi = B ? clamp(B.vy / 9, 0, 1) : 0; }
-  else if (F.kt >= 0) { F.kt += dt * (F.kt > 0.62 && (v > 0.8 || Math.abs(tu) > 1.5) ? 2.5 : 1); if (F.kt > (F.alt ? 0.95 : F.pas && !F.lg ? FINP : FIN) || st === 5 || st === 6 || st === 23) F.kt = -1; } // si ya se va corriendo, se acomoda más rápido
+  else if (F.kt >= 0) { F.kt += dt * (F.kt > 0.62 && (v > 0.8 || Math.abs(tu) > 1.5) ? 2.5 : 1); if (F.kt > (F.alt ? 0.95 : F.pas && !F.lg ? FINP : FIN) || st === 4 || st === 5 || st === 6 || st === 23) F.kt = -1; } // si ya se va corriendo, se acomoda más rápido
   if (F.kt < 0 && st !== 1) F.cg = 0;
   if (st !== 1 && F.kt < 0 && st !== 2) F.pas = null;
   if (st === 2 && F.no) { F.kt = -1; return false; } // taco y estirón: se quedan como estaban
   // REGATES
-  if (nuevo && (st === 23 || st === 5 || st === 6)) { const lat = Math.abs(vl) > 0.35 * v; F.kt = -1; F.mv = st === 23 ? { k: 'bici', L: (F.lado *= -1) > 0 ? 'I' : 'D', r: 1.15 } : st === 6 ? { k: 'pisada', L: 'D', s: tu >= 0 ? 1 : -1, r: 1.05 } : lat ? { k: 'corte', L: vl > 0 ? 'I' : 'D', s: vl > 0 ? -1 : 1, r: 1.25 } : null; if (F.mv) { F.mv.t = 0; if (F.mv.k !== 'pisada') clavar(F, f, P.otro(F.mv.L), 0.3, 0.07, Math.min(v, 3)); } }
-  if (st === 21 && !F.s21) { const C = F.ch; if (C && C.t < 0.2) C.A = Math.max(C.A, 0.8); else { const vv = hyp(p.vx, p.vz); F.ch = { t: 0, A: 0.8, x: vv > 0.6 ? p.vx / vv : c, z: vv > 0.6 ? p.vz / vv : s, pie: true }; } } F.s21 = st === 21; // trastabilla
-  let cw = 0; if (F.ch) { F.ch.t += dt; if (F.ch.t >= DCH(F.ch.A)) F.ch = null; else cw = sm(0, 0.05, F.ch.t) * (1 - sm(0.8, 1, F.ch.t / DCH(F.ch.A))); } const fo = F.fo && F.fo.w > 0.02 ? F.fo : null; if (fo) cw = Math.max(cw, sm(0, 0.5, fo.w));
+  { const g = F.reg && performance.now() - F.reg.at < 700 ? F.reg : null; if (!g) F.reg = null; const ya = g && (g.w === 'stop' || g.w === 'cano' || g.w === 'som'), ocu = F.mv && (F.mv.k === 'cano' || F.mv.k === 'som') && F.mv.t < 0.3; // d: hacia qué lado va el engaño (+1 derecha), lo avisa el partido
+    if (ya || (nuevo && !ocu && (st === 4 || st === 23 || st === 5 || st === 6))) { const d = (g && g.d) || (F.lado *= -1), E = d > 0 ? 'D' : 'I', lat = Math.abs(vl) > 0.35 * v; F.kt = -1; F.reg = null;
+      F.mv = ya ? { k: g.w === 'stop' ? 'freno' : g.w, L: Math.abs(lz) > 0.1 ? (lz < 0 ? 'I' : 'D') : 'D', d: -d, no: !g.n } : st === 6 ? { k: 'ruleta', L: E === 'D' ? 'I' : 'D', s: -d } : st === 5 ? (lat ? { k: 'elas', L: vl > 0 ? 'I' : 'D' } : { k: 'arranque', L: 'D' }) : { k: st === 23 ? 'bici' : 'amague', L: E };
+      F.mv.t = 0; F.mv.sale = true; F.plt = null; if (F.mv.k === 'bici' || F.mv.k === 'amague' || F.mv.k === 'freno') clavar(F, f, P.otro(F.mv.L), 0.28, 0.05, Math.min(v, 3)); } }
+  if (st === 21 && !F.s21 && !F.en2) { const C = F.ch; if (C && C.t < 0.2) C.A = Math.max(C.A, 0.8); else { const vv = hyp(p.vx, p.vz); F.ch = { t: 0, A: 0.8, x: vv > 0.6 ? p.vx / vv : c, z: vv > 0.6 ? p.vz / vv : s, pie: true }; } } F.s21 = st === 21; // trastabilla
+  let cw = 0; if (F.ch) { F.ch.t += dt; if (F.ch.t >= DCH(F.ch.A)) F.ch = null; else cw = sm(0, 0.05, F.ch.t) * (1 - sm(0.8, 1, F.ch.t / DCH(F.ch.A))); } if (F.en2) { const E = F.en2; E.t += dt; if (E.t >= DEN(E.A)) F.en2 = null; else cw = Math.max(cw, sm(0, 0.06, E.t) * (1 - sm(0.82, 1, E.t / DEN(E.A)))); } const fo = F.fo && F.fo.w > 0.02 ? F.fo : null; if (fo) cw = Math.max(cw, sm(0, 0.5, fo.w));
   const w = F.kt >= 0 || F.mv || st === 1 || (B && !(p.y > 0)) ? 1 : Math.max(cw, sm(0.45, 1.5, v)); if (w <= 0) { F.plt = null; return false; } // quieto: la pose de siempre (respira, pisa el balón, espera en puntas de pie)
   let o = corre(F, v, vf, vl, t, sty, p); o.hy += F.mi * 0.5; o.cy += F.mi * 0.3; // la cabeza y los hombros giran antes que las piernas
   if (!F.co && v > 2 && Math.abs(tu) > 3.6) F.co = { t: 0, s: Math.sign(tu), a: clamp(Math.abs(tu) / 7, 0.4, 1) };
   if (F.co) { const C = F.co; C.t += dt; const k = Math.sin(Math.PI * Math.min(1, C.t / 0.36)) * C.a; o.y -= 0.1 * k; o.ro -= C.s * 0.17 * k; o.cy += C.s * 0.2 * k; o.abI += 0.4 * k; o.abD += 0.4 * k; o.cp += 0.08 * k; if (C.t > 0.36) F.co = null; }
-  const golpe = () => { if (fo) forcejeo(o, t + p.i, fo.w * (F.kt >= 0 ? 0.5 : 1), fo.x * s - fo.z * c, fo.x * c + fo.z * s, !!B); if (F.ch) empujon(o, F.ch.t, F.ch.A * (F.kt >= 0 ? 0.6 : 1), F.ch.x * s - F.ch.z * c, F.ch.x * c + F.ch.z * s, F.ch.pie); };
+  let yr = 0; const golpe = () => { if (F.en2) { const E = F.en2, u = E.f, gi = clamp(adif(f.rf, E.rf), -1.4, 1.4) * tarda(E.t, E.A, E.k) * (F.kt >= 0 ? 0 : 1), c = Math.cos(f.rf + gi), s = Math.sin(f.rf + gi), X = u.rx - f.rx, Z = u.rz - f.rz; picado(o, E.t, E.A * (F.kt >= 0 ? 0.4 : 1), E.k, E.x * s - E.z * c, E.x * c + E.z * s, X * s - Z * c, X * c + Z * s); yr -= gi; } if (fo) forcejeo(o, t + p.i, fo.w * (F.kt >= 0 ? 0.5 : 1), fo.x * s - fo.z * c, fo.x * c + fo.z * s, !!B); if (F.ch) empujon(o, F.ch.t, F.ch.A * (F.kt >= 0 ? 0.6 : F.en2 ? 0.45 : 1), F.ch.x * s - F.ch.z * c, F.ch.x * c + F.ch.z * s, F.ch.pie); };
   const jl = clamp((F.cg - 0.22) / 0.6, 0, 1), cL = F.pas ? mix(0.25, 0.8, jl) : F.cg; if (st === 1 && F.pas && p.chg) F.mx = sm(0, 0.5, jl); else if (F.pas && F.kt >= 0) F.mx += clamp((F.lg ? 1 : 0) - F.mx, -dt * 9, dt * 9);
   if (st === 1 && F.cg > 0 && p.chg) { const q = sm(0.4, 2.2, v); let g = !F.pas ? cargaTiro(F.cg, t, F.L, 1) : F.mx > 0 ? P.blend(cargaPase(1, F.L), cargaTiro(cL, t, F.L, 1), F.mx) : cargaPase(F.cg / 0.22, F.L); const z = {}; { const a = F.pas ? 0.3 : 0.32; g = marca(g, F.L, a * sm(0, 0.25, F.cg)); } for (const k in o) z[k] = /^(f[xyzpw]|lo)[ID]$|^[xyz]$/.test(k) ? mix(g[k], o[k], q) : mix(g[k], o[k], q * 0.3); z.z -= 0.12 * F.cg * q; o = z; } // corriendo, las piernas siguen y el tronco se prepara
   if (F.kt >= 0) { if ((F.kt < P.HIT && !F.fijo) || !F.b) F.b = { x: clamp(-lz, -0.3, 0.3), y: cer ? bp.y / S : 0.15, z: clamp(lx, 0.3, 1.2) / S }; const k = F.kt, q = sm(0.4, 2.2, v); if (k <= P.HIT) F.alt = F.b.y > 0.32; if (F.alt) o = P.blend(o, voleaPose(k, { x: F.b.x * S, y: F.b.y * S, z: F.b.z * S }, F.L, F.pw), 1 - sm(0.46, 0.68, k) * q);
     else { if (k <= P.HIT) F.q = q; const bb = { x: F.b.x * S, z: F.b.z * S }, mx = F.pas ? F.mx || 0 : 1, fin = F.pas && !F.lg ? FINP : FIN, c0 = F.cg || 0; let g = mx > 0 ? tiroPose(k, bb, F.L, F.pw, c0 && cL, F.q || 0, t, F.pas ? 1 : 0) : null; if (mx < 1) { const h = pasePose(k, bb, F.L, F.pw, Math.min(1, c0 / 0.22) * (1 - 0.6 * (F.q || 0)), F.q || 0); g = g ? P.blend(h, g, mx) : h; } g = marca(g, F.L, (F.pas ? 0.3 : 0.32) * (0.6 + 0.4 * F.pw), k);
       F.en = (F.en ?? 1) + dt; o = P.blend(o, g, (c0 > 0 ? 1 : sm(0, 0.08, k)) * sm(0, 0.08, F.en) * (1 - sm(0.46, 0.7, k) * q) * (1 - sm(fin - 0.12, fin, k))); } }
   if (st === 25) { const k = sm(0, 0.2, at), q = sm(0.4, 2.2, v); if (nuevo) f.mir = lz < -0.14; o = P.blend(o, tiroPose(0.03 + 0.09 * k, { x: 0, z: 0.55 }, f.mir ? 'I' : 'D', 0.4, 0, 0, t), k * (1 - 0.55 * q)); } // de primera: ya lleva la pierna atrás esperando el balón
-  if (F.mv) { const m = F.mv; m.t += dt * m.r; if (m.t >= P.DUR[m.k]) F.mv = null; else o = P.regatePose(m, { x: clamp(-lz, -0.35, 0.35), y: 0.11, z: clamp(lx, 0.12, 0.7) }, o); }
-  golpe(); if (F.plt) pin(F, f, F.plt, dt, o);
-  poner(f, o, w); return w > 0.5;
+  F.bo = null; if (F.mv) { const m = F.mv; m.t += dt; if (m.t >= DURG[m.k]) F.mv = null; else { o = regatePose(m, { x: clamp(-lz, -0.35, 0.35), z: clamp(lx, 0.12, 0.7) }, o, v); yr = m.yr; F.bo = m.bo; } }
+  golpe(); if (F.plt) pin(F, yr && F.en2 ? { rx: f.rx, rz: f.rz, rf: f.rf - yr } : f, F.plt, dt, o);
+  poner(f, o, w, yr); return w > 0.5;
 }
 // ARQUERO: qué está haciendo y a dónde van sus manos
 function arquero(f, F, p, t, dt, v, vf, vl, bp, B, st, at, sty, toco, nuevo, prev) {
@@ -211,8 +215,19 @@ function choca(m, figs, dt) {
     if (d < 1.13 && z.c > 1.6 && z.n > 0.45 && (u1 || u2) && a1.anim !== 3 && a2.anim !== 3) { z.n = 0; const h1 = a1.at ? a1.at.phys : 60, h2 = a2.at ? a2.at.phys : 60; if (u1) golpea(f1, fuerza(z.c, h1, h2, mis), -nx, -nz, a2.anim === 7); if (u2) golpea(f2, fuerza(z.c, h2, h1, mis), nx, nz, a1.anim === 7); z.c = 0; }
     if (!mis && u1 && u2 && (hyp(a1.vx, a1.vz) > 1 || bo === a1.i || bo === a2.i)) { const w = 1 - sm(1.05, 1.3, d); if (w > 0) for (const [f, x, y] of [[f1, nx, nz], [f2, -nx, -nz]]) if (!f.fis.fn || f.fis.fn.w < w) f.fis.fn = { w, x, z: y }; }
   }
+  engana(P0, figs);
   for (const f of figs) { const F = f && f.fis; if (!F) continue; const n = F.fn, o = F.fo || (F.fo = { w: 0, x: 0, z: 0 }), q = 1 - Math.exp(-11 * dt); if (n) { if (o.w < 0.03) { o.x = n.x; o.z = n.z; } o.x += (n.x - o.x) * q; o.z += (n.z - o.z) * q; } o.w += ((n ? n.w : 0) - o.w) * q; }
 }
+// ¿quién se come el regate? Los rivales que están de pie, cerca y por delante. Cada PC lo calcula con lo que ve
+const PICA = { bici: ['lado', 3, 1], amague: ['lado', 3, 1], elas: ['lado', 2.5, 0.85], ruleta: ['giro', 2.1, 0.85], freno: ['freno', 3.2, 0.9], cano: ['cano', 2.3, 1], som: ['som', 2.6, 1] };
+function engana(P0, figs) {
+  for (let i = 0; i < P0.length; i++) { const f = figs[i], F = f && f.fis, m = F && F.mv; if (!m || !m.sale) continue; m.sale = false; const Z = PICA[m.k]; if (!Z || m.no) continue; const c = Math.cos(f.rf), s = Math.sin(f.rf), d = m.L === 'D' ? 1 : -1; let uno = null, ud = 9;
+    for (let j = 0; j < P0.length; j++) { const p = P0[j], g = figs[j]; if (!g || !g.fis || p.t === P0[i].t || !g.root.visible || p.anim === 3 || p.anim === 7 || p.anim === 11 || (p.y || 0) > 0.05) continue; const dx = g.rx - f.rx, dz = g.rz - f.rz, l = hyp(dx, dz); if (l > Z[1] || (dx * c + dz * s) < -0.25 * l) continue; if (m.k === 'freno' && hyp(p.vx, p.vz) < 2.2) continue;
+      const E = { t: m.k === 'elas' ? -0.03 : -0.08, k: Z[0], A: cuanto(p.at ? p.at.def : 60, P0[i].at ? P0[i].at.drib : 60, l) * Z[2], x: -s * d, z: c * d, f, g, rf: g.rf }; if (Z[0] === 'cano' || Z[0] === 'som') { if (l < ud) { ud = l; uno = E; } continue; } E.g.fis.en2 = E; pisa(E); }
+    if (uno) { uno.A = Math.max(0.8, uno.A); uno.g.fis.en2 = uno; } }
+}
+function pisa(E) { if (E.k !== 'lado') return; const g = E.g, c = Math.cos(g.rf), s = Math.sin(g.rf), x = E.x * s - E.z * c; if (Math.abs(x) > 0.4) g.fis.plt = { L: x > 0 ? 'I' : 'D', t: 0, T: 0.42, w: 0.14, x: g.rx + E.x * (0.2 + 0.36 * E.A), z: g.rz + E.z * (0.2 + 0.36 * E.A) }; } // clava el pie en el lado equivocado
+export const avisoRegate = (f, w, d, n) => { if (f && f.fis) f.fis.reg = { w, d, n, at: performance.now() }; };
 function golpea(f, A, x, z, caido) {
   const F = f.fis; if (A < 0.06 || (F.ch && F.ch.t < 0.25 && F.ch.A > A)) return; F.ch = caido ? { t: 0, A: Math.max(A, 0.5), x: -x, z: -z, pie: true } : { t: 0, A, x, z, pie: false }; // con uno tirado, tropieza hacia adelante
   const G = F.rag; if (!G || !G.vivo || caido) return; for (const i of [1, 2, 3, 4, 5, 6]) { G.mus[i] = Math.min(G.mus[i], 1 - 0.75 * A); const u = G.b[i].linvel(), k = A * (i === 1 ? 2.4 : 1); G.b[i].setLinvel({ x: u.x + x * k, y: u.y, z: u.z + z * k }, true); } // el tronco recibe el golpe; la cabeza y los brazos llegan tarde
@@ -229,7 +244,7 @@ export function pasoFisica(m, figs, dt, t) { lento = m && m.slowT > 0 ? 0.4 : 1;
 }
 const quitar = (G) => { rags.delete(G); for (const c of G.c) DE.delete(c.handle); for (const b of G.b) W.removeRigidBody(b); G.b = []; if (G.f.fis && G.f.fis.rag === G) G.f.fis.rag = null; };
 function ragdoll(f, p, t, dt, nuevo) {
-  const F = f.fis; F.kt = -1; F.mv = F.plt = F.co = null; if (!R || !kin.some((k) => k && k.f === f)) return false; if (!F.rag) { if (!nuevo && f.animT > 0.1) return false; F.rag = nace(f, p); derriba(F.rag, p); F.sube = null; } else if (F.rag.vivo) { derriba(F.rag, p); F.sube = null; }
+  const F = f.fis; F.kt = -1; F.mv = F.plt = F.co = F.en2 = null; if (!R || !kin.some((k) => k && k.f === f)) return false; if (!F.rag) { if (!nuevo && f.animT > 0.1) return false; F.rag = nace(f, p); derriba(F.rag, p); F.sube = null; } else if (F.rag.vivo) { derriba(F.rag, p); F.sube = null; }
   const G = F.rag, J = JT(f), x = G.b[0].translation(); if (!Number.isFinite(x.x) || hyp(x.x - f.rx, x.z - f.rz) > 4) { quitar(G); return false; }
   G.b.forEach((b, i) => { const r = b.rotation(); jq[i].set(r.x, r.y, r.z, r.w); }); const par = f.tilt.parent; par.updateWorldMatrix(true, false); par.getWorldQuaternion(q1).invert(); f.tilt.quaternion.copy(q1).multiply(jq[0]);
   a.set(x.x, x.y, x.z); par.worldToLocal(a); b3.set(0, 1, 0).applyQuaternion(f.tilt.quaternion); f.tilt.position.copy(a).sub(b3); for (let i = 1; i < 13; i++) J[i].quaternion.copy(q2.copy(jq[PAR[i]]).invert()).multiply(jq[i]);

@@ -605,7 +605,7 @@ export function doDribble(m, p, type) {
   const os = opp(m, p);
   if (type === 'fake' || type === 'bici') {
     p.fakeT = 0.4; p.cd.fake = 0.9; if (type === 'bici') p.biciT = 0.45;
-    let hit = false; const fd = m.rng() < 0.5 ? -1 : 1; // hacia dónde amaga el cuerpo
+    let hit = false; const fd = m.rng() < 0.5 ? -1 : 1; emit(m, { k: 'reg', i: p.i, w: type, d: fd, n: 1 }); // hacia dónde amaga el cuerpo
     for (const o of os) {
       const d = hyp(o.x - p.x, o.z - p.z);
       if (d > 3.2 || o.stun > 0) continue;
@@ -619,18 +619,20 @@ export function doDribble(m, p, type) {
     const c = Math.cos(p.f), s = Math.sin(p.f);
     const ch = clamp(0.42 + (p.at.drib - o.at.def) / 110 + (type === 'cano' && hyp(o.vx, o.vz) < 1 ? 0.12 : 0.04) - (o.human ? 0.05 : 0), 0.18, 0.85);
     if (m.rng() < ch) {
+      const sd = m.rng() < 0.5 ? -1 : 1; emit(m, { k: 'reg', i: p.i, w: type, d: sd, n: 1 });
       b.owner = -1; b.hold = false; b.lastTouch = p.i; b.passTo = p.i; b.passT = 0.8; b.shot = null; b.noPick = 0; b.spin = 0; b.top = 0;
       if (type === 'cano') { b.vx = c * 7.5; b.vz = s * 7.5; b.vy = 0; o.stun = 0.5; emit(m, { k: 'msg', s: '🥜 ¡CAÑO!', t: p.t }); }
-      else { b.vx = c * 5.2; b.vz = s * 5.2; b.vy = 5.0; o.slow = 0.8; emit(m, { k: 'msg', s: '🎩 ¡SOMBRERITO!', t: p.t }); }
-      const sd = m.rng() < 0.5 ? -1 : 1; let dx = c * 0.8 - s * sd * 0.6, dz = s * 0.8 + c * sd * 0.6; const n = hyp(dx, dz); p.dx = dx / n; p.dz = dz / n;
+      else { b.vx = c * 5.2; b.vz = s * 5.2; b.vy = 5.0; o.slow = 0.8; o.kcd = Math.max(o.kcd, 0.55); /* le pasó por encima: no la corta ni la toma hasta que baja */ emit(m, { k: 'msg', s: '🎩 ¡SOMBRERITO!', t: p.t }); }
+      let dx = c * 0.8 - s * sd * 0.6, dz = s * 0.8 + c * sd * 0.6; const n = hyp(dx, dz); p.dx = dx / n; p.dz = dz / n;
       p.dashT = 0.26; p.dodge = 0.35; emit(m, { k: 'dash' });
     } else { // el defensa la tapa
+      emit(m, { k: 'reg', i: p.i, w: type, d: 1, n: 0 });
       b.owner = -1; b.hold = false; b.vx = -c * 2.2 + o.vx * 0.3; b.vz = -s * 2.2 + o.vz * 0.3; b.vy = type === 'som' ? 1.6 : 0.3;
       b.lastTouch = o.i; b.passTo = o.i; b.passT = 0.5; b.noPick = 0.1; b.shot = null; p.recT = 0.3;
       emit(m, { k: 'msg', s: type === 'cano' ? '¡LE CERRÓ LAS PIERNAS!' : '¡SE LA TAPÓ!', t: o.t });
     }
   } else if (type === 'stop') { // frena en seco y arranca: el que venía corriendo se pasa de largo
-    p.cd.stop = 1.4; p.vx *= 0.15; p.vz *= 0.15; p.goT = 0.2;
+    p.cd.stop = 1.4; p.vx *= 0.15; p.vz *= 0.15; p.goT = 0.2; emit(m, { k: 'reg', i: p.i, w: 'stop', d: 1, n: 1 });
     let hit = false;
     for (const o of os) { const d = hyp(o.x - p.x, o.z - p.z); if (d < 3.2 && o.stun <= 0 && hyp(o.vx, o.vz) > 2.5) { o.slow = 0.7; hit = true; } }
     if (hit) emit(m, { k: 'msg', s: '¡FRENO Y ARRANQUE!', t: p.t });
@@ -641,7 +643,7 @@ export function doDribble(m, p, type) {
     p.dx = -Math.sin(p.f) * s; p.dz = Math.cos(p.f) * s; p.dashT = 0.28; p.dodge = 0.32; p.cd.elas = 1.1;
     emit(m, { k: 'msg', s: '¡ELÁSTICO!', t: p.t }); emit(m, { k: 'dash' });
   } else {
-    p.spinT = 0.55; p.shield = 0.6; p.cd.spin = 1.6;
+    p.spinT = 0.55; p.shield = 0.6; p.cd.spin = 1.6; { const l = -p.in.x * Math.sin(p.f) + p.in.z * Math.cos(p.f); emit(m, { k: 'reg', i: p.i, w: 'spin', d: l < 0 ? -1 : 1, n: 1 }); }
     emit(m, { k: 'msg', s: '¡RULETA!', t: p.t }); emit(m, { k: 'dash' });
   }
   return true;
@@ -1178,7 +1180,8 @@ function updPlayer(m, p, dt) {
     const inPath = (q, side) => { const ex = q.x - p.x, ez = q.z - p.z; return ex * dx + ez * dz > -0.4 && Math.abs(ez * dx - ex * dz) < side; };
     if (hyp(b.x - p.x, b.z - p.z) < (p.human ? 1.5 : 1.15) && b.y < 1 && !b.hold && inPath(b, p.human ? 0.95 : 0.6)) {
       const prot = carrier && carrier.t !== p.t && (carrier.shield > 0 || carrier.dodge > 0);
-      if (!prot && b.owner !== p.i) {
+      const burlado = !carrier && p.kcd > 0 && b.passTo >= 0 && m.P[b.passTo].t !== p.t; // le acaban de hacer un sombrerito
+      if (!prot && !burlado && b.owner !== p.i) {
         const hitC = carrier && carrier.t !== p.t;
         if (hitC) { p.rec.tk++; emit(m, { k: 'msg', s: '💥 ¡CHOQUE! QUITE LIMPIO', t: p.t }); if (hyp(carrier.x - p.x, carrier.z - p.z) < 1.6) tripBy(m, p, carrier); }
         // sale según por dónde le pega el pie y con cuánta fuerza llega

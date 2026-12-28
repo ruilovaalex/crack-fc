@@ -1,6 +1,6 @@
 // Escena 3D (three.js): estadio, porterías, público, balón y 10 muñecos personalizables.
 import { celebrate, resetJoints, grab, fade, startFade, festKind } from './pose.js';
-import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo } from './fisica.js';
+import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo, avisoRegate } from './fisica.js';
 import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
@@ -465,6 +465,7 @@ function botLook(seed) {
 }
 
 const figT = []; let BL = null, lastShot = null; const footP = new THREE.Vector3(), footV = new THREE.Vector3(); // BL: balón que se ve en el partido (null en cinemáticas)
+export function regHint(i, w, d, n) { avisoRegate(figs[i], w, d === -1 ? -1 : 1, !!n); } // qué regate hizo y hacia qué lado engañó
 export function fallHint(i, h, v) { if (figs[i] && h) figs[i].hint = { h, v: +v || 0, at: performance.now() }; } // cómo lo golpearon, para elegir la caída
 export const dbgFig = (i) => figs[i];
 export function reactFig(i, k) { if (figs[i]) react(figs[i], k); }
@@ -925,7 +926,7 @@ export function draw(m, dt, t, me, opts = {}) {
   const bx = b.x + (opts.smooth ? b.vx * (opts.lag || 0) : 0), bz = b.z + (opts.smooth ? b.vz * (opts.lag || 0) : 0);
   // pelota más chica SOLO en el dibujo (la física sigue con BR): ~36 cm de lejos para que se vea, ~26 cm detrás del jugador (real: 22)
   const bS = sceneNow() ? 0.34 : camMode === 5 ? 0.46 : camMode === 6 ? 0.36 : camMode === 3 ? 0.38 : camMode === 0 || camMode === 4 ? 0.52 : 0.44, vr = BR * 1.15 * bS; ballMesh.scale.setScalar(bS);
-  const of = !endS && b.owner >= 0 ? figs[b.owner] : null, kt = of && (of.fwB || of.tk); ballOfX += ((kt ? kt.bx * Math.cos(of.rf) - kt.bz * Math.sin(of.rf) : 0) - ballOfX) * Math.min(1, dt * 26); ballOfZ += ((kt ? kt.bx * Math.sin(of.rf) + kt.bz * Math.cos(of.rf) : 0) - ballOfZ) * Math.min(1, dt * 26); // en los regates el balón va con el pie
+  const of = !endS && b.owner >= 0 ? figs[b.owner] : null, kb = of && of.vivo19 && of.fis && of.fis.mv ? of.fis.bo || [0, 0] : null, kt = kb ? { bx: kb[0], bz: kb[1] } : of && (of.fwB || of.tk); ballOfX += ((kt ? kt.bx * Math.cos(of.rf) - kt.bz * Math.sin(of.rf) : 0) - ballOfX) * Math.min(1, dt * 26); ballOfZ += ((kt ? kt.bx * Math.sin(of.rf) + kt.bz * Math.cos(of.rf) : 0) - ballOfZ) * Math.min(1, dt * 26); // en los regates el balón va con el pie
   ballMesh.position.lerp(tmpV.set(bx + ballOfX, Math.max(vr, b.y - BR + vr), bz + ballOfZ), opts.smooth ? Math.min(1, dt * 20) : 1);
   if (TC.punt && t - TC.at < 0.12 && t >= TC.at && !b.hold) ballMesh.position.y -= 0.42 * (1 - (t - TC.at) / 0.12); // el arquero la suelta y le pega abajo
   { const g = b.hold && b.owner >= 0 ? figs[b.owner] : null; if (g && g.vivo19 && holdW < 0.02 && enManos(g.animCode)) holdW = 1; holdW += ((g && enManos(g.animCode) && g.armL.fore ? 1 : 0) - holdW) * Math.min(1, dt * 14); // el arquero la tiene de verdad entre las manos
