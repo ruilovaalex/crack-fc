@@ -234,19 +234,18 @@ export function clubSquad(code) {
 export const STYLE_LBL = { equilibrado: '⚖️ Equilibrado', defensivo: '🧱 Defensivo', 'presión alta': '🔥 Presión alta', contraataque: '⚡ Contraataque', 'por bandas': '↔️ Por bandas', 'toque corto': '🎯 Toque corto', pelotazo: '🚀 Pelotazo' };
 export const teamById = (id) => ALL_TEAMS.find((t) => t.id === id) || null;
 
-// Inspirado en el fútbol de Ecuador: Ascenso, Serie B y Serie A son ligas de 7 (todos contra todos: 6 fechas) y los 2 primeros juegan la final.
-// Las copas son grupos de 4 a ida y vuelta (6 partidos) y final. Mundial: 3 de grupo y cuatro eliminatorias. Siempre 7 partidos.
-// group: partidos de la tabla; size: equipos en la tabla (con nosotros); legs: vueltas; pass: cuántos pasan; ko: rondas eliminatorias.
+// La escalera del fútbol de Ecuador y de las copas. Las fases de cada torneo (grupos, llaves, ascensos y descensos) están en src/career/torneo.js.
 export const STAGES = [
-  { id: 0, name: 'Segunda Categoría', pool: 'barrio', group: 6, size: 7, legs: 1, pass: 2, need: 0, ko: ['Final de ascenso'], mate: 1.9, venue: 'tierra', prize: 300, reward: 'Ascenso a la Serie B' },
-  { id: 1, name: 'Serie B', pool: 'serieB', group: 6, size: 7, legs: 1, pass: 2, need: 0, ko: ['Final por el ascenso'], mate: 3.1, venue: 'barrio', prize: 600, reward: 'Ascenso a la Serie A' },
-  { id: 2, name: 'Serie A', pool: 'serieA', group: 6, size: 7, legs: 1, pass: 2, need: 0, ko: ['Final del campeonato'], mate: 4.4, venue: 'provincia', prize: 1200, reward: 'Campeón nacional: cupo a la Sudamericana' },
-  { id: 3, name: 'Copa Sudamericana', pool: 'sud', group: 6, size: 4, legs: 2, pass: 2, need: 0, ko: ['Final'], mate: 5.6, venue: 'grande', prize: 2500, reward: 'Clasificación a la Libertadores' },
-  { id: 4, name: 'Copa Libertadores', pool: 'sud', group: 6, size: 4, legs: 2, pass: 2, need: 0, ko: ['Final'], mate: 6.6, venue: 'altura', prize: 5000, reward: 'Pase al Mundial de Clubes' },
-  { id: 5, name: 'Mundial de Clubes', pool: 'mundo', group: 3, size: 4, legs: 1, pass: 2, need: 0, ko: ['Octavos de final', 'Cuartos de final', 'Semifinal', 'Final'], mate: 7.6, venue: 'mundial', prize: 10000, reward: '¡Campeones del mundo!' },
+  { id: 0, name: 'Segunda Categoría', pool: 'barrio', mate: 1.9, venue: 'tierra', prize: 300, reward: 'Ascenso a la Serie B' },
+  { id: 1, name: 'Serie B', pool: 'serieB', mate: 3.1, venue: 'barrio', prize: 600, reward: 'Ascenso a la Serie A' },
+  { id: 2, name: 'Serie A', pool: 'serieA', mate: 4.4, venue: 'provincia', prize: 1200, reward: 'Campeones nacionales: cupo a la Libertadores' },
+  { id: 3, name: 'Copa Sudamericana', pool: 'sud', mate: 5.6, venue: 'grande', prize: 2500, reward: 'Clasificación a la Libertadores' },
+  { id: 4, name: 'Copa Libertadores', pool: 'sud', mate: 6.6, venue: 'altura', prize: 5000, reward: 'Pase al Mundial de Clubes' },
+  { id: 5, name: 'Mundial de Clubes', pool: 'mundo', mate: 7.6, venue: 'mundial', prize: 10000, reward: '¡Campeones del mundo!' },
   { id: 6, name: 'Modo Leyenda', pool: 'all', group: Infinity, need: 0, ko: [], mate: 8.6, venue: 'mundial', prize: 800, reward: 'Récords eternos', legend: true },
 ];
-
+// formato de la 1.5 a la 1.9.4: las ligas que ya estaban empezadas se terminan así (partidos de tabla, equipos, vueltas y eliminatorias; pasan 2)
+export const STAGES_15 = [[6, 7, 1, ['Final de ascenso']], [6, 7, 1, ['Final por el ascenso']], [6, 7, 1, ['Final del campeonato']], [6, 4, 2, ['Final']], [6, 4, 2, ['Final']], [3, 4, 1, ['Octavos de final', 'Cuartos de final', 'Semifinal', 'Final']]];
 // formato de la 1.4: los torneos que ya estaban empezados se terminan con estas reglas
 export const STAGES_14 = [[3, 6, ['Final de ascenso']], [4, 7, ['Final por el ascenso']], [4, 7, ['Final del campeonato']], [3, 6, ['Final']], [2, 4, ['Semifinal', 'Final']], [0, 0, ['Semifinal', 'Final']]];
 

@@ -7,7 +7,7 @@ import { TUNE } from './sim/tune.js';
 import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './data/teams.js';
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
-  newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, KIT_PATTERNS, PATTERN_LBL, setClubLook,
+  newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, cuadro, setLarga, KIT_PATTERNS, PATTERN_LBL, setClubLook,
   prefixStore, SOLO_PREFIX, careerVer, playerStats, sanitizeName, sanitizeLook, STYLES, SHOP, SHOP_SLOTS, shopOf, lookWithShop, shopAction, tourSummary, matchdays, UPGRADES, UP_MAX, upCost, buyUpgrade, mateLvFor, mateIqFor, clubStats,
 } from './career/career.js';
 import { nameLook, dtOf } from './data/caras.js';
@@ -385,12 +385,14 @@ function assignSlots(humans) {
   for (const h of rest) { const f = [4, 2, 3, 1, 0].find((s) => !slots[s]); if (f != null) slots[f] = h.key; }
   return slots;
 }
+// en ligas largas solo se muestran las fechas de alrededor
+const cerca = (D, a = 3, b = 4) => { if (!Array.isArray(D) || D.length <= 10) return D; let k = D.findIndex((x) => x.now || x.status === 'next'); if (k < 0) k = D.length - 1; k = Math.max(0, Math.min(k - a, D.length - a - b)); return D.slice(k, k + a + b); };
 function lobbyState() {
   const c = G.career, fx = nextFixture(c), slots = assignSlots(humansOrdered());
   return {
     t: 'lobby', dv: G.dv ? G.dv.id : 0, fm: !!G.flashMode, flash: flashView(G.flash), club: c.club, shop: Object.fromEntries(Object.entries(c.players || {}).map(([k, p]) => [k, shopOf(p)])), stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
-    fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, style: STYLE_LBL[fx.rival.style] || '', colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout, classic: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0 },
-    tour: tourSummary(c), status: G.lobby.status, cal: calendar(c), days: matchdays(c),
+    fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, style: STYLE_LBL[fx.rival.style] || '', colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout, leg: fx.leg | 0, ida: fx.ida || null, loc: fx.home == null ? '' : fx.neutral ? 'N' : fx.home ? 'V' : 'L', classic: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0 },
+    tour: tourSummary(c), status: G.lobby.status, cal: calendar(c), days: cerca(matchdays(c)), cua: cuadro(c),
     showcase: (c.showcase || []).slice(-4).reverse(), trophyList: c.trophies.map((t) => t.stage).slice(-10),
     nemesis: Object.entries(c.rivalry || {}).filter(([, v]) => v.lost > v.won).sort((a, b) => (b[1].lost - b[1].won) - (a[1].lost - a[1].won)).slice(0, 3).map(([id, v]) => ({ name: (teamById(id) || {}).name || '?', lost: v.lost, won: v.won })),
     up: UPGRADES.map((u) => ({ k: u.k, name: u.name, desc: u.desc, lvl: (c.up && c.up[u.k]) || 0, cost: upCost(c, u.k) })),
@@ -433,10 +435,22 @@ function voteHTML(v) {
     ${voted ? '<div class="muted">✅ Ya votaste, esperando a los demás…</div>' : '<div class="row"><button class="green vyes">👍 Sí, comprar</button><button class="red vno">👎 No</button></div>'}</div>`;
 }
 // calendario del torneo: nuestros partidos y, aparte, los de los demás
-function calHTML(st) {
+function calHTML(st, todo) {
   if (!st.cal || !st.cal.length) return '';
   const hechos = st.cal.filter((f) => f.score).length;
-  return `<h3>Calendario ${st.stage < 6 ? `<span class="muted">· ${hechos} de ${st.cal.length} partidos jugados</span>` : ''}</h3><div class="cal">${st.cal.map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>`;
+  return `<h3>Calendario ${st.stage < 6 ? `<span class="muted">· ${hechos} partidos jugados${st.tour && st.tour.real ? '' : ' de ' + st.cal.length}</span>` : ''}</h3><div class="cal">${(todo ? st.cal : cerca(st.cal, 2, 5)).map((f) => `<div class="cf ${f.status}"><div class="cr">${esc(f.round)}</div><div class="cb" style="background:${esc(f.colors[0])};border-color:${esc(f.colors[1])}"></div><div class="cn">${f.revenge ? '🔥 ' : ''}${esc(f.rival)}${f.loc ? `<span class="muted"> ${({ L: '🏠', V: '✈️', N: '🏟️' })[f.loc] || ''}</span>` : ''}</div><div class="cs">${f.status === 'next' ? 'PRÓXIMO' : f.status === 'pending' ? '—' : esc(f.score)}</div></div>`).join('')}</div>`;
+}
+// tabla de la fase con sus zonas, y en las copas las llaves y los 8 grupos
+function faseHTML(st) {
+  const T = st.tour; if (!T || !T.table) return '';
+  if (!T.real) return `<h3>Tabla de posiciones</h3>${tableHTML(T.table)}<div class="muted">Los ${T.pass} primeros pasan a: ${esc(T.final)} · intento ${T.attempt}</div>`;
+  return `<h3>${esc(T.fase)}</h3>${tableHTML(T.table)}<div class="muted">${esc(T.txt)}</div>`;
+}
+function cuadroHTML(q) {
+  if (!q) return ''; const col = (x) => (/^#[0-9a-f]{6}$/i.test(x) ? x : '#64748b'), sum = (g, k) => g.reduce((s, x) => s + (x[k] | 0), 0);
+  const ko = Array.isArray(q.ko) && q.ko.length ? `<h3>Llaves</h3><div class="bracket llaves">${q.ko.map((r) => `<div class="bcol"><div class="bh">${esc(r.n)}</div>${r.ties.map((t) => `<div class="bm ${t.me ? 'us' : ''}">${[0, 1].map((k) => `<div class="bt ${t.w == null ? '' : t.w === k ? 'win' : 'lose'}"><span class="dot" style="background:${col(k ? t.cb : t.ca)}"></span><span class="nm">${esc(k ? t.b : t.a)}</span><span class="gl">${t.g.length > 1 ? t.g.map((x) => x[k] | 0).join(' + ') + ' =' : ''}</span><b>${t.g.length ? sum(t.g, k) : ''}</b></div>`).join('')}${t.p ? `<div class="bp">penales ${t.p[0] | 0}-${t.p[1] | 0}</div>` : ''}</div>`).join('')}</div>`).join('')}</div>` : '';
+  const gr = Array.isArray(q.grupos) ? `<h3>Todos los grupos</h3><div class="grus">${q.grupos.map((g) => `<div class="gru ${g.me ? 'us' : ''}"><b>Grupo ${esc(g.l)}</b>${g.filas.map((x) => `<div class="gf ${x.me ? 'me' : ''} ${x.z === 'a' ? 'za' : x.z === 'b' ? 'zb' : ''}"><span>${esc(x.n)}</span><span class="muted">${x.dg > 0 ? '+' : ''}${x.dg | 0}</span><b>${x.pts | 0}</b></div>`).join('')}</div>`).join('')}</div>` : '';
+  return ko + gr;
 }
 function daysHTML(days) {
   if (!Array.isArray(days) || !days.length) return '';
@@ -447,7 +461,7 @@ function lobbyHTML(st, isHost) {
   const nOn = (st.players || []).filter((p) => p.online).length || 1;
   const fx = st.fixture, solo = isHost && G.soloCareer;
   const vbtn = (kind, k, cost) => `<button class="upb vprop" data-kind="${kind}" data-k="${esc(k || '')}" ${st.money < cost || st.vote ? 'disabled' : ''}>${nOn > 1 ? '🗳️ Proponer' : kind === 'fich' ? 'Fichar' : 'Comprar'} 🪙 ${cost}</button>`;
-  const vs = fx ? `<div class="vscard"><div class="vsm">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · <b class="ko">ELIMINATORIA</b>' : ''}</div>
+  const vs = fx ? `<div class="vscard"><div class="vsm">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · <b class="ko">ELIMINATORIA</b>' : ''}${fx.loc ? ' · ' + ({ L: '🏠 en casa', V: '✈️ de visita', N: '🏟️ cancha neutral' })[fx.loc] : ''}</div>${fx.ida ? `<div class="vsi">En la ida: <b>${fx.ida[0] | 0}-${fx.ida[1] | 0}</b> · pasa el que gane el global; si empatan, penales directos</div>` : fx.leg === 1 ? '<div class="vsi">Llave de ida y vuelta: se suman los goles de los 2 partidos</div>' : ''}
       <div class="vsrow"><div class="vst">${crest(st.club.name, st.club.colors, 1, st.club.badge)}<b>${esc(st.club.name)}</b></div><div class="vsx">VS</div><div class="vst">${crest(fx.name, fx.colors, 1)}<b style="color:${esc(fx.colors[0])}">${esc(fx.name)}</b></div></div>
       <div class="vsi">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b>${fx.style ? ' · juega: <b>' + esc(fx.style) + '</b>' : ''}</div>
       <div class="vsi"><span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span>${fx.classic ? ' · <b style="color:#ffd62e">⚔️ ¡EL CLÁSICO!</b>' : ''}${fx.revenge ? ' · <b style="color:#fb7185">🔥 ¡REVANCHA PENDIENTE!</b>' : ''}</div></div>` : '<div class="vscard"><div class="vsm">Sin partido por ahora</div></div>';
@@ -465,12 +479,12 @@ function lobbyHTML(st, isHost) {
     const sl = st.slots.map((s) => `<div class="slot ${s.key ? 'h' : ''} ${s.key === me ? 'mine' : ''}"><b>${s.role}</b><div class="nm">${s.name ? esc(s.name) : '🤖 Bot'}</div>${s.key ? `<div class="pg">Nv ${s.lvl}${s.ping ? ' · ' + s.ping + ' ms' : ''}</div>` : ''}</div>`).join('');
     body = `<div class="ladder">${lad}</div>
       ${calHTML(st)}
-      ${st.tour && st.tour.table ? `<h3>Tabla de posiciones</h3>${tableHTML(st.tour.table)}<div class="muted">Los ${st.tour.pass} primeros pasan a: ${esc(st.tour.final)} · intento ${st.tour.attempt}</div>` : st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
+      ${st.tour && st.tour.table ? faseHTML(st) : st.tour && st.tour.group && st.tour.group !== Infinity ? `<div class="muted">Puntos: <b>${st.tour.pts}</b> / necesitan ${st.tour.need} para la final · intento ${st.tour.attempt}</div>` : ''}
       ${st.last ? `<h3>Último partido</h3>${endStats(st.last)}` : ''}
       <h3>Alineación ${solo ? '(tú en tu posición; el resto son bots)' : '(los humanos van a su posición; el resto son bots)'}</h3><div class="slots">${sl}</div>
       ${solo ? '' : `<h3>En la sala</h3><div class="row">${(st.players || []).map((p) => `<span class="pchip ${p.online ? '' : 'off'}">${p.host ? '👑 ' : ''}${esc(p.name)}${p.online ? '' : ' (fuera)'}</span>`).join('')}</div>`}`;
   } else if (tab === 'calendario') {
-    body = `${calHTML(st)}${st.tour && st.tour.table ? '<h3>Tabla de posiciones</h3>' + tableHTML(st.tour.table) : ''}${daysHTML(st.days)}` || '<div class="muted">Este torneo no tiene calendario.</div>';
+    body = `${calHTML(st, true)}${isHost && st.stage < 3 ? `<h3>Duración de las ligas</h3><div class="row"><button class="${st.tour && st.tour.larga ? 'alt' : 'green'}" data-larga="0">Corta: una vuelta</button><button class="${st.tour && st.tour.larga ? 'green' : 'alt'}" data-larga="1">Completa: ida y vuelta, como en la vida real</button></div><div class="muted">Se puede cambiar antes del primer partido; si la liga ya empezó, vale desde la siguiente.</div>` : ''}${faseHTML(st)}${cuadroHTML(st.cua)}${daysHTML(st.days)}` || '<div class="muted">Este torneo no tiene calendario.</div>';
   } else if (tab === 'plantilla') {
     const sq = (st.squad || []).slice().sort((a, b) => (b.h - a.h) || ((b.t.g | 0) - (a.t.g | 0)));
     const mine = sq.find((x) => x.k && x.k === me);
@@ -542,6 +556,8 @@ function bindId() {
 }
 // botones comunes de la sala (anfitrión e invitados)
 function bindHub(isHost) {
+  for (const b of document.querySelectorAll('.llaves')) b.scrollLeft = b.scrollWidth; // se ve primero la ronda actual
+  for (const b of document.querySelectorAll('[data-larga]')) b.onclick = () => { const r = setLarga(G.career, b.dataset.larga === '1'); saveCareer(cstore(), G.career); toast(r === 'now' ? '✅ Calendario cambiado' : '✅ Listo: vale desde la próxima liga', 0); sendLobby(); renderLobby(); };
   if (isHost) bindId();
   for (const b of document.querySelectorAll('.tab')) b.onclick = () => { G.lobTab = b.dataset.tab; G.noKeep = true; renderLobby(); };
   for (const b of document.querySelectorAll('.vprop')) b.onclick = () => { b.disabled = true; if (isHost) startVote(G.profile.key, b.dataset.kind, b.dataset.k); else G.net && G.net.send({ t: 'vprop', kind: b.dataset.kind, k: b.dataset.k }); };
@@ -648,7 +664,7 @@ const BOTN = ['Ñaño', 'Pana', 'Causa', 'Mijo', 'Veci', 'Compa', 'Loco', 'Flaco
 const SUR = ['Caicedo', 'Valencia', 'Estupiñán', 'Plata', 'Hincapié', 'Preciado', 'Méndez', 'Arboleda', 'Cifuentes', 'Ibarra', 'Mena', 'Quiñónez', 'Castillo', 'Angulo', 'Bolaños', 'Ayoví', 'Corozo', 'Minda'];
 function buildCfg(fx, slots, seed, half) {
   const r = makeRng(seed ^ 0x9e37);
-  const c = G.career;
+  const c = G.career, casa = fx.home == null || fx.neutral ? seed & 1 : fx.home; // 0: jugamos en casa
   const ours = slots.map((key, s) => {
     const lv = mateLvFor(c, fx.mateLv, ROLES[s]);
     if (key && c.players[key]) { const pr = c.players[key]; return { name: pr.name, human: true, ctl: key, stats: clubStats(c, pr, ROLES[s]), look: trainLook(lookWithShop(pr), pr), num: pr.num, lv }; }
@@ -663,9 +679,9 @@ function buildCfg(fx, slots, seed, half) {
     return { name: sq[s] || SUR[Math.floor(r() * SUR.length)], human: false, stats: st, num: [1, 2, 5, 8, 10][s], lv: fx.lv, star };
   });
   return {
-    teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, badge: c.club.badge || undefined, gear: { boots: !!(c.gear && c.gear.boots), gloves: !!(c.gear && c.gear.gloves), ball: !!(c.gear && c.gear.ball) && (seed & 1) === 0 }, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours, style: tacOf(c) }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs, style: fx.rival.style || 'equilibrado' }],
-    half, knockout: fx.knockout, seed, round: fx.round, stage: fx.stage.name, halfBreak: 12, career: true, lvl: fx.stage.id, ...preScene(c, fx, seed), derby: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
-    venue: { type: (seed & 1) === 0 ? homeVenue(c, venueFor(fx.stage.venue, fx.stage.legend, seed)) : venueFor(fx.stage.venue, fx.stage.legend, seed), home: seed & 1 },
+    teams: [{ name: c.club.name, short: c.club.short, colors: c.club.colors, pattern: c.club.pattern || undefined, badge: c.club.badge || undefined, gear: { boots: !!(c.gear && c.gear.boots), gloves: !!(c.gear && c.gear.gloves), ball: !!(c.gear && c.gear.ball) && casa === 0 }, lv: mateLvFor(c, fx.mateLv, 'MED'), players: ours, style: tacOf(c) }, { name: fx.rival.name, short: fx.rival.short, colors: fx.rival.colors, lv: fx.lv, players: theirs, style: fx.rival.style || 'equilibrado' }],
+    half, knockout: fx.knockout && fx.leg !== 1, leg: fx.leg | 0, ida: fx.ida || null, seed, round: fx.round, stage: fx.stage.name, halfBreak: 12, career: true, lvl: fx.stage.id, ...preScene(c, fx, seed), derby: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0,
+    venue: { type: !fx.neutral && casa === 0 ? homeVenue(c, venueFor(fx.stage.venue, fx.stage.legend, seed)) : venueFor(fx.stage.venue, fx.stage.legend, seed), home: casa },
     chant: (c.streak | 0) >= 3 ? c.club.name : null, tunnel: !!fx.knockout && /final/i.test(fx.round || ''),
     weather: pickWeather(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)), night: pickNight(seed, venueFor(fx.stage.venue, fx.stage.legend, seed)),
   };
@@ -1115,7 +1131,7 @@ function startIntro(cfg) {
     <div class="icard"><div class="iteam" style="--c:${esc(a.colors[0])}"><div class="ibadge">${esc((a.short || a.name.slice(0, 3)).toUpperCase())}</div><div class="iname">${esc(a.name)}</div></div>
     <div class="ivs">VS</div>
     <div class="iteam" style="--c:${esc(b.colors[0])}"><div class="ibadge">${esc((b.short || b.name.slice(0, 3)).toUpperCase())}</div><div class="iname">${esc(b.name)}</div></div></div>
-    <div class="ivenue">🏟️ ${esc(G.venueTitle || '')}${cfg.knockout ? ' · <b>ELIMINATORIA</b>' : ''}</div>
+    <div class="ivenue">🏟️ ${esc(G.venueTitle || '')}${cfg.leg === 1 ? ' · <b>PARTIDO DE IDA</b>' : cfg.ida ? ` · <b>VUELTA · en la ida: ${cfg.ida[0] | 0}-${cfg.ida[1] | 0}</b>` : cfg.knockout ? ' · <b>ELIMINATORIA</b>' : ''}</div>
     ${cfg.derby ? '<div class="irev">⚔️ EL CLÁSICO: HOY NO SE PIERDE ⚔️</div>' : ''}
     ${cfg.reto ? `<div class="irev">${esc(cfg.reto)}</div>` : ''}
     ${cfg.revenge && !cfg.derby ? `<div class="irev">🔥 REVANCHA · nos deben ${cfg.revenge} 🔥</div>` : ''}
@@ -1236,7 +1252,7 @@ function replayRecord(m, t) {
   if (G.repGoal && t > G.repGoal.at + REP_AFTER + 0.1) return; // la jugada queda guardada hasta que le toque su repetición
   const rb = G.rb; if (rb.length && t - rb[rb.length - 1].t < 1 / 30) return;
   const b = m.ball;
-  rb.push({ t, P: m.P.map((p) => [p.x, p.z, p.y || 0, p.f, p.anim | 0, p.vx, p.vz, p.chgT || 0]), b: [b.x, b.y, b.z, b.owner, b.vx || 0, b.vz || 0] });
+  rb.push({ t, P: m.P.map((p) => [p.x, p.z, p.y || 0, p.f, p.anim | 0, p.vx, p.vz, p.chgT || 0, p.chg | 0]), b: [b.x, b.y, b.z, b.owner, b.vx || 0, b.vz || 0, b.vy || 0, (b.tiro ?? !!b.shot) ? 1 : 0] });
   while (rb.length && t - rb[0].t > 8) rb.shift();
 }
 function queueReplay() {
@@ -1269,9 +1285,9 @@ function replayFrame(m, t) {
   while (R.i < rb.length - 2 && rb[R.i + 1].t <= rt) R.i++;
   const a = rb[R.i], c = rb[Math.min(rb.length - 1, R.i + 1)], k = c.t > a.t ? clamp((rt - a.t) / (c.t - a.t), 0, 1) : 0;
   const L2 = (x, y) => x + (y - x) * k;
-  const P = m.P.map((p, i) => { const s = a.P[i], e = c.P[i]; if (!s || !e) return p; let df = e[3] - s[3]; df = Math.atan2(Math.sin(df), Math.cos(df)); return { ...p, x: L2(s[0], e[0]), z: L2(s[1], e[1]), y: L2(s[2], e[2]), f: s[3] + df * k, anim: k < 0.5 ? s[4] : e[4], vx: s[5], vz: s[6], chgT: s[7], chg: 0, call: 0, outT: 0 }; });
+  const P = m.P.map((p, i) => { const s = a.P[i], e = c.P[i]; if (!s || !e) return p; let df = e[3] - s[3]; df = Math.atan2(Math.sin(df), Math.cos(df)); return { ...p, x: L2(s[0], e[0]), z: L2(s[1], e[1]), y: L2(s[2], e[2]), f: s[3] + df * k, anim: k < 0.5 ? s[4] : e[4], vx: s[5], vz: s[6], chgT: s[7], chg: s[8] | 0, call: 0, outT: 0 }; });
   const bb = a.b, be = c.b;
-  return { ...m, ph: PH.PLAY, P, ball: { ...m.ball, x: L2(bb[0], be[0]), y: L2(bb[1], be[1]), z: L2(bb[2], be[2]), owner: k < 0.5 ? bb[3] : be[3], vx: bb[4], vz: bb[5], hold: false, shot: null }, fk: null, pkView: -1, dog: null, gf: null, fight: null, slowT: 0 };
+  return { ...m, ph: PH.PLAY, P, ball: { ...m.ball, x: L2(bb[0], be[0]), y: L2(bb[1], be[1]), z: L2(bb[2], be[2]), owner: k < 0.5 ? bb[3] : be[3], vx: bb[4], vz: bb[5], vy: bb[6] || 0, tiro: !!bb[7], hold: false, shot: null }, fk: null, pkView: -1, dog: null, gf: null, fight: null, slowT: 0 };
 }
 
 // teclas 1, 2 y 3 en el partido: el DT, el capitán y el festejo en combo
@@ -1333,7 +1349,7 @@ function updateHud() {
     const w = m.result.winner;
     const R = m.result, mv = R.recs && R.mvp != null ? R.recs[R.mvp] : null;
     const mvpHTML = mv ? `<div class="mvp"><div class="mvp-l">⭐ MEJOR JUGADOR</div><div class="mvp-n" style="--c:${esc((G.cfg.teams[mv.t] || {}).colors?.[0] || '#facc15')}">${esc(mv.name)}</div><div class="mvp-s"><span>⚽ ${mv.g | 0} ${(mv.g | 0) === 1 ? 'gol' : 'goles'}</span><span>🅰️ ${mv.a | 0} asist.</span><span>🧤 ${mv.sv | 0} ${(mv.sv | 0) === 1 ? 'atajada' : 'atajadas'}</span><span>🛡️ ${mv.tk | 0} ${(mv.tk | 0) === 1 ? 'quite' : 'quites'}</span></div></div>` : '';
-    if (G.endKey !== m.tick) { G.endKey = m.tick; $('hEnd').innerHTML = m.drill ? '' : (w < 0 ? 'EMPATE' : `🏆 GANA ${esc(G.cfg.teams[w].name)}`) + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '') + mvpHTML; }
+    if (G.endKey !== m.tick) { G.endKey = m.tick; $('hEnd').innerHTML = m.drill ? '' : (w < 0 ? 'EMPATE' : `${G.cfg.ida ? '✅ PASA' : '🏆 GANA'} ${esc(G.cfg.teams[w].name)}`) + (G.cfg.ida ? `<div style="font-size:24px">Global ${m.sc[0] + (G.cfg.ida[0] | 0)}-${m.sc[1] + (G.cfg.ida[1] | 0)}</div>` : '') + (m.pens ? `<div style="font-size:24px">Penales ${m.pens.sc[0]}-${m.pens.sc[1]}</div>` : '') + mvpHTML; }
   } else if (m.ph === PH.HALF && !G.paused) {
     // MEDIO TIEMPO o PAUSA: la tabla con los números de todos, en vivo
     const T = G.cfg && G.cfg.teams; G.endKey = 0;

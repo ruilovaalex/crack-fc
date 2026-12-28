@@ -17,7 +17,7 @@ export const PROMO = [null,
   'La copa que todos sueñan: ceremonia grande y premio al mejor del partido.',
   'Lo más alto: VAR, árbitros de élite y nadie se mete a la cancha.',
   'Ya son leyenda. Cada partido es una noche de gala.'];
-const isFinal = (r) => /final/i.test(r || '') && !/semi/i.test(r || '');
+const isFinal = (r) => /^final/i.test(r || '');
 export function preScene(c, fx, seed) {
   const k = fx.stage.id, s = (c && c.scn) || {}, P = PRE[k]; if (!P) return {};
   const first = !(s.pre || []).includes(k), fin = fx.knockout && isFinal(fx.round), tunnel = fx.knockout && /final/i.test(fx.round || '');

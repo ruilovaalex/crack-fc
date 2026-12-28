@@ -1,7 +1,7 @@
 // FOTO COMPACTA: el estado del partido en números de 2 bytes en vez de texto. Pesa cerca de la tercera parte y siempre cabe en un solo paquete.
 // Lo que casi nunca cambia (marcador, avisos, quién maneja a quién) va al final como texto, y solo lo que no está en cero.
 const N16 = [0, 1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14, 18], N8 = [5, 8, 15, 16, 19, 20], TAM = N16.length * 2 + N8.length;
-const CERO = { gd: 0, gdt: 0, kc: 0, cel: undefined, gs: 0, res: undefined, pens: undefined, pk: -1, dg: 0, vr: 0, fs: 0, ou: -1, bs: [0, 0], sl: 0, rs: 0, gfx: 0, fg: 0, wt: 0 };
+const CERO = { gd: 0, gdt: 0, kc: 0, cel: undefined, gs: 0, res: undefined, pens: undefined, pk: -1, dg: 0, vr: 0, fs: 0, ou: -1, bs: [0, 0], ti: 0, sl: 0, rs: 0, gfx: 0, fg: 0, wt: 0 };
 const MAGIA = 0xF7, lim = (v) => (v > 32767 ? 32767 : v < -32767 ? -32767 : v), num = (v) => typeof v === 'number' && Number.isFinite(v);
 export function encFoto(s) { // null = algo no encaja: se manda como texto, igual que siempre
   const P = s.p, tail = {}, ctl = {}; if (!P || P.length > 40 || !s.b.every(num)) return null;

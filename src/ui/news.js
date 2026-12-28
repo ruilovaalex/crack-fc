@@ -12,15 +12,17 @@ export function wallHTML(w) {
 export function tableHTML(t, cls = 'stt') {
   if (!Array.isArray(t) || !t.length) return '';
   const col = (x) => (/^#[0-9a-f]{6}$/i.test(x) ? x : '#64748b');
-  return `<table class="${cls} liga"><tr><th>#</th><th>Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>Pts</th><th>Racha</th></tr>${t.map((x) => `<tr class="${x.me ? 'me' : ''} ${x.in ? 'in' : ''}"><td>${x.pos | 0}</td><td><span class="dot" style="background:${col((x.colors || [])[0])}"></span>${esc(x.name)}</td><td>${x.pj | 0}</td><td>${x.g | 0}</td><td>${x.e | 0}</td><td>${x.p | 0}</td><td>${x.dg > 0 ? '+' : ''}${x.dg | 0}</td><td><b>${x.pts | 0}</b></td><td><span class="forma">${(Array.isArray(x.form) ? x.form : []).slice(-5).map((f) => `<i class="${f === 'g' ? 'g' : f === 'e' ? 'e' : 'p'}"></i>`).join('')}</span></td></tr>`).join('')}</table>`;
+  return `<table class="${cls} liga"><tr><th>#</th><th>Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>Pts</th><th>Racha</th></tr>${t.map((x) => `<tr class="${x.me ? 'me' : ''} ${x.in ? 'in' : ''} ${/^[abc]$/.test(x.z || '') ? 'z' + x.z : ''}"><td>${x.pos | 0}</td><td><span class="dot" style="background:${col((x.colors || [])[0])}"></span>${esc(x.name)}</td><td>${x.pj | 0}</td><td>${x.g | 0}</td><td>${x.e | 0}</td><td>${x.p | 0}</td><td>${x.dg > 0 ? '+' : ''}${x.dg | 0}</td><td><b>${x.pts | 0}</b></td><td><span class="forma">${(Array.isArray(x.form) ? x.form : []).slice(-5).map((f) => `<i class="${f === 'g' ? 'g' : f === 'e' ? 'e' : 'p'}"></i>`).join('')}</span></td></tr>`).join('')}</table>`;
 }
+// en el periódico, de una tabla larga solo van los puestos de alrededor
+const cerca = (t) => { if (t.length <= 7) return t; const k = Math.max(0, Math.min(t.findIndex((x) => x.me) - 3, t.length - 6)); return t.slice(k, k + 6); };
 export function newsHTML(n, opts = {}) {
   const d = new Date();
   const fecha = d.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const ed = n.edition === 'especial' ? '<span class="ed">EDICIÓN ESPECIAL</span>' : n.edition === 'ultima' ? '<span class="ed">ÚLTIMA HORA</span>' : '';
   const goles = (n.scorers || []).length ? (n.scorers || []).map(esc).join(', ') : 'nadie… 🥲';
   const tabla = n.table && n.table.results && n.table.results.length
-    ? `<div class="box"><b>${esc(n.table.stage)} · intento ${n.table.attempt}</b><table class="mini">${n.table.results.map((r) => `<tr><td>${esc(r.round)}</td><td>${esc(r.rivalName)}</td><td><b>${r.gf}-${r.ga}${r.pens ? ` (p ${r.pens[0]}-${r.pens[1]})` : ''}</b></td></tr>`).join('')}</table>${n.table.table ? tableHTML(n.table.table, 'mini') : n.table.group ? `<div style="margin-top:4px">Puntos: <b>${n.table.pts}</b> · necesitan ${n.table.need}</div>` : ''}</div>`
+    ? `<div class="box"><b>${esc(n.table.stage)} · intento ${n.table.attempt}</b><table class="mini">${n.table.results.slice(-4).map((r) => `<tr><td>${esc(r.round)}</td><td>${esc(r.rivalName)}</td><td style="white-space:nowrap"><b>${r.gf}-${r.ga}${r.pens ? ` (p ${r.pens[0]}-${r.pens[1]})` : ''}</b></td></tr>`).join('')}</table>${n.table.table ? (n.table.real && n.table.results[n.table.results.length - 1].ko ? '' : tableHTML(cerca(n.table.table), 'mini')) : n.table.group ? `<div style="margin-top:4px">Puntos: <b>${n.table.pts}</b> · necesitan ${n.table.need}</div>` : ''}</div>`
     : '';
   const next = n.next ? `<div class="next"><b>PRÓXIMO RIVAL · ${esc(n.next.stage)} · ${esc(n.next.round)}</b><div class="rv"><span style="display:inline-block;width:14px;height:14px;background:${esc(n.next.colors?.[0] || '#fff')};border:2px solid #fff;margin-right:6px"></span>${esc(n.next.name)}</div><div>"${esc(n.next.nick)}" · ojo con <b>${esc(n.next.star)}</b> · <span class="stars">${'★'.repeat(n.next.stars)}${'☆'.repeat(5 - n.next.stars)}</span></div></div>` : '';
   return `<div class="paper" id="paper">

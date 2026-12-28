@@ -5,8 +5,9 @@ import { fanWall } from './wall.js';
 import { addTrain, sanitizePlantel, growSquad } from './plantel.js';
 import { sanitizeBadge } from './crest.js';
 import { makeRng, clamp } from '../sim/const.js';
-import { POOLS, ALL_TEAMS, STAGES, STAGES_14, PAPERS, teamById } from '../data/teams.js';
+import { POOLS, ALL_TEAMS, STAGES, STAGES_14, STAGES_15, PAPERS, teamById } from '../data/teams.js';
 import { ME, fixtureList, rivalOf, simDay, table } from './liga.js';
+import { armar, tras, partido, porVenir, tablaActual, otrosGrupos, llaves, sano, pasarCopa } from './torneo.js';
 
 export const SAVE_VERSION = 1;
 export const STYLES = {
@@ -193,36 +194,49 @@ function drawRivals(c, stage, n) {
   return out;
 }
 
-export function startTour(c) {
-  const st = STAGES[c.stage];
-  const attempt = c.tour && c.tour.stage === c.stage ? c.tour.attempt + 1 : 1;
-  const nGroup = st.legend ? 1 : st.group;
-  const nR = st.legend ? 1 : st.size - 1, nKo = st.legend ? 0 : st.size === 7 ? 0 : st.ko.length; // en la liga la final es contra el otro de los 2 primeros
-  const rivals = drawRivals(c, c.stage, nR + nKo);
-  const pool = st.pool === 'all' ? ALL_TEAMS : POOLS[st.pool];
-  const owed = Object.keys(c.rivalry || {}).filter((id) => { const v = c.rivalry[id]; return v.lost > v.won && pool.some((t) => t.id === id) && !rivals.includes(id); })
-    .sort((a, b) => (c.rivalry[b].lost - c.rivalry[b].won) - (c.rivalry[a].lost - c.rivalry[a].won));
-  if (owed.length && rivals.length) rivals[Math.min(rivals.length - 1, nR - 1)] = owed[0];
-  // el rival de toda la vida vuelve en cada torneo con fase de grupos: EL CLÁSICO
-  if (c.classic && nGroup >= 2 && nGroup < 99 && teamById(c.classic) && !rivals.includes(c.classic)) rivals[0] = c.classic;
+// rivales con historia: a los que les debemos una y el clásico
+const pendientes = (c) => Object.keys(c.rivalry || {}).filter((id) => c.rivalry[id].lost > c.rivalry[id].won && teamById(id)).sort((a, b) => (c.rivalry[b].lost - c.rivalry[b].won) - (c.rivalry[a].lost - c.rivalry[a].won));
+function sortear(c, stage, n) {
+  const T = c.tour, ya = T && T.fmt === 3 && T.stage === stage ? (T.F || []).flatMap((p) => p.teams || []) : [], out = drawRivals(c, stage, n + ya.length).filter((id) => !ya.includes(id)).slice(0, n); if (ya.length) return out;
+  const owed = pendientes(c).find((id) => POOLS[STAGES[stage].pool].some((t) => t.id === id)); if (owed && !out.includes(owed)) out[n - 1] = owed;
+  if (c.classic && teamById(c.classic) && !out.includes(c.classic)) out[0] = c.classic; // el rival de toda la vida vuelve en cada liga: EL CLÁSICO
+  return out;
+}
+export function startTour(c, llega) {
+  const st = STAGES[c.stage], attempt = c.tour && c.tour.stage === c.stage ? c.tour.attempt + 1 : 1;
   c.season = c.season && c.season.stage === c.stage && c.season.attempt === attempt ? c.season : { stage: c.stage, attempt, st: {} };
-  // en la eliminatoria, los rivales más fuertes del sorteo al final
-  const g = rivals.slice(0, nR);
-  const k = rivals.slice(nR).sort((a, b) => (teamById(a)?.lv || 0) - (teamById(b)?.lv || 0));
-  c.tour = { stage: c.stage, attempt, rivals: [...g, ...k], idx: 0, results: [], pts: 0, phase: 'group' };
-  if (!st.legend) { const T = c.tour; T.fmt = 2; T.teams = g; T.koIds = k; T.sim = []; T.rivals = fixtureList(g, st.legs).map(rivalOf); } // rivals: con quién jugamos cada fecha (la eliminatoria se suma al clasificar)
+  if (st.legend) { c.tour = null; c.tour = { stage: c.stage, attempt, rivals: drawRivals(c, c.stage, 1), idx: 0, results: [], pts: 0, phase: 'group' }; return c.tour; }
+  c.tour = { stage: c.stage, attempt, sd: (c.matchNo | 0) * 8 + c.stage };
+  armar(c, c.tour, (n) => sortear(c, c.stage, n), [...pendientes(c).slice(0, 1), c.classic].filter(Boolean), llega);
   return c.tour;
+}
+// temporada corta (una vuelta) o completa (ida y vuelta) en las ligas. Si la liga ya empezó, vale desde la siguiente
+export function setLarga(c, on) {
+  c.larga = !!on; const T = c.tour, ph = T && T.fmt === 3 && T.F[0]; if (!ph || T.stage > 2) return 'next'; if (T.idx || T.F.length > 1) return 'next';
+  ph.legs = c.larga ? 2 : 1; T.rivals = fixtureList(ph.teams, ph.legs).map(rivalOf); return 'now';
 }
 
 export function stageDef(c) { return STAGES[c.stage]; }
 // reglas del torneo en curso (uno empezado en la 1.4 termina con las de antes)
 function rules(c) {
-  const st = STAGES[c.stage], T = c.tour; if (st.legend || !T || T.fmt === 2) return st;
+  const st = STAGES[c.stage], T = c.tour; if (st.legend || !T || T.fmt === 3) return st;
+  if (T.fmt === 2) { const q = STAGES_15[c.stage]; return { ...st, group: q[0], size: q[1], legs: q[2], pass: 2, need: 0, ko: q[3] }; }
   const o = STAGES_14[c.stage]; return { ...st, group: o[0], need: o[1], ko: o[2], old: true };
+}
+// las copas empezadas antes siguen con el formato real; las ligas empezadas antes se terminan como estaban
+function ponerAlDia(c) {
+  const T = c.tour; if (T && T.fmt === 2 && T.stage === c.stage) { const N = pasarCopa(c, T); if (N && sano(N)) c.tour = N; }
+}
+const ficha = (c, id) => { const t = id === ME ? c.club : teamById(id) || { name: '?', short: '?', colors: ['#64748b', '#334155'] }; return { name: t.name, short: t.short, colors: t.colors }; };
+// LLAVES y OTROS GRUPOS de las copas (null si el torneo no tiene)
+export function cuadro(c) {
+  const T = c.tour; if (!T || T.fmt !== 3 || T.stage < 3) return null; const L = llaves(T), G = otrosGrupos(c, T);
+  return { ko: L && L.map((r) => ({ n: r.n, ties: r.ties.map((t) => ({ a: ficha(c, t.a).name, b: ficha(c, t.b).name, ca: ficha(c, t.a).colors[0], cb: ficha(c, t.b).colors[0], g: t.g, p: t.p, w: t.w ? (t.w === t.a ? 0 : 1) : null, me: t.a === ME || t.b === ME })) })), grupos: G && G.map((g) => ({ ...g, filas: g.filas.map((x) => ({ n: ficha(c, x.id).name, pts: x.pts, dg: x.dg, z: x.z, me: x.id === ME })) })) };
 }
 // TABLA DE POSICIONES (null si el torneo no tiene)
 export function standings(c) {
-  const st = rules(c), T = c.tour; if (!T || T.fmt !== 2) return null;
+  const st = rules(c), T = c.tour; if (T && T.fmt === 3) { const A = tablaActual(T); return A && A.filas.map((x) => ({ ...x, ...ficha(c, x.id), me: x.id === ME, in: x.z === 'a' || x.z === 'b' })); }
+  if (!T || T.fmt !== 2) return null;
   const mine = T.results.slice(0, st.group).map((r) => [ME, r.rival, r.gf, r.ga]);
   return table([ME, ...T.teams], [...mine, ...T.sim.flat()]).map((x) => { const t = x.id === ME ? { name: c.club.name, short: c.club.short, colors: c.club.colors } : teamById(x.id) || { name: '?', short: '?', colors: ['#64748b', '#334155'] }; return { ...x, name: t.name, short: t.short, colors: t.colors, me: x.id === ME, in: x.pos <= st.pass }; });
 }
@@ -230,11 +244,15 @@ export function standings(c) {
 // Calendario del torneo actual: cada fecha con su rival y cómo terminó
 // todas las fechas con los partidos de los demás: { d, games: [[local, visita, gl, gv, nuestro], …] }
 export function matchdays(c) {
-  const st = rules(c), T = c.tour; if (!T || T.fmt !== 2) return null;
+  const st = rules(c), T = c.tour; if (!T || (T.fmt !== 2 && T.fmt !== 3)) return null;
+  if (T.fmt === 3) { const A = tablaActual(T); if (!A) return null; return dias(c, A.ph.teams, A.ph.legs, A.ph.sim, T, A.ph.i0); }
+  return dias(c, T.teams, st.legs, T.sim, T, 0);
+}
+function dias(c, teams, legs, sim, T, i0) {
   const nm = (id) => (id === ME ? c.club.name : teamById(id)?.name || '?');
-  return fixtureList(T.teams, st.legs).map((G, d) => {
-    const R = T.results[d], S = T.sim[d];
-    return { d: d + 1, now: d === T.idx, games: G.map(([a, b]) => { const me = a === ME || b === ME, s = me ? null : (S || []).find((x) => x[0] === a && x[1] === b); return [nm(a), nm(b), me ? (R ? (a === ME ? R.gf : R.ga) : null) : s ? s[2] : null, me ? (R ? (a === ME ? R.ga : R.gf) : null) : s ? s[3] : null, me]; }) };
+  return fixtureList(teams, legs).map((G, d) => {
+    const R = T.results[i0 + d], S = sim[d];
+    return { d: d + 1, now: i0 + d === T.idx, games: G.map(([a, b]) => { const me = a === ME || b === ME, s = me ? null : (S || []).find((x) => x[0] === a && x[1] === b); return [nm(a), nm(b), me ? (R ? (a === ME ? R.gf : R.ga) : null) : s ? s[2] : null, me ? (R ? (a === ME ? R.ga : R.gf) : null) : s ? s[3] : null, me]; }) };
   });
 }
 export function calendar(c) {
@@ -244,6 +262,10 @@ export function calendar(c) {
     const past = T.results.slice(-4).map((r) => calRow(r.round, teamById(r.rival), r));
     const nx = teamById(T.rivals[T.idx]);
     return nx ? [...past, { round: 'Próximo', rival: nx.name, colors: nx.colors, status: 'next', score: '' }] : past;
+  }
+  if (T.fmt === 3) {
+    const out = T.rivals.map((id, i) => { const r = T.results[i], rv = teamById(id), q = partido(T, i); return r ? calRow(r.round, rv, r) : { round: q ? q.round : '', rival: rv.name, colors: rv.colors, status: i === T.idx ? 'next' : 'pending', score: '', loc: q ? (q.neutral ? 'N' : q.home ? 'V' : 'L') : '', revenge: !!rivalryOf(c, id).revenge }; });
+    return [...out, ...porVenir(T).map((n) => ({ round: n, rival: '¿?', colors: ['#64748b', '#334155'], status: 'pending', score: '', luego: true }))];
   }
   const total = st.group + st.ko.length, out = [];
   for (let i = 0; i < total; i++) {
@@ -258,7 +280,7 @@ export function calendar(c) {
   return out;
 }
 function calRow(round, rv, r) {
-  const win = r.gf > r.ga || (r.gf === r.ga && r.pens && r.pens[0] > r.pens[1]);
+  const win = r.pens ? r.pens[0] > r.pens[1] : r.gf > r.ga;
   const draw = r.gf === r.ga && !r.pens;
   return { round, rival: rv ? rv.name : '?', colors: rv ? rv.colors : ['#64748b', '#334155'], status: win ? 'win' : draw ? 'draw' : 'loss', score: r.gf + '-' + r.ga + (r.pens ? ' (p)' : '') };
 }
@@ -267,7 +289,7 @@ function calRow(round, rv, r) {
 // Los primeros partidos son más llevaderos, la final es la más brava, y cada intento fallido baja un poquito la exigencia.
 export function fairLv(c, st, lv, idx, attempt = 1) {
   const P = (POOLS[st.pool] || ALL_TEAMS).map((t) => t.lv), a = Math.min(...P), z = Math.max(...P), q = z > a ? clamp((lv - a) / (z - a), 0, 1) : 0.5;
-  const ko = idx >= st.group, ramp = ko ? 0.35 : -0.3 + 0.5 * Math.min(1, idx / Math.max(1, st.group - 1));
+  const q3 = c.tour && c.tour.fmt === 3 ? partido(c.tour, idx) : null, ko = idx >= st.group, ramp = q3 ? q3.ramp : ko ? 0.35 : -0.3 + 0.5 * Math.min(1, idx / Math.max(1, st.group - 1));
   return Math.round(clamp(st.mate - 0.75 + q * 1.1 + ramp - Math.min(0.6, 0.2 * ((attempt | 0) - 1)), 0.8, 9.5) * 10) / 10;
 }
 export function nextFixture(c) {
@@ -276,15 +298,16 @@ export function nextFixture(c) {
   if (st.legend && T.idx >= T.rivals.length) { T.rivals.push(...drawRivals(c, c.stage, 1)); }
   const rival = teamById(T.rivals[T.idx]);
   if (!rival) return null;
+  const P = T.fmt === 3 ? partido(T, T.idx) : null; if (T.fmt === 3 && !P) return null;
   const nGroup = st.legend ? Infinity : st.group;
-  const ko = !st.legend && T.idx >= nGroup;
-  const round = st.legend ? `Leyenda · partido ${c.legend.played + 1}` : ko ? st.ko[T.idx - st.group] : `Fecha ${T.idx + 1} de ${st.group}`;
+  const ko = P ? P.ko : !st.legend && T.idx >= nGroup;
+  const round = P ? P.round : st.legend ? `Leyenda · partido ${c.legend.played + 1}` : ko ? st.ko[T.idx - st.group] : `Fecha ${T.idx + 1} de ${st.group}`;
   const rv = rivalryOf(c, rival.id);
   const classic = !!c.classic && rival.id === c.classic && rv.lost + rv.won + (rv.drawn | 0) > 0;
   // el rival clásico crece a la par de ustedes: juega al nivel de los demás del torneo
   const base = classic && !st.legend ? Math.max(rival.lv, T.rivals.filter((id) => id !== c.classic).reduce((s, id) => s + ((teamById(id) || rival).lv), 0) / Math.max(1, T.rivals.filter((id) => id !== c.classic).length)) : rival.lv;
   const lv = st.legend ? Math.min(10, 8 + c.legend.streak * 0.12) + (rv.revenge ? 0.3 : 0) : fairLv(c, st, base, T.idx, T.attempt) + (rv.revenge ? 0.2 : 0);
-  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx, rivalry: rv, classic };
+  return { rival, round, knockout: ko, lv, mateLv: st.mate, stage: st, idx: T.idx, rivalry: rv, classic, ...(P ? { leg: P.leg | 0, ida: P.ida || null, home: P.home, neutral: !!P.neutral } : {}) };
 }
 
 // Puntos e info rápida del torneo actual para la pantalla
@@ -322,8 +345,9 @@ function seasonAwards(c, title, result) {
   return entry;
 }
 export function tourSummary(c) {
-  const st = rules(c), T = c.tour;
+  const st = rules(c), T = c.tour, A = T && T.fmt === 3 ? tablaActual(T) : null;
   return {
+    ...(T && T.fmt === 3 ? { fase: A ? A.nombre : '', txt: A ? A.txt : '', real: true } : {}), larga: !!c.larga,
     stage: st.name, attempt: T.attempt, pts: T.pts, need: st.need, group: st.group, pass: st.pass || 0, final: (st.ko || [])[0] || '', table: standings(c), played: T.results.length,
     results: T.results.map((r) => ({ ...r, rivalName: teamById(r.rival)?.name || '?' })),
     upcoming: T.rivals.slice(T.idx).map((id) => teamById(id)?.name || '?'),
@@ -349,13 +373,15 @@ export function injuryTick(c, botNames) {
   return lines;
 }
 
+const FIN_TXT = { champ: '🏆 Campeones', sube: '⬆️ Objetivo cumplido', sigue: '➖ Siguen en la categoría', baja: '⬇️ Descenso', fuera: '❌ Eliminados', pasa: '↘️ A la Sudamericana' };
 export function recordResult(c, res) {
   const st = rules(c), T = c.tour;
   const fx = nextFixture(c);
   if (!fx) return { kind: 'error' };
   const rival = fx.rival;
-  const win = res.gf > res.ga || (res.gf === res.ga && res.pens && res.pens[0] > res.pens[1]);
-  const draw = res.gf === res.ga && !res.pens;
+  const g2 = fx.ida ? fx.ida[0] + res.gf - fx.ida[1] - res.ga : 0; // vuelta de una llave: también cuenta la ida
+  const pw = !!(res.pens && res.pens[0] > res.pens[1]), win = fx.ida ? g2 > 0 || (g2 === 0 && pw) : res.gf > res.ga || pw;
+  const draw = !fx.ida && res.gf === res.ga && !res.pens;
   c.matchNo++;
   T.results.push({ rival: rival.id, gf: res.gf, ga: res.ga, pens: res.pens || null, ko: fx.knockout, round: fx.round });
   T.idx++;
@@ -401,10 +427,12 @@ export function recordResult(c, res) {
   try { const il = injuryTick(c, (res.bots || []).map((b) => sanitizeName(b.name))); if (il.length) { settle = settle || { lines: [] }; settle.lines = il.concat(Array.isArray(settle.lines) ? settle.lines : []); } } catch { /* */ }
   if (win && res.ga === 0 && res.gf >= 4) hitos.push(`💪 ¡PALIZA! ${res.gf}-0 y el arco en cero.`);
   if (hitos.length) { settle = settle || { lines: [] }; settle.lines = hitos.slice(0, 3).concat(Array.isArray(settle.lines) ? settle.lines : []); }
-  let outcome = 'continue';
+  let outcome = 'continue', av = null;
   if (st.legend) {
     c.legend.played++;
     if (win) { c.legend.streak++; c.legend.best = Math.max(c.legend.best, c.legend.streak); } else c.legend.streak = 0;
+  } else if (T.fmt === 3) {
+    av = tras(c, T, res, (n) => sortear(c, c.stage, n)); if (av && av.fin) outcome = av.fin.k === 'sube' ? 'promoted' : 'failed';
   } else if (!fx.knockout) {
     T.pts += win ? 3 : draw ? 1 : 0;
     if (T.fmt === 2) { // se juegan los otros partidos de la fecha y se mira la tabla
@@ -430,10 +458,13 @@ export function recordResult(c, res) {
   const entry = { no: c.matchNo, stage: st.name, round: fx.round, rival: rival.name, gf: res.gf, ga: res.ga, pens: res.pens || null, win, draw, date: Date.now() };
   c.history.push(entry); if (c.history.length > 200) c.history.shift();
   let season = null;
-  if (outcome === 'promoted' || outcome === 'failed') { season = seasonAwards(c, st.name + (T.attempt > 1 ? ' · intento ' + T.attempt : ''), outcome === 'promoted' ? '🏆 Campeones' : '❌ Eliminados'); c.season = null; }
+  if (outcome === 'promoted' || outcome === 'failed') { season = seasonAwards(c, st.name + (T.attempt > 1 ? ' · intento ' + T.attempt : ''), av ? FIN_TXT[av.fin.champ ? 'champ' : av.fin.k] : outcome === 'promoted' ? '🏆 Campeones' : '❌ Eliminados'); c.season = null; }
   else if (st.legend && c.legend.played % 5 === 0) { season = seasonAwards(c, 'Leyenda · partidos ' + (c.legend.played - 4) + '-' + c.legend.played, 'Racha ' + c.legend.streak); c.season = { stage: c.stage, attempt: T.attempt, st: {} }; }
   let trophy = null; const tabla = tourSummary(c); // la tabla de ESTE torneo (antes de sortear el siguiente)
-  if (outcome === 'promoted') {
+  if (av && av.fin) {
+    if (av.fin.champ) { trophy = { stage: st.name, reward: st.reward, at: Date.now() }; c.trophies.push(trophy); }
+    if (outcome === 'promoted') c.money += st.prize; c.stage = av.fin.to; startTour(c, av.fin.llega);
+  } else if (outcome === 'promoted') {
     trophy = { stage: st.name, reward: st.reward, at: Date.now() };
     c.trophies.push(trophy);
     c.money += st.prize;
@@ -443,8 +474,8 @@ export function recordResult(c, res) {
     startTour(c); // se repite el torneo con otro sorteo
   }
   const next = nextFixture(c);
-  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, tabla, rival, money, revengeDone, rvBefore, season, settle });
-  return { kind: outcome, win, draw, xpGain, money, trophy, news, next, season, revengeDone, settle };
+  const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, tabla, rival, money, revengeDone, rvBefore, season, settle, av });
+  return { kind: outcome, fin: av && av.fin ? av.fin.k : null, win, draw, xpGain, money, trophy, news, next, season, revengeDone, settle };
 }
 
 /* ---------- periódico ---------- */
@@ -455,10 +486,18 @@ export function makeNews(c, o) {
   const sc = `${o.res.gf}-${o.res.ga}` + (o.res.pens ? ` (pen. ${o.res.pens[0]}-${o.res.pens[1]})` : '');
   const star = o.res.mvpName || (o.res.scorers && o.res.scorers[0]) || 'el equipo';
   let headline, sub, edition = 'normal';
-  if (o.outcome === 'promoted') {
+  const av = o.av || {}, F0 = av.fin, glob = av.glob ? ` Global: ${av.glob[0]}-${av.glob[1]}.` : '';
+  if (F0 && !F0.champ) {
+    edition = F0.k === 'sube' ? 'especial' : 'ultima';
+    headline = pick(r, { sube: [`¡LO LOGRÓ ${club}!`, `¡FIESTA TOTAL: ${F0.txt.toUpperCase()}!`], sigue: [`OTRO AÑO MÁS PARA ${club}`, 'SE ACABÓ LA TEMPORADA: A PREPARAR LA PRÓXIMA'], baja: [`DÍA NEGRO: ${club} DESCIENDE`, 'LÁGRIMAS EN LA TRIBUNA: SE VAN A LA BAJA'], fuera: [`TROPIEZO: ${club} QUEDA FUERA`, 'ADIÓS A LA COPA'], pasa: [`${club} SIGUE VIVO: SE VA A LA SUDAMERICANA`, 'NO TODO ESTÁ PERDIDO: HAY OTRA COPA'] }[F0.k]);
+    sub = `${F0.txt}${/[.!]$/.test(F0.txt) ? '' : '.'} Último partido: ${sc} ante ${rv}.${glob}`;
+  } else if (av.paso) {
+    headline = pick(r, [`¡${club} AVANZA!`, `¡PASARON DE FASE! ${club} SIGUE EN CARRERA`]); if (/descenso/i.test(av.paso)) headline = `ALERTA: ${club} PELEARÁ EL DESCENSO`;
+    sub = `Terminaron ${sc} ante ${rv}.${glob} Ahora viene: ${av.paso}.`;
+  } else if (o.outcome === 'promoted') {
     edition = 'especial';
     headline = pick(r, [`¡HISTÓRICO! ${club} ${o.fx.stage.legend ? 'SIGUE' : 'LO LOGRA'}`, `¡CAMPEONES! LOCURA TOTAL CON ${club}`, `¡${o.trophy.reward.toUpperCase()}!`]);
-    sub = `${o.trophy.reward}. Ganaron ${sc} a ${rv} y la hinchada no duerme.`;
+    sub = `${o.trophy.reward}${/[.!]$/.test(o.trophy.reward) ? '' : '.'} ${o.win ? `Ganaron ${sc} a ${rv}` : `Terminaron ${sc} ante ${rv}, pero la tabla es de ellos`} y la hinchada no duerme.`;
   } else if (o.outcome === 'failed') {
     edition = 'ultima';
     headline = pick(r, ['ÚLTIMA HORA: SE LES CAYÓ LA CASA', `TROPIEZO: ${club} QUEDA FUERA`, '¿CRISIS? EL PRESIDENTE NIEGA TODO']);
@@ -527,6 +566,7 @@ export function validateCareer(o) {
     const up = o.up && typeof o.up === 'object' ? o.up : {}; o.up = {};
     for (const u of UPGRADES) o.up[u.k] = clamp(Math.round(+up[u.k] || 0), 0, UP_MAX);
     if (o.tour.fmt === 2 && !(Array.isArray(o.tour.teams) && Array.isArray(o.tour.sim) && Array.isArray(o.tour.koIds) && Array.isArray(o.tour.results) && o.tour.teams.concat(o.tour.koIds).every((id) => teamById(id)) && o.tour.sim.every((d) => Array.isArray(d) && d.every((g) => Array.isArray(g) && g.length === 4)))) startTour(o); // tabla dañada: se vuelve a sortear
+    o.larga = !!o.larga; if (o.tour.fmt === 3 && !(o.tour.stage === o.stage && sano(o.tour))) startTour(o); ponerAlDia(o);
     if (o.tour.idx > o.tour.rivals.length) o.tour.idx = 0;
     const rv = o.rivalry && typeof o.rivalry === 'object' ? o.rivalry : {}; o.rivalry = {};
     for (const id in rv) if (teamById(id) && rv[id]) o.rivalry[id] = { lost: clamp(Math.round(+rv[id].lost || 0), 0, 999), won: clamp(Math.round(+rv[id].won || 0), 0, 999) };

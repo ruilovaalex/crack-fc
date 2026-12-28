@@ -437,3 +437,13 @@ body:has(.intro.pre) #hud, body:has(.intro.pre) #labels { visibility: hidden; }
 .fres.ok { background: rgba(250,204,21,.2); color: #fde68a; } .fres.bad { background: rgba(239,68,68,.2); color: #fca5a5; }
 .flashres { position: fixed; top: 22%; left: 50%; transform: translateX(-50%); z-index: 70; background: rgba(10,14,25,.92); border: 2px solid #facc15; padding: 16px 26px; border-radius: 14px; font-size: 22px; font-weight: 900; text-align: center; animation: tcup .5s cubic-bezier(.2,1.5,.4,1); }
 .flashres.hide { display: none; }
+/* torneos como en la vida real: zonas de la tabla, llaves y grupos */
+.liga tr.za td:first-child { box-shadow: inset 4px 0 0 #22c55e !important; } .liga tr.zb td:first-child { box-shadow: inset 4px 0 0 #38bdf8 !important; } .liga tr.zc td:first-child { box-shadow: inset 4px 0 0 #ef4444 !important; }
+.liga td:first-child { padding-left: 10px; }
+.bracket.llaves .bcol { min-width: 208px; } .bracket.llaves .bt { font-size: 13px; gap: 8px; } .bracket.llaves .bt .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bracket.llaves .bt .gl { margin-left: auto; color: #b9c8de; white-space: nowrap; } .bracket.llaves .bt b { margin-left: 0; min-width: 14px; text-align: right; }
+.bracket.llaves .dot, .grus .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.grus { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.gru { background: rgba(255,255,255,.05); border-radius: 9px; padding: 7px 9px; font-size: 13px; } .gru.us { box-shadow: 0 0 0 1px #facc15 inset; }
+.gru .gf { display: flex; gap: 8px; padding: 2px 0 2px 7px; border-left: 3px solid transparent; } .gru .gf span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gru .gf.me { font-weight: 900; color: #ffd62e; }
+.gru .gf.za { border-left-color: #22c55e; } .gru .gf.zb { border-left-color: #38bdf8; }

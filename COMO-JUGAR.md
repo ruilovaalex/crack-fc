@@ -34,7 +34,15 @@
 
 ## 4. La carrera
 Segunda Categoría → Serie B → Serie A → Copa Sudamericana → Copa Libertadores → Mundial de Clubes → **Modo Leyenda** (infinito).
-Cada torneo tiene 3 o 4 partidos de grupo (hay que sumar los puntos) y luego la final. Si pierden, se repite el torneo con otro sorteo.
+Cada competición funciona como en la vida real (reglamentos de 2026; el Mundial, el de 2025):
+- **Segunda Categoría:** hexagonal (pasan 2) → cuadrangular (pasa 1) → cuadrangular final: **suben los 2 primeros**.
+- **Serie B:** 12 equipos. Los 6 primeros van al hexagonal de ascenso (**suben 2**) y los otros 6 al de descenso (**bajan 2**). Los puntos se conservan.
+- **Serie A:** 16 equipos. 1.º a 6.º: hexagonal por el título (los 3 primeros van a la **Libertadores** y los otros 3 a la **Sudamericana**). 7.º a 10.º: cuadrangular por un cupo a la Sudamericana. 11.º a 16.º: hexagonal de descenso (**bajan 2**).
+- **Copa Sudamericana:** 8 grupos de 4, ida y vuelta. El primero va a octavos; el segundo juega playoffs contra un tercero de la Libertadores. Octavos, cuartos y semifinal son a **ida y vuelta** (si el global empata, penales directos) y la **final es a un partido**. El campeón va a la Libertadores.
+- **Copa Libertadores:** igual, pero pasan los 2 primeros del grupo y el tercero sigue en la Sudamericana. El campeón va al Mundial.
+- **Mundial de Clubes:** 32 equipos, grupos de 3 partidos y desde octavos todo a un partido.
+- Si los eliminan de una copa, vuelven a la Serie A a clasificar otra vez (del Mundial se vuelve a la Libertadores).
+- **Duración de las ligas:** en 📅 Calendario el anfitrión elige *Corta* (una vuelta) o *Completa* (ida y vuelta, como en la vida real).
 Al terminar cada partido cae **el periódico** con el resultado y el próximo rival.
 
 ## 5. Si algo falla
@@ -101,7 +109,7 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Pelota más pequeña y con 8 diseños** que cambian según el partido y la cancha; con lluvia, niebla o noche sale de color fuerte.
 - **Regates nuevos:** bicicleta (3 formas), amague, elástico, croqueta, arrancón y ruleta con movimiento continuo.
 - **Arquero con cuerpo de verdad:** el balón ya no lo atraviesa.
-- **Liga con tabla:** 7 equipos, 6 fechas y final entre los 2 primeros (Segunda, Serie B y Serie A). Las copas son grupo de 4 a ida y vuelta y final; el Mundial, 3 de grupo y luego octavos, cuartos, semifinal y final. Un torneo ya empezado termina con las reglas de antes.
+- **Liga con tabla (hasta la 1.9.4):** 7 equipos, 6 fechas y final entre los 2 primeros (Segunda, Serie B y Serie A). Las copas son grupo de 4 a ida y vuelta y final; el Mundial, 3 de grupo y luego octavos, cuartos, semifinal y final. Un torneo ya empezado termina con las reglas de antes.
 - **48 equipos nuevos** (160 en total) y opción **Liga: 6 partidos + final** en el Torneo Rápido.
 - **Nombres parodia:** equipos y jugadores salen de clubes reales de Ecuador, Sudamérica y el mundo (por ejemplo Real Madriz, Macarrón de Ambato o Jalando Gol). Casi 100 equipos tienen plantel parodia propio.
 - **Arqueros según la categoría:** en Segunda dudan y sueltan balones; arriba achican, salen a los centros y reaccionan rápido.
@@ -253,3 +261,19 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - El área se abre cuando el balón sale de ella, cuando lo toca otro jugador o poco después de que el arquero lo suelta.
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
+
+### Versión 1.9.5: tiros, pases, golpes en el aire, choques y barridas como en la vida real
+- **Mientras cargas:** el jugador ya no se queda parado. Retrocede dos pasos, se perfila y abre los brazos; si viene corriendo, prepara el cuerpo sin dejar de correr.
+- **Al soltar:** da un último paso largo, planta el pie junto al balón y le pega con el empeine. La pierna sigue de largo y cae sobre ella.
+- El balón sale en el mismo momento de antes. Solo en penales y tiros libres espera un instante (0,17 s) a que llegue el pie.
+- **Pase raso:** da un pasito atrás, levanta la vista y toca con el interior del pie. **Pase largo:** echa el cuerpo atrás y levanta el balón con el empeine. La fuerza y la dirección son las de antes.
+- **En el aire:** volea, cabezazo, palomita, tijera y chilena tienen animación nueva: el cuerpo se prepara, golpea, cae y se levanta. Si aprietas antes de que llegue el balón, el jugador ya lo espera con la pierna atrás.
+- **Choques:** al tocarse, los jugadores se apoyan hombro con hombro, meten el brazo, protegen el balón con el cuerpo y se tambalean según la fuerza y el físico de cada uno.
+- **Barridas:** el que se barre se desliza pegado al pasto con una pierna estirada y la otra doblada, y se levanta con el mismo envión. El derribado cae según de dónde lo tocan, sin salir volando.
+- **Arqueros:** esperan agachados y abiertos, dan un saltito cuando sale el tiro y se tiran empujando con la pierna contraria, según vaya bajo, medio o alto. Agarran el balón con las dos manos, lo llevan al pecho al caer y se levantan apoyando una rodilla. El raso lo recogen agachándose.
+- **Arreglo:** los tiros directos al cuerpo del arquero ya no le rebotan como a un jugador de campo (decía «¡DESVIADO!» en 1 de cada 3); ahora los atrapa o los rechaza.
+- **Más fuerza:** choques, tiros y pases mueven más el cuerpo. La velocidad del balón es la misma.
+- **Torneos como en la vida real:** todas las competiciones, desde Segunda hasta el Mundial, con sus fases, ascensos, descensos, clasificación a copas y llaves de ida y vuelta (ver *La carrera*). En 📅 Calendario se ven las llaves y los 8 grupos.
+- **Carreras ya empezadas:** la copa que estén jugando sigue con el mismo grupo y los mismos resultados, y desde ahí las llaves de verdad. Una liga ya empezada termina como estaba y la siguiente ya es la nueva.
+- **Muro de hinchas:** muchos comentarios nuevos de haters y de apoyo, más por partido, y tardan más en repetirse.
+- Todos los amigos necesitan la 1.9.5 para jugar juntos.
