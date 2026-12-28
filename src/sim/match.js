@@ -1745,7 +1745,21 @@ function swapStep(m) {
   if (m.fk || m.out || m.fight || o === i || o === j || a.stun > 0 || b.stun > 0 || (m.ph === PH.PLAY && m.ball.shot)) return; // espera un momento tranquilo
   m.swp = null; applySwap(m, i, j); b.swAt = m.elapsed + 8; emit(m, { k: 'swap', a: i, b: j });
 }
+// DIFICULTAD en pleno partido: cambia el nivel de los bots rivales (0 = la que traía el partido). Se anota también en
+// los equipos, para que la conserven quien vuelve a entrar y el anfitrión de relevo.
+export const NIVELES = [0, 2.5, 4.6, 6.6, 8.6];
+export function setNivel(m, k) {
+  const T = m.cfg.teams && m.cfg.teams[1]; if (!T || !(k >= 0 && k < NIVELES.length)) return false;
+  if (T.lv0 == null) T.lv0 = T.lv ?? 5;
+  // Tranqui siempre es más fácil que el partido original y Locura siempre más difícil
+  const lv = k === 1 ? Math.min(NIVELES[1], Math.max(0.8, T.lv0 - 1)) : k === 4 ? Math.max(NIVELES[4], Math.min(10, T.lv0 + 1)) : k ? NIVELES[k] : T.lv0; T.lv = lv; T.dif = k;
+  for (const p of m.P) { if (p.t !== 1 || p.ctl) continue;
+    const st = botStats(lv); if (p.star) { st.pace = Math.min(99, st.pace + 4); st.shot = Math.min(99, st.shot + 7); st.drib = Math.min(99, st.drib + 6); }
+    p.at = st; p.lv = lv; p.iq = clamp(3.4 + 0.62 * lv, 3, 9.8); const q = T.players && T.players[p.s]; if (q) { q.stats = { ...st }; q.lv = lv; } }
+  return true;
+}
 export function step(m, dt) {
+  if (m.difQ != null) { const k = m.difQ; m.difQ = null; if (setNivel(m, k)) emit(m, { k: 'dif', d: k }); }
   if (m.swp) swapStep(m);
   if (m.ph === PH.END) return;
   setFlip(sideFlip(m));

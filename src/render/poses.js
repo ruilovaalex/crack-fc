@@ -12,7 +12,7 @@ export const blend = (a, b, k) => { const r = {}; for (const q of KEYS) r[q] = a
 const both = (o) => { const r = {}; for (const [k, v] of Object.entries(o)) if (/^(sw|ab|el|fy|fz|fp)$/.test(k)) { r[k + 'I'] = v; r[k + 'D'] = v; } else r[k] = v; return pose(r); };
 
 export function locomotion(ph, vf, vs, T, face = 0, esc = 1) { // correr / caminar: vf hacia adelante, vs hacia el costado
-  const v = Math.hypot(vf, vs), k = sm(0.15, 1.2, v), idle = pose({ y: 0.955 + sin(T * 1.9) * 0.004, cp: 0.04 + sin(T * 1.9) * 0.015, hy: face });
+  const v = Math.hypot(vf, vs), k = sm(0.1, 0.7, v), idle = pose({ y: 0.955 + sin(T * 1.9) * 0.004, cp: 0.04 + sin(T * 1.9) * 0.015, hy: face });
   if (k <= 0) return idle;
   const ux = vs / v, uz = vf / v, lat = Math.abs(ux), z = esc * paso(lat), a = min(0.42, 0.2 + 0.1 * v) * z, S = stride(v) * z, duty = 2 * a / S, run = sm(2.2, 5, v), r = pose({});
   for (const [L, s, o] of [['I', 1, 0], ['D', -1, 0.5]]) {

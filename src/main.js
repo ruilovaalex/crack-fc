@@ -1,6 +1,6 @@
 // CRACK FC Carrera — juego principal (navegador). Anfitrión = autoridad; invitados = teclas + dibujo.
 import { VERSION, makeRng, clamp, ROLES, L, WD } from './sim/const.js';
-import { createMatch, startMatch, step, snapshot, applySnapshot, applySwap, askSwap, botStats, PH, SLIDE_CD, penaltyTaker, skipScene } from './sim/match.js';
+import { createMatch, startMatch, step, snapshot, applySnapshot, applySwap, askSwap, setNivel, botStats, PH, SLIDE_CD, penaltyTaker, skipScene } from './sim/match.js';
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { newSuave, suaveFoto, suaveCuadro } from './net/suave.js';
 import { TUNE } from './sim/tune.js';
@@ -1426,6 +1426,7 @@ function handleEvent(e) {
     case 'half': refEvent('half'); if (G.role === 'host') setTimeout(halfTalk, 1200); if (G.cfg && G.cfg.halfBreak > 9) setTimeout(() => { if (G.screen === 'match' && G.m && G.m.ph === PH.HALF && !cineActive()) { const T0 = G.cfg.teams[0]; playCine('carrito', { kit: T0, lvl: G.cfg.lvl | 0, looks: (T0.players || []).map((p) => lookP(p)) }, null); } }, 700);
       if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 Encebollado para recuperar aire: tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 7600); } break;
     case 'swap': swapDone(e); break;
+    case 'dif': if (G.role === 'guest') setNivel(G.m, e.d | 0); toast('🎚️ Dificultad: ' + (DIFN[e.d | 0] || ''), -1); break;
     case 'tanda': showBanner('🎯 TANDA DE PENALES', 'Cinco por equipo · ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear'); crowd(0.12, 2); break;
     case 'pk': crowd(e.ok === (e.t === 0) ? 0.2 : 0.1, 2); if (e.ok) reactTeam(e.t, ['aplauso', 'senala']); else reactFig(e.i, 'lamento'); break;
     case 'pens': toast(`PENALES ${e.sc[0]}-${e.sc[1]}`, -1); break;
@@ -1859,6 +1860,13 @@ function posRow() {
   const m = G.m, me = m && m.P[G.me]; if (!me || m.drill || m.tanda || m.ph === PH.END) return '';
   return `<div class="muted" style="margin:8px 0 4px">Tu puesto (cambias de lugar con un bot)</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px">${PNAME.map((n, s) => { const q = m.P[me.t * 5 + s], mine = q === me, tk = !mine && q.ctl; return `<button class="${mine ? '' : 'alt'}" data-ps="${s}" style="margin:0;padding:8px 4px;font-size:14px;min-width:0" ${mine || tk ? 'disabled' : ''} title="${tk ? 'Lo tiene ' + esc(q.name) : ''}">${mine ? '✔ ' : ''}${n}${tk ? ' · ' + esc(q.name) : ''}</button>`; }).join('')}</div>`;
 }
+// DIFICULTAD desde la pausa, solo en línea: la cambia el anfitrión y los demás ven cuál está puesta
+const DIFN = ['Original', ...FLASH_DIFF.map((d) => d.name)];
+function difRow() {
+  const m = G.m, T = m && m.cfg.teams && m.cfg.teams[1]; if (!T || G.soloCareer || !['host', 'guest'].includes(G.role) || m.drill || m.tanda || m.ph === PH.END) return '';
+  const d = m.difQ ?? T.dif ?? 0; if (G.role === 'guest') return `<div class="muted" style="margin:8px 0 4px">Dificultad: <b>${DIFN[d]}</b> · la cambia el anfitrión</div>`;
+  return `<div class="muted" style="margin:8px 0 4px">Dificultad del rival (cambia para todos)</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px">${DIFN.map((n, k) => `<button class="${k === d ? '' : 'alt'}" data-dif="${k}" style="margin:0;padding:8px 4px;font-size:14px;min-width:0" ${k === d ? 'disabled' : ''}>${k === d ? '✔ ' : ''}${n}</button>`).join('')}</div>`;
+}
 function swapAsk(key, s) {
   const m = G.m, i = m ? m.P.findIndex((p) => p.ctl === key) : -1; if (i < 0 || s < 0 || s > 4) return;
   const r = askSwap(m, i, s), t = { ocupado: 'Ese puesto lo tiene un amigo', roja: 'Espera: hay un expulsado', espera: 'Recién cambiaste: espera unos segundos', no: 'Ahora no se puede cambiar de puesto', ok: '🔁 Cambio pedido: se hace apenas se calme la jugada' }[r];
@@ -1884,12 +1892,14 @@ function drawPause() {
   el.innerHTML = `<div class="panel pmbox" style="width:min(620px,94vw);max-width:none;padding-top:10px;padding-bottom:10px"><h2 style="margin:0 0 6px">${G.paused ? 'PAUSA' : 'OPCIONES'}</h2>${G.paused ? '' : '<p class="muted">El partido sigue: estás jugando con amigos.</p>'}
     <button id="pmGo" class="bigplay" style="padding:10px;font-size:20px;margin:4px 0">SEGUIR JUGANDO</button>
     ${posRow()}
+    ${difRow()}
     ${bar('g', 'Volumen general')}${bar('v', 'Narrador')}${bar('m', 'Música del menú')}
     <div class="row"><button class="alt" id="pmVoice"></button><button class="alt" id="pmKeys">Cambiar controles</button></div>
     <div class="muted" id="pmNet"></div>
     <button class="alt" id="pmOut">${mayPause() ? 'Salir al menú' : G.role === 'host' ? 'Terminar y salir al menú' : 'Dejar el partido'}</button></div>`;
   const vt = () => { $('pmVoice').textContent = 'Comentarios: ' + (voiceOn() ? 'Sí' : 'No'); }; vt();
   netLine(); for (const b of el.querySelectorAll('[data-ps]')) b.onclick = () => { const s = +b.dataset.ps; if (G.role === 'guest') G.net && G.net.send({ t: 'pos', s }); else swapAsk(G.profile.key, s); closePause(); };
+  for (const b of el.querySelectorAll('[data-dif]')) b.onclick = () => { if (G.role === 'host' && G.m) G.m.difQ = +b.dataset.dif; closePause(); };
   $('pmGo').onclick = closePause; $('pmOut').onclick = exitMatch;
   $('pmVoice').onclick = () => { setVoiceOn(!voiceOn()); vt(); };
   $('pmKeys').onclick = () => { G.pauseKeys = true; showKeys(); };

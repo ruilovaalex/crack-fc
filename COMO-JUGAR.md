@@ -262,6 +262,12 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.9.8: jugadores más fluidos
+- **Pies:** el pie que apoya se queda clavado en el pasto al caminar, girar y frenar; parado, el jugador se acomoda con un pasito en vez de resbalar.
+- **Cuerpo:** los brazos y el pecho llegan un poquito tarde al arrancar y frenar, los que no tienen el balón lo siguen con la cabeza, y parados respiran y cambian el peso de pierna.
+- Esos dos cambios son solo de dibujo: la velocidad, los controles y quién gana cada jugada siguen igual.
+- **Dificultad en la pausa (en línea):** el anfitrión la cambia con Esc en pleno partido (Original, Tranqui, Normal, Bravo o Locura). Vale para todos y solo para ese partido.
+
 ### Versión 1.9.7: peinados nuevos
 - **Peinados:** los 14 del editor están rehechos con mechones de verdad: nacen con la forma natural de la frente, dejan libre o tapan bien la oreja y terminan en puntas irregulares. Los nombres y el orden son los mismos, así que tu jugador conserva el que eligió.
 - **Degradados:** en Volumen, Cresta y Rapado el pelo se desvanece hacia los lados.
