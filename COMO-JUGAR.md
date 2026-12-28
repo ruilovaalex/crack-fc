@@ -262,6 +262,13 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.9.9: más vida en el cuerpo
+- **Sin el balón:** miran a los lados mientras un compañero la tiene, el que se desmarca señala el espacio con el brazo y el defensa que espera se agacha y da pasitos.
+- **En carrera:** se echan con todo el cuerpo hacia adentro en las curvas, frenan con la cadera abajo y los talones clavados, y arrancan agachados empujando con los brazos.
+- **Reacciones:** el agotado apoya las manos en las rodillas, el que falla un pase agacha la cabeza o abre los brazos, a veces cojean unos pasos después de una caída y un compañero aplaude la buena jugada.
+- **Arqueros:** dan saltitos con el peligro cerca, chocan los guantes y ordenan a la defensa con el brazo. Si sale un tiro, lo dejan todo y van a atajar.
+- Es solo dibujo: no cambia la velocidad, los controles ni quién gana cada jugada.
+
 ### Versión 1.9.8: jugadores más fluidos
 - **Pies:** el pie que apoya se queda clavado en el pasto al caminar, girar y frenar; parado, el jugador se acomoda con un pasito en vez de resbalar.
 - **Cuerpo:** los brazos y el pecho llegan un poquito tarde al arrancar y frenar, los que no tienen el balón lo siguen con la cabeza, y parados respiran y cambian el peso de pierna.

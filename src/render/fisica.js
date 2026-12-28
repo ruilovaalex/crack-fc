@@ -6,7 +6,8 @@ import { cargaTiro, tiroPose, cargaPase, pasePose, marca, FIN, FINP } from './pa
 import { voleaPose, cabezaPose, palomaPose, tijeraPose, chilenaPose, FINT, FINC } from './aereo.js';
 import { empujon, forcejeo, barridaPose, fuerza, DCH } from './contacto.js';
 import { regatePose, picado, cuanto, tarda, DEN, DUR as DURG } from './regate.js';
-import { fija, vivo } from './fluido.js';
+import { fija, vivo, gestos, acorta } from './fluido.js';
+import { rea0, reacciona, guantes, conGuantes } from './reaccion.js';
 import { espera, estirada, enPiso, agarre, porAlto, DLEV } from './arquero.js';
 const { clamp, sm, mix } = P, V3 = THREE.Vector3, Q4 = THREE.Quaternion, hyp = Math.hypot, TH = 0.46, SH = 0.47, S = 1.1;
 const e = new THREE.Euler(), rot = (o, x, y, z) => o.setFromEuler(e.set(x, y, z, 'YXZ')), adif = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -41,8 +42,8 @@ export function cuerpo(f, p, t, dt, v, bp, B, toco = -1) {
   const c = Math.cos(f.rf), s = Math.sin(f.rf), vf = p.vx * c + p.vz * s, vl = -p.vx * s + p.vz * c, id = Math.max(dt, 1e-3), ez = 1 - Math.exp(-9 * dt);
   const ax = clamp((p.vx - (F.vx ?? p.vx)) / id, -40, 40), az = clamp((p.vz - (F.vz ?? p.vz)) / id, -40, 40); F.vx = p.vx; F.vz = p.vz; // el peso del cuerpo: se inclina al arrancar, frenar y girar
   F.lf += (clamp((ax * c + az * s) / 9.81 * 0.28, -0.3, 0.35) - F.lf) * ez; F.ls += (clamp((ax * s - az * c) / 9.81 * 0.3, -0.35, 0.35) - F.ls) * ez; const tu = -(f.turnS || 0); F.mi += (clamp(tu * 0.16, -1.2, 1.2) - F.mi) * (1 - Math.exp(-12 * dt));
-  const sty = f.run | 0, zan = P.stride(v) * (sty === 2 ? 0.76 : 1) * P.paso(v > 0.1 ? Math.abs(vl) / v : 0); F.ph = (F.ph + v * dt / zan) % 1;
-  if (st === 7) return ragdoll(f, p, t, dt, nuevo); if (F.rag && !F.rag.vivo) soltar(f);
+  const sty = f.run | 0, esc = (sty === 2 ? 0.76 : 1) * (p.role === 'POR' ? 1 : acorta(F)), zan = P.stride(v) * esc * P.paso(v > 0.1 ? Math.abs(vl) / v : 0); F.ph = (F.ph + v * dt / zan) % 1;
+  if (st === 7) { rea0(F).cayo = true; return ragdoll(f, p, t, dt, nuevo); } if (F.rag && !F.rag.vivo) soltar(f);
   if (st === 10 && prev === 7 || (st === 10 && F.sube)) { // LEVANTARSE: sentado o de rodillas, en cuclillas y de pie
     const u = F.sube; if (!u) return false; u.t += dt; const k = clamp(u.t / 1.0, 0, 1), r = 1 - sm(0.25, 1, k), yr = -adif(f.rf, u.yaw) * r, o = P.getup(0.12 + 0.88 * k, u.prone), dx = u.x - f.rx, dz = u.z - f.rz; poner(f, o, 1, yr, (dx * s - dz * c) * r, (dx * c + dz * s) * r); return true; }
   if (st !== 10) F.sube = null;
@@ -68,7 +69,7 @@ export function cuerpo(f, p, t, dt, v, bp, B, toco = -1) {
   if (st === 21 && !F.s21 && !F.en2) { const C = F.ch; if (C && C.t < 0.2) C.A = Math.max(C.A, 0.8); else { const vv = hyp(p.vx, p.vz); F.ch = { t: 0, A: 0.8, x: vv > 0.6 ? p.vx / vv : c, z: vv > 0.6 ? p.vz / vv : s, pie: true }; } } F.s21 = st === 21; // trastabilla
   let cw = 0; if (F.ch) { F.ch.t += dt; if (F.ch.t >= DCH(F.ch.A)) F.ch = null; else cw = sm(0, 0.05, F.ch.t) * (1 - sm(0.8, 1, F.ch.t / DCH(F.ch.A))); } if (F.en2) { const E = F.en2; E.t += dt; if (E.t >= DEN(E.A)) F.en2 = null; else cw = Math.max(cw, sm(0, 0.06, E.t) * (1 - sm(0.82, 1, E.t / DEN(E.A)))); } const fo = F.fo && F.fo.w > 0.02 ? F.fo : null; if (fo) cw = Math.max(cw, sm(0, 0.5, fo.w));
   const w = F.kt >= 0 || F.mv || st === 1 || (B && !(p.y > 0)) ? 1 : Math.max(cw, sm(0.45, 1.5, v)); if (w <= 0) { F.plt = null; return false; } // quieto: la pose de siempre (respira, pisa el balón, espera en puntas de pie)
-  let o = corre(F, v, vf, vl, t, sty, p); vivo(F, f, o, p, v, ax, az, t, dt, bp, !!(B && B.owner === p.i)); fija(F, f, o, v, v > 0.1 ? Math.abs(vl) / v : 0, sty === 2 ? 0.76 : 1, dt); o.hy += F.mi * 0.5; o.cy += F.mi * 0.3; // la cabeza y los hombros giran antes que las piernas
+  const mio = !!(B && B.owner === p.i); let o = corre(F, v, vf, vl, t, sty, p, esc); { const li = st === 0 && F.kt < 0 && !F.mv && !F.en2 && !F.ch && !fo, G = gestos(F, f, o, p, v, t, dt, bp, B, mio, li); vivo(F, f, o, p, v, ax, az, t, dt, bp, mio, G); reacciona(F, f, o, p, v, t, dt, bp, B, li, G.de); if (p.role === 'POR' && li) conGuantes(F, o, p, v, t); } fija(F, f, o, v, v > 0.1 ? Math.abs(vl) / v : 0, esc, dt); o.hy += F.mi * 0.5; o.cy += F.mi * 0.3; // la cabeza y los hombros giran antes que las piernas
   if (!F.co && v > 2 && Math.abs(tu) > 3.6) F.co = { t: 0, s: Math.sign(tu), a: clamp(Math.abs(tu) / 7, 0.4, 1) };
   if (F.co) { const C = F.co; C.t += dt; const k = Math.sin(Math.PI * Math.min(1, C.t / 0.36)) * C.a; o.y -= 0.1 * k; o.ro -= C.s * 0.17 * k; o.cy += C.s * 0.2 * k; o.abI += 0.4 * k; o.abD += 0.4 * k; o.cp += 0.08 * k; if (C.t > 0.36) F.co = null; }
   let yr = 0; const golpe = () => { if (F.en2) { const E = F.en2, u = E.f, gi = clamp(adif(f.rf, E.rf), -1.4, 1.4) * tarda(E.t, E.A, E.k) * (F.kt >= 0 ? 0 : 1), c = Math.cos(f.rf + gi), s = Math.sin(f.rf + gi), X = u.rx - f.rx, Z = u.rz - f.rz; picado(o, E.t, E.A * (F.kt >= 0 ? 0.4 : 1), E.k, E.x * s - E.z * c, E.x * c + E.z * s, X * s - Z * c, X * c + Z * s); yr -= gi; } if (fo) forcejeo(o, t + p.i, fo.w * (F.kt >= 0 ? 0.5 : 1), fo.x * s - fo.z * c, fo.x * c + fo.z * s, !!B); if (F.ch) empujon(o, F.ch.t, F.ch.A * (F.kt >= 0 ? 0.6 : F.en2 ? 0.45 : 1), F.ch.x * s - F.ch.z * c, F.ch.x * c + F.ch.z * s, F.ch.pie); };
@@ -80,7 +81,7 @@ export function cuerpo(f, p, t, dt, v, bp, B, toco = -1) {
   if (st === 25) { const k = sm(0, 0.2, at), q = sm(0.4, 2.2, v); if (nuevo) f.mir = lz < -0.14; o = P.blend(o, tiroPose(0.03 + 0.09 * k, { x: 0, z: 0.55 }, f.mir ? 'I' : 'D', 0.4, 0, 0, t), k * (1 - 0.55 * q)); } // de primera: ya lleva la pierna atrás esperando el balón
   F.bo = null; if (F.mv) { const m = F.mv; m.t += dt; if (m.t >= DURG[m.k]) F.mv = null; else { o = regatePose(m, { x: clamp(-lz, -0.35, 0.35), z: clamp(lx, 0.12, 0.7) }, o, v); yr = m.yr; F.bo = m.bo; } }
   golpe(); if (F.plt) pin(F, yr && F.en2 ? { rx: f.rx, rz: f.rz, rf: f.rf - yr } : f, F.plt, dt, o);
-  poner(f, o, w, yr); return w > 0.5;
+  poner(f, o, w, yr); { const R = F.rea; if (R && R.pk > 0.01 && F.kt < 0) manos(f, null, 0, R.pk, R.ps); } return w > 0.5;
 }
 // ARQUERO: qué está haciendo y a dónde van sus manos
 function arquero(f, F, p, t, dt, v, vf, vl, bp, B, st, at, sty, toco, nuevo, prev) {
@@ -90,7 +91,7 @@ function arquero(f, F, p, t, dt, v, vf, vl, bp, B, st, at, sty, toco, nuevo, pre
   if (!hold) F.cap = null; else { if (!F.cap && F.pp) { F.cap = f.chest.worldToLocal(new V3(F.pp.x, F.pp.y, F.pp.z)); if (F.cap.length() > 1) F.cap.setLength(1); F.capY = F.pp.y; } }
   const D = bp ? hyp(bp.x - f.rx, bp.y - 1.1, bp.z - f.rz) : 9;
   // el saltito: en cuanto sale el tiro
-  const bv = B && B.owner < 0 ? hyp(B.vx, B.vz) : 0; F.tap = bv > 12 && !(F.bv > 9) ? 0 : (F.tap ?? 1) + d / 0.24; F.bv = bv; const lis = (k = 1) => espera(pies(), t + p.i, k * (1 - 0.55 * sm(3, 6, v)), F.tap, f.block || 0);
+  const bv = B && B.owner < 0 ? hyp(B.vx, B.vz) : 0; F.tap = bv > 12 && !(F.bv > 9) ? 0 : (F.tap ?? 1) + d / 0.24; F.bv = bv; guantes(F, f, p, d, bp, B, st, hold); const lis = (k = 1) => conGuantes(F, espera(pies(), t + p.i, k * (1 - 0.55 * sm(3, 6, v)), F.tap, f.block || 0), p, v, t);
   if (A) {
     A.t += d; if (st !== 11 && A.g < 0) A.g = 0; if (A.g >= 0) A.g += d * (st !== 10 && v > 1.5 ? 1.7 : 1); if (hold) A.h = (A.h || 0) + d;
     if (A.g < 0) o = estirada(A.t, A.y, A.s); else { if (A.g >= DLEV) { F.gk = null; F.ag = { t: 9, y: 1 }; A = null; } else { const e = sm(0, 0.16, A.g); o = P.blend(estirada(Math.max(A.t, 0.36), A.y, A.s), enPiso(A.g, A.s, hold, hold ? agarre(pies(), 9, 1, v) : st === 13 ? lis() : pies()), e); } }
@@ -104,14 +105,14 @@ function arquero(f, F, p, t, dt, v, vf, vl, bp, B, st, at, sty, toco, nuevo, pre
     else { F.ag = null; return false; }
   }
   poner(f, o, 1); if (hold && F.cap && w > 0.01) { f.tilt.updateWorldMatrix(true, true); bp = f.chest.localToWorld(mC.copy(F.cap)); bp.y = Math.max(0.13, bp.y); }
-  if (w > 0.01 || pecho > 0.01) manos(f, bp, w, pecho); return true;
+  if (w > 0.01 || pecho > 0.01) manos(f, bp, w, pecho); else if (st === 13 && F.rea.pk > 0.01) manos(f, null, 0, F.rea.pk, F.rea.ps); return true;
 }
 // lleva las dos manos a un punto: el balón (w) o contra el pecho (pecho). Hombro, codo y mano se resuelven con geometría
 const mC = new V3(), mT = new V3(), mS = new V3(), mD = new V3(), mP = new V3(), mE = new V3(), mZ = new V3(), mq = new Q4(), mq2 = new Q4();
-function manos(f, bp, w, pecho) {
+function manos(f, bp, w, pecho, sep = 0) { // sep: aplaudir, manos delante del pecho a esa distancia del centro
   if (!f.armL.fore) return; f.tilt.updateWorldMatrix(true, true); f.chest.getWorldQuaternion(mq2); mZ.set(0, 0, 1).applyQuaternion(mq2);
   for (const [a1, sg] of [[f.armL, -1], [f.armR, 1]]) {
-    const U = a1.fore.position.length(), V = 0.33; a1.getWorldPosition(mS); mT.set(a1.position.x + 0.27, a1.position.y - 0.27, sg * 0.1); f.chest.localToWorld(mT); if (w > 0.01 && bp) { mD.copy(bp).addScaledVector(mZ, sg * 0.11); mT.lerp(mD, w / (w + pecho)); }
+    const U = a1.fore.position.length(), V = 0.33; a1.getWorldPosition(mS); if (sep) mT.set(a1.position.x + 0.36, a1.position.y - 0.1, sg * sep); else mT.set(a1.position.x + 0.27, a1.position.y - 0.27, sg * 0.1); f.chest.localToWorld(mT); if (w > 0.01 && bp) { mD.copy(bp).addScaledVector(mZ, sg * 0.11); mT.lerp(mD, w / (w + pecho)); }
     mD.copy(mT).sub(mS); const L = clamp(mD.length(), 0.16, U + V - 0.004); mD.normalize(); mP.copy(mZ).multiplyScalar(sg * 0.8).add(mE.set(-0.25, -0.75, 0).applyQuaternion(mq2)); mP.addScaledVector(mD, -mP.dot(mD)); if (mP.lengthSq() < 1e-4) mP.copy(mZ); mP.normalize(); // el codo, hacia abajo y afuera
     const ca = clamp((U * U + L * L - V * V) / (2 * U * L), -1, 1), sa = Math.sqrt(1 - ca * ca); Y.copy(mD).multiplyScalar(ca).addScaledVector(mP, sa).normalize(); mE.copy(mS).addScaledVector(Y, U); X.copy(mS).addScaledVector(mD, L).sub(mE).normalize(); const el = Math.acos(clamp(X.dot(Y), -1, 1)); // Y: brazo · X: antebrazo
     X.addScaledVector(Y, -X.dot(Y)); if (X.lengthSq() < 1e-6) X.set(1, 0, 0).applyQuaternion(mq2).addScaledVector(Y, -Y.x); X.normalize(); Y.negate(); Z.crossVectors(X, Y); mq.setFromRotationMatrix(m4.makeBasis(X, Y, Z)); mq.premultiply(q1.copy(mq2).invert()); const k = Math.min(1, w + pecho); a1.quaternion.slerp(mq, k); a1.fore.quaternion.slerp(mq.setFromAxisAngle(mE.set(0, 0, 1), el), k);
@@ -132,8 +133,8 @@ function aereo(f, F, p, t, dt, v, vf, vl, bp, B, st, at, sty, toco) {
   if ((A.k === 19 || A.k === 9) && !nat) { const fin = A.k === 19 ? FINT : FINC; o = P.blend(o, pie(), Math.max(sm(fin - 0.2, fin, A.t), sm(0.5, 0.85, A.t) * sm(1.2, 3, v))); }
   poner(f, o, w, yr); return true;
 }
-function corre(F, v, vf, vl, t, sty, p) {
-  const o = P.locomotion(F.ph, vf, -vl, t + p.i, 0, sty === 2 ? 0.76 : 1), k = Math.min(1, v / 5); o.pi += F.lf; o.ro -= F.ls; o.hp -= F.lf * 0.6; const br = (sw, el, ab = 0) => { for (const L of 'ID') { o['sw' + L] *= mix(1, sw, k); o['el' + L] = mix(o['el' + L], el, k); o['ab' + L] += ab * k; } };
+function corre(F, v, vf, vl, t, sty, p, esc = sty === 2 ? 0.76 : 1) {
+  const o = P.locomotion(F.ph, vf, -vl, t + p.i, 0, esc), k = Math.min(1, v / 5); o.pi += F.lf; o.ro -= F.ls; o.hp -= F.lf * 0.6; const br = (sw, el, ab = 0) => { for (const L of 'ID') { o['sw' + L] *= mix(1, sw, k); o['el' + L] = mix(o['el' + L], el, k); o['ab' + L] += ab * k; } };
   if (sty === 1) { o.pi -= 0.07 * k; br(0.7, 1.1); } else if (sty === 2) br(0.9, 1.55); else if (sty === 3) { o.pi += 0.1 * k; br(1.3, 1.6); } else if (sty === 4) br(0.6, 0.45, 0.3); // la forma de correr elegida en el editor
   if (p.stam < 0.3) { const q = (0.3 - p.stam) / 0.3 * k; o.pi += 0.12 * q; o.hp += 0.15 * q; } return o; // cansado: va más caído
 }
