@@ -35,11 +35,13 @@ let ref = null, refCard = null; const refS = { x: 0, z: -7, vx: 0, vz: 0, f: 0, 
 // calidad gráfica: baja (PC básica) / media / alta
 let GFX = 'media', skyDome = null, pmrem = null, envRT = null, nets = {}, netMats = {}, prints = null, printI = 0, printOn = false;
 const QUAL = { baja: { pr: 1, sh: 0 }, media: { pr: 1.5, sh: 2048 }, alta: { pr: 2, sh: 4096 } };
+// CELULAR: la pantalla es chica pero muy nítida (más puntos por centímetro), así que se dibuja con más nitidez y sombras más livianas; la cámara normal se acerca un poco
+let CEL = false; export function setCelular() { CEL = true; QUAL.baja = { pr: 1.25, sh: 0 }; QUAL.media = { pr: 1.75, sh: 1024 }; QUAL.alta = { pr: 2.25, sh: 2048 }; }
 export function setQuality(q) {
   GFX = QUAL[q] ? q : 'media'; if (!renderer) return GFX;
   setSmooth(GFX === 'alta' ? 4 : 2); const Q = QUAL[GFX];
   dynPR = Math.min(devicePixelRatio || 1, Q.pr); renderer.setPixelRatio(dynPR); perfT = 0; perfN = 0;
-  setPerf(0);
+  setPerf(CEL && GFX === 'media' ? 2 : 0); // en celular solo los jugadores hacen sombra
   renderer.shadowMap.type = GFX === 'alta' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.needsUpdate = true;
   if (Q.sh && sun.shadow.mapSize.x !== Q.sh) { sun.shadow.mapSize.set(Q.sh, Q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   dispatchEvent(new Event('resize'));
@@ -62,7 +64,7 @@ function setPerf(n) {
 function venueShadow(g) { g.traverse((o) => { if (!o.isMesh) return; if (o.userData.sh0 == null) o.userData.sh0 = o.castShadow; o.castShadow = o.userData.sh0 && perfLv < 2; }); }
 // primera vez en esta PC: si dibuja sin tarjeta gráfica, arranca en baja
 export function suggestQuality() {
-  try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'), n = String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''); return /swiftshader|llvmpipe|basic render|software/i.test(n) || ((navigator.deviceMemory || 8) <= 2) ? 'baja' : 'media'; } catch { return 'media'; }
+  try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'), n = String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''); return /swiftshader|llvmpipe|basic render|software/i.test(n) || ((navigator.deviceMemory || 8) <= (CEL ? 3 : 2)) ? 'baja' : 'media'; } catch { return 'media'; }
 }
 function autoRes(dt) {
   if (typeof document !== 'undefined' && (document.hidden || !document.hasFocus())) { perfT = 0; perfN = 0; return; } // sin foco el navegador va más lento a propósito
@@ -383,7 +385,7 @@ function applyWeather(w, e) {
 }
 export function setVenue(spec) {
   try {
-    const v = buildVenue({ ...(spec || {}), detail: GFX !== 'baja', fine: GFX === 'alta' });
+    const v = buildVenue({ ...(spec || {}), detail: GFX !== 'baja', fine: GFX === 'alta', cel: CEL });
     if (venue) disposeVenue(venue);
     venue = v; scene.add(v.group); if (perfLv >= 2) venueShadow(v.group); renderer.shadowMap.needsUpdate = true;
     crowd = v.crowd; crowdBase = v.crowdBase;
@@ -450,7 +452,7 @@ export function setupTeams(m, teams) {
     f.rx = p.x; f.rz = p.z; f.rf = p.f;
     scene.add(f.root); figs.push(f);
     const b = new THREE.Mesh(blobG || (blobG = new THREE.CircleGeometry(0.62, 20)), new THREE.MeshBasicMaterial({ color: '#000', map: blobT || (blobT = softDot()), transparent: true, opacity: 0.5, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.position.y = 0.025; scene.add(b); blobs.push(b);
-    const r = new THREE.Mesh(ringG || (ringG = new THREE.RingGeometry(0.62, 0.8, 28)), new THREE.MeshBasicMaterial({ color: '#ffd62e', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.visible = false; scene.add(r); rings.push(r);
+    const r = new THREE.Mesh(ringG || (ringG = new THREE.RingGeometry(0.62, 0.8, 28)), new THREE.MeshBasicMaterial({ color: '#ffd62e', transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.visible = false; scene.add(r); rings.push(r);
   }
   try { bandaReset(m, personFig, (f) => disposeFig(f)); refS.mT = 0; } catch (er) { console.warn('banda', er); }
   labelsEl.innerHTML = '';
@@ -840,7 +842,7 @@ export function draw(m, dt, t, me, opts = {}) {
   try { rainFrame(dt); extrasFrame(m, t); } catch { /* */ }
   try { dogFrame(m && m.dog && m.dog.kind === 'dog' ? m : null, t, dt); } catch { /* */ }
   try { gfFrame(m, t, dt); droneFrame(m, t, dt); fanFrame(m, t, dt); dtFrame(m, t, dt); blackoutFrame(m, t, dt); } catch { /* */ }
-  try { if (m && figs.length) bandaFrame(m, ballMesh.position, t, dt, animFig, fakeP, GFX === 'baja', m.dog && m.dog.kind === 'dt' ? (m.dog.x > 0 ? 1 : 0) : -1); else bandaHide(); } catch { /* */ }
+  try { if (m && figs.length) bandaFrame(m, ballMesh.position, t, dt, animFig, fakeP, GFX === 'baja' || CEL, m.dog && m.dog.kind === 'dt' ? (m.dog.x > 0 ? 1 : 0) : -1); else bandaHide(); } catch { /* */ }
   if (confLife > 0) {
     confLife -= dt;
     for (let i = 0; i < confPos.length / 3; i++) { confVel[i * 3 + 1] -= 6 * dt; confVel[i * 3] *= 0.99; confVel[i * 3 + 2] *= 0.99; for (let k = 0; k < 3; k++) confPos[i * 3 + k] += confVel[i * 3 + k] * dt; if (confPos[i * 3 + 1] < 0) confPos[i * 3 + 1] = 0; }
@@ -1023,7 +1025,7 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   else if (camMode === 5) { // NORMAL CON ZOOM: el mismo ángulo de la normal, más cerca; se abre si tu jugador y el balón se separan
     if (penOn) penOn = false; const bp = ballMesh.position, f = me >= 0 && m.P[me].outT <= 0 ? figs[me] : null, dx = f ? f.rx - bp.x : 0, dz = f ? f.rz - bp.z : 0, w = clamp((Math.hypot(dx, dz) - 6) / 12, 0, 1) * 0.45, ax = clamp((bp.x + dx * w) * 0.88, -21, 21), az = clamp((bp.z + dz * w) * 0.4, -5, 5), D = clamp(0.72 + Math.max(0, Math.abs(dx) / Math.max(1, camera.aspect) * 1.7 - 9) * 0.03 + Math.max(0, Math.abs(dz) - 12) * 0.02, 0.72, 1.05);
-    if (!ver.on) { ver.on = true; ver.x = ax; ver.z = az; ver.D = D; } ver.x += (ax - ver.x) * Math.min(1, dt * 4); ver.z += (az - ver.z) * Math.min(1, dt * 3); ver.D += (D - ver.D) * Math.min(1, dt * 2); const g = ver.D - goalZoom * 0.08; fov = clamp(2 * Math.atan(Math.tan(21 * Math.PI / 180) * g) * 57.2958, 18, 46);
+    if (!ver.on) { ver.on = true; ver.x = ax; ver.z = az; ver.D = D; } ver.x += (ax - ver.x) * Math.min(1, dt * 4); ver.z += (az - ver.z) * Math.min(1, dt * 3); ver.D += (D - ver.D) * Math.min(1, dt * 2); const g = (ver.D - goalZoom * 0.08) * (CEL ? 0.84 : 1); fov = clamp(2 * Math.atan(Math.tan(21 * Math.PI / 180) * g) * 57.2958, 18, 46);
     camera.position.set(ver.x + rnd(), 27 + rnd(), 30 + ver.z * 0.5 + rnd()); camera.lookAt(ver.x, 0, 1 + ver.z);
   }
   else if (camMode === 6) { // CERCANA (la de la beta): de costado y con zoom, sigue a tu jugador y al balón; se abre si quedan lejos

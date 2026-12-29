@@ -447,3 +447,4 @@ body:has(.intro.pre) #hud, body:has(.intro.pre) #labels { visibility: hidden; }
 .gru { background: rgba(255,255,255,.05); border-radius: 9px; padding: 7px 9px; font-size: 13px; } .gru.us { box-shadow: 0 0 0 1px #facc15 inset; }
 .gru .gf { display: flex; gap: 8px; padding: 2px 0 2px 7px; border-left: 3px solid transparent; } .gru .gf span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gru .gf.me { font-weight: 900; color: #ffd62e; }
 .gru .gf.za { border-left-color: #22c55e; } .gru .gf.zb { border-left-color: #38bdf8; }
+.iestilo { margin-top: 8px; padding: 6px 16px; display: inline-block; background: rgba(4,16,31,.78); font-size: 16px; font-weight: 700; text-align: center; } .iestilo b { color: #ffd62e; margin-right: 6px; }

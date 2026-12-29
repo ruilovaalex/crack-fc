@@ -179,6 +179,7 @@ function headParts(add, look) {
 }
 
 /* ---------- cuerpo ---------- */
+const sombraPiel = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 export function buildFigure(o) {
   const look = { ...(o.look || {}) }, root = new THREE.Group(), body = new THREE.Group(), tilt = new THREE.Group(); if (look.kid) { const g = new THREE.Group(); g.position.y = -0.16; root.add(g); g.add(body); } else root.add(body); body.add(tilt); // niño: piernas más cortas, baja lo mismo
   const pc = (v, d) => Math.min(100, Math.max(0, Number.isFinite(v) ? v : d)) / 100, wS = 0.9 + 0.21 * pc(look.wide, (look.body ?? 1) * 50), hS = 0.94 + 0.12 * pc(look.tall, (look.height ?? 1) * 50); body.scale.set(wS, hS, wS);
@@ -254,7 +255,8 @@ export function buildFigure(o) {
         si[i * 4] = ix(w[0]); si[i * 4 + 1] = B.indexOf(w[2]); sw[i * 4] = 1 - w[3]; sw[i * 4 + 1] = w[3]; } q.dispose(); } }
   for (const [g] of J) delete g.part;
   const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(P, 3)); ge.setAttribute('normal', new THREE.BufferAttribute(N, 3)); ge.setAttribute('uv', new THREE.BufferAttribute(U, 2)); ge.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); ge.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-  const m = new THREE.SkinnedMesh(ge, mat), sk = new THREE.Skeleton(B, B.map((g) => { const o = off.get(g); return new THREE.Matrix4().makeTranslation(-o[0], -o[1], -o[2]); }));
+  const m = new THREE.SkinnedMesh(ge, mat); m.customDepthMaterial = sombraPiel; // material de sombra propio: compartirlo con las piezas sin huesos obligaba a rehacerlo en cada cuadro
+  const sk = new THREE.Skeleton(B, B.map((g) => { const o = off.get(g); return new THREE.Matrix4().makeTranslation(-o[0], -o[1], -o[2]); }));
   m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = false; ge.addEventListener('dispose', () => sk.dispose()); tr.add(m);
   const tris = n / 3;
   root.userData.tris = tris;

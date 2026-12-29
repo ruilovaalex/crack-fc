@@ -207,7 +207,7 @@ function fence(g, col, h) {
   const sides = [[0, -(WD + 3), 2 * L + 8, 0], [0, WD + 3, 2 * L + 8, 0], [-(L + 4), 0, 2 * WD + 6, Math.PI / 2], [L + 4, 0, 2 * WD + 6, Math.PI / 2]];
   for (const [x, z, len, ry] of sides) {
     const t = tex.clone(); t.needsUpdate = true; t.repeat.set(len / 0.8, h / 0.8);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })); m.position.set(x, h / 2, z); m.rotation.y = ry; g.add(m);
     for (let i = 0; i <= len / 6; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, h, 5), std('#555')); const o = -len / 2 + i * 6; if (ry) p.position.set(x, h / 2, o); else p.position.set(o, h / 2, z); g.add(p); }
   }
 }
@@ -233,7 +233,7 @@ export function buildVenue(spec) {
   const hc = home.colors[0], hc2 = home.colors[1] || '#ffffff';
   const g = new THREE.Group();
   const crowdPts = [];
-  let skip = 0; const crowd = { rng, add: (p) => { if (spec.detail === false && skip++ % 2) return; crowdPts.push(p); } }; // calidad baja: la mitad del público
+  let skip = 0; const crowd = { rng, add: (p) => { if (spec.detail === false ? skip++ % 2 : spec.cel && skip++ % 3 === 2) return; crowdPts.push(p); } }; // calidad baja: la mitad del público; celular: dos de cada tres
   let ledMat = null; const ups = [];
   const env = { sky: '#0a1830', fog: [80, 170], hemi: ['#bcd8ff', '#1a4a22', 1.5], sun: ['#fff3d6', 2.6], sunPos: [-18, 40, 24], outer: '#12331a', ambientBoost: 0 };
   let surface = 'cesped', stripe = ['franjas', 'cuadros', 'circulos', 'finas'][Math.floor(rng() * 4)];
@@ -373,7 +373,7 @@ export function buildVenue(spec) {
 
   // hinchada (InstancedMesh, se anima en draw)
   const base = crowdPts.map((p) => [p[0], p[1], p[2], rng() * 6.28]);
-  const crowdMesh = makeCrowd(crowdPts, rng, fanPal, [L, WD], spec.detail === false ? 0 : spec.fine ? 340 : 90, spec.fine ? 900 : 380); g.add(crowdMesh);
+  const crowdMesh = makeCrowd(crowdPts, rng, fanPal, [L, WD], spec.detail === false ? 0 : spec.fine ? 340 : spec.cel ? 0 : 90, spec.fine ? 900 : spec.cel ? 130 : 380); g.add(crowdMesh);
   applyLook(g);
   try { fuse(g, ups); } catch (er) { console.warn('unir piezas', er); }
 
@@ -396,7 +396,7 @@ function fuse(g, ups) {
   for (const e of still) { const a = e.o.geometry.attributes, k = [e.o.material.uuid, e.o.castShadow, e.o.receiveShadow, e.o.renderOrder, Object.keys(a).sort().map((n) => n + a[n].itemSize)].join(); if (!by.has(k)) by.set(k, []); by.get(k).push(e.o); }
   const nm = new THREE.Matrix3(), v = new THREE.Vector3();
   for (const os of by.values()) {
-    if (os.length < 3) continue;
+    if (os.length < 2) continue;
     const names = Object.keys(os[0].geometry.attributes), out = {}; for (const n of names) out[n] = [];
     for (const o of os) {
       const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, a = q.attributes; nm.getNormalMatrix(o.matrixWorld);

@@ -193,7 +193,7 @@ button.rcard.rd { position: relative; text-transform: none; font-style: normal; 
 .pmbox .row { display: flex; gap: 10px; } .pmbox .row button { flex: 1; }
 .pv { display: grid; grid-template-columns: 150px 1fr 40px; gap: 12px; align-items: center; font-weight: 700; } .pv input { width: 100%; accent-color: var(--gold); } .pv b { text-align: right; }
 .ipromo { max-width: min(720px, 90vw); padding: 10px 24px; text-align: center; color: #fff; font-weight: 700; font-size: 17px; background: rgba(6,18,34,.88); border-top: 3px solid var(--gold); } .ipromo b { display: block; color: var(--gold); font-size: 20px; }
-.intro.pre .ipromo { opacity: 0; }
+.intro.pre .ipromo, .intro.pre .iestilo { opacity: 0; }
 
 /* quién graba la entrevista: celular (Segunda), radio (Serie B), tele nacional, copas y mundial */
 .camx { position: fixed; inset: 0; z-index: 55; pointer-events: none; overflow: hidden; color: #fff; font: 700 14px/1.2 Arial, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.8); }

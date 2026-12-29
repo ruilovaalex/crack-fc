@@ -11,13 +11,13 @@ export function strengthLabel(c) { return c < 0.34 ? 'SUAVE' : c < 0.7 ? 'MEDIO'
 export function strengthColor(c) { return c < 0.34 ? COLS.suave : c < 0.7 ? COLS.medio : COLS.fuerte; }
 
 export function initAim(scene) {
-  const ringMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+  const ringMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   land = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 32), ringMat('#ffd23a', 0.85));
   land.rotation.x = -Math.PI / 2; land.visible = false; scene.add(land);
   landIn = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), ringMat('#ffd23a', 0.7));
   landIn.rotation.x = -Math.PI / 2; landIn.visible = false; scene.add(landIn);
   dashTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 40, 8); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t; })();
-  lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+  lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const g = new THREE.PlaneGeometry(1, 0.22); g.translate(0.5, 0, 0);
   line = new THREE.Mesh(g, lineMat); line.rotation.x = -Math.PI / 2; line.visible = false; scene.add(line);
   tgtRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.78, 32), ringMat('#ffffff', 0.8));

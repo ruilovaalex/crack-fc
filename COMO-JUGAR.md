@@ -262,6 +262,13 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.10.0: en el celular y rivales con personalidad
+- **Celular**: abre el mismo link en Chrome (Android) o Safari (iPhone) y gira el teléfono. Pulgar izquierdo = palanca (si la llevas lejos, corre). A la derecha: TIRO, PASE, REGATE, CORRER y PICA. Al defender cambian a QUITAR, BARRIDA y PRESIÓN. Mantener TIRO o PASE da más fuerza, igual que en el teclado.
+- Arriba a la derecha: pausa, cámara 🎥 y grito al DT 📣. Las opciones numeradas se tocan con el dedo.
+- **Si va lento**: menú → Gráficos → Baja. El juego también baja solo la calidad cuando hace falta.
+- **Rivales**: el de *presión alta* te persigue arriba, el *defensivo* se encierra mientras no vaya perdiendo y el de *contraataque* espera y sale disparado al robarla. Antes del partido sale un consejo 💡 para ganarle a cada uno.
+- El estadio pesa menos también en la PC: se ve igual con cerca de la mitad de órdenes de dibujo.
+
 ### Versión 1.9.9: más vida en el cuerpo
 - **Sin el balón:** miran a los lados mientras un compañero la tiene, el que se desmarca señala el espacio con el brazo y el defensa que espera se agacha y da pasitos.
 - **En carrera:** se echan con todo el cuerpo hacia adentro en las curvas, frenan con la cadera abajo y los talones clavados, y arrancan agachados empujando con los brazos.

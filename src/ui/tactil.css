@@ -1,0 +1,42 @@
+/* CELULAR: palanca, botones y partido en pantalla chica. Todo cuelga de body.tactil, que solo se pone en pantallas táctiles */
+#tac.hide, #tMenu.hide, #tGira { display: none; }
+body.tactil { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+body.tactil canvas#gl { height: 100%; touch-action: none; }
+body.tactil .solotecla { display: none; }
+body.tactil input, body.tactil select { font-size: 16px; } /* menos de 16 y el iPhone hace zoom al escribir */
+#tac { position: fixed; inset: 0; z-index: 4; pointer-events: none; --u: clamp(52px, 17vmin, 84px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+#tJoy { position: absolute; left: 0; top: 58px; bottom: 0; width: 44%; pointer-events: auto; touch-action: none; }
+#tBase { position: absolute; left: calc(88px + env(safe-area-inset-left, 0px)); top: calc(100% - 88px - var(--sb)); width: 112px; height: 112px; margin: -56px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); background: rgba(5,19,37,.28); opacity: .6; }
+#tBase.on { opacity: 1; background: rgba(5,19,37,.4); }
+#tKnob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: rgba(255,255,255,.82); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+#tKnob.run { background: #ffd62e; }
+.tb { position: absolute; width: var(--u); height: var(--u); padding: 0; border-radius: 50%; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * .19); font-weight: 900; font-style: italic; letter-spacing: 0; color: #fff; text-shadow: 0 1px 3px #000; background: rgba(13,58,102,.66); border: 2px solid rgba(255,255,255,.5); box-shadow: 0 2px 10px rgba(0,0,0,.35); clip-path: none; }
+.tb:hover { transform: none; filter: none; } .tb:active, .tb.on { transform: scale(.93); background: rgba(255,214,46,.92); color: #10233c; text-shadow: none; }
+.tb.off { opacity: .28; }
+.tb-shoot { --u: clamp(62px, 21vmin, 104px); right: calc(16px + var(--sr)); bottom: calc(16px + var(--sb)); background: rgba(190,24,60,.72); }
+.tb-pass { right: calc(clamp(62px, 21vmin, 104px) + 28px + var(--sr)); bottom: calc(12px + var(--sb)); }
+.tb-run { right: calc(16px + var(--sr)); bottom: calc(clamp(62px, 21vmin, 104px) + 28px + var(--sb)); }
+.tb-drib { right: calc(clamp(62px, 21vmin, 104px) + 24px + var(--sr)); bottom: calc(clamp(52px, 17vmin, 84px) + 26px + var(--sb)); }
+.tb-ask { --u: clamp(42px, 13vmin, 62px); right: calc(clamp(62px, 21vmin, 104px) + clamp(52px, 17vmin, 84px) + 40px + var(--sr)); bottom: calc(16px + var(--sb)); }
+#tMenu { position: fixed; z-index: 7; right: calc(10px + env(safe-area-inset-right, 0px)); top: calc(8px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: row-reverse; gap: 8px; }
+#tMenu button { width: 44px; height: 40px; padding: 0; border-radius: 6px; font-size: 17px; font-weight: 900; color: #fff; background: rgba(5,19,37,.7); border: 1px solid rgba(255,255,255,.35); box-shadow: none; clip-path: none; }
+/* marcador y ayudas del partido */
+body.tactil #hud .keys, body.tactil #hud .bars .lbl:not(:first-child) { display: none; }
+body.tactil .bars { left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; width: 132px; } body.tactil .bar { height: 8px; margin-top: 4px; } body.tactil .bars .lbl { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+body.tactil .ping { top: calc(54px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); font-size: 11px; }
+body.tactil .hnum { left: calc(12px + env(safe-area-inset-left, 0px)); top: 62px; padding: 6px 8px; font-size: 13px; } body.tactil .hnum span[data-n] { pointer-events: auto; padding: 8px 6px; background: rgba(255,255,255,.1); }
+@media (max-height: 560px) {
+  body.tactil .score { top: 6px; } body.tactil .score .tm { font-size: 14px; min-width: 74px; max-width: 130px; padding: 4px 12px; } body.tactil .score .sc { font-size: 20px; min-width: 70px; padding: 3px 8px; } body.tactil .score .clk { font-size: 12px; padding: 1px 14px 3px; }
+  body.tactil .minimap { width: 124px; height: 78px; bottom: 6px; opacity: .7; }
+  body.tactil #toast { font-size: 26px; } body.tactil .count { font-size: 74px; } body.tactil .endbox { font-size: 36px; } body.tactil .hmom { font-size: 14px; } body.tactil .hgoals { top: 62px; font-size: 10px; }
+  body.tactil .lab { font-size: 10px; }
+  body.tactil .mm .menu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; width: min(560px, 66vw); } body.tactil .mm .menu-btns button { padding: 11px 16px; font-size: 15px; width: auto; }
+  body.tactil .vscard .vst svg { height: 52px; width: auto; } body.tactil .vscard { padding-top: 6px; padding-bottom: 6px; } body.tactil .hub-l .clubh svg { height: 34px; width: auto; }
+  body.tactil #lPlay { position: sticky; bottom: 0; z-index: 5; padding: 10px; font-size: 22px; }
+}
+/* en vertical no se puede jugar cómodo: se pide girar (los menús sí funcionan en vertical) */
+@media (orientation: portrait) { body.tactil.enpartido #tGira { display: flex; position: fixed; inset: 0; z-index: 60; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(4,16,31,.93); font-size: 20px; font-weight: 800; text-align: center; } body.tactil #tGira b { font-size: 54px; } }
+/* presentación del partido en pantalla angosta: que quepan los nombres largos */
+@media (max-width: 560px) { .icard { padding: 12px 10px; gap: 8px; width: 100vw; justify-content: space-evenly; box-sizing: border-box; } .iteam { min-width: 0; flex: 1; } .iname { font-size: 19px; max-width: 40vw; } .ivs { font-size: 34px; } .iestilo { font-size: 13px; max-width: 92vw; } .intro { padding-bottom: 16vh; } }
+@media (max-height: 480px) { .iestilo { font-size: 13px; padding: 4px 12px; margin-top: 2px; max-width: 88vw; } }
+@media (max-width: 900px) { body.tactil .hub-l { overflow: visible; } }

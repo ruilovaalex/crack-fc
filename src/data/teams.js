@@ -250,3 +250,5 @@ export const STAGES_15 = [[6, 7, 1, ['Final de ascenso']], [6, 7, 1, ['Final por
 export const STAGES_14 = [[3, 6, ['Final de ascenso']], [4, 7, ['Final por el ascenso']], [4, 7, ['Final del campeonato']], [3, 6, ['Final']], [2, 4, ['Semifinal', 'Final']], [0, 0, ['Semifinal', 'Final']]];
 
 export const PAPERS = ['El Chulpi Deportivo', 'La Tarde Futbolera', 'Diario El Gol Barrial', 'El Hincha Madrugador', 'Extra Extra Fútbol', 'El Pelotazo'];
+// cómo juega cada rival y qué hacer: sale en la sala y en la presentación del partido
+export const STYLE_TIP = { 'presión alta': 'Te persiguen arriba: suéltala rápido y busca el espacio a su espalda', defensivo: 'Se encierran atrás: paciencia, ábrela a las bandas y prueba de lejos', contraataque: 'Te esperan y salen disparados: no la pierdas con todos arriba', 'por bandas': 'Atacan por los costados: tapa los centros', 'toque corto': 'La tocan mucho: cierra los pases en vez de correr detrás', pelotazo: 'Mandan balones largos: cuida la espalda de tu defensa' };

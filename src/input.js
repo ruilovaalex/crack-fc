@@ -49,7 +49,10 @@ export function keyLabel(code) {
   if (/^Numpad/.test(code)) return 'Num ' + code.slice(6);
   return code;
 }
-export const keysOf = (a) => (binds[a] && binds[a].length ? binds[a].map(keyLabel).join(' / ') : '— sin tecla —');
+// con el dedo, las ayudas nombran los botones de la pantalla en vez de las teclas
+const BOTON = { up: '▲', down: '▼', left: '◀', right: '▶', run: 'CORRER', shoot: 'TIRO', pass: 'PASE', drib: 'REGATE', ask: 'PICA', cam: '🎥', food: '🍲' };
+let tactil = false; export const setTactil = (v) => { tactil = !!v; };
+export const keysOf = (a) => tactil ? BOTON[a] : (binds[a] && binds[a].length ? binds[a].map(keyLabel).join(' / ') : '— sin tecla —');
 
 const keys = {};
 const st = { shN: 0, paN: 0, drN: 0, ruN: 0 };
@@ -58,7 +61,12 @@ export function setKeyHandler(fn) { onKey = fn; }
 // la pantalla de configurar teclas captura la siguiente tecla
 export function captureNextKey(fn) { capture = fn; }
 export function cancelCapture() { capture = null; }
-const down = (a) => binds[a].some((c) => keys[c]);
+const toque = {}, joy = { x: 0, z: 0, sp: 0 }, CUENTA = { shoot: 'shN', pass: 'paN', drib: 'drN', ask: 'ruN' };
+const down = (a) => !!toque[a] || binds[a].some((c) => keys[c]);
+// lo que llega de la pantalla táctil (tactil.js)
+export function pon(a, v) { if (v && !down(a) && CUENTA[a]) st[CUENTA[a]]++; toque[a] = !!v; if (v && onKey) onKey('', null, a); }
+export function palanca(x, z, sp) { joy.x = x; joy.z = z; joy.sp = sp; }
+export function sueltaTodo() { for (const k in toque) toque[k] = false; palanca(0, 0, 0); }
 if (typeof window !== 'undefined') {
 addEventListener('keydown', (e) => {
   if (capture) { e.preventDefault(); e.stopPropagation(); const f = capture; capture = null; f(e.code); return; }
@@ -82,9 +90,10 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 export function readInput() {
   let x = (down('right') ? 1 : 0) - (down('left') ? 1 : 0);
   let z = (down('down') ? 1 : 0) - (down('up') ? 1 : 0);
+  if (!x && !z) { x = joy.x; z = joy.z; }
   const n = Math.hypot(x, z); if (n > 1) { x /= n; z /= n; }
   return {
-    x, z, sp: down('run') ? 1 : 0,
+    x, z, sp: down('run') || joy.sp ? 1 : 0,
     sh: down('shoot') ? 1 : 0, pa: down('pass') ? 1 : 0, dr: down('drib') ? 1 : 0,
     shN: st.shN, paN: st.paN, drN: st.drN, ruN: st.ruN,
   };

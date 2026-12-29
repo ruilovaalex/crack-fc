@@ -58,7 +58,7 @@ export function dogModel() {
 // aro del eslalon: anillo parado que gira y brilla
 export function gateModel() {
   const root = new THREE.Group(), g = new THREE.TorusGeometry(1.35, 0.09, 6, 24), m = new THREE.MeshBasicMaterial({ color: '#ffd62e' }), r = new THREE.Mesh(g, m); r.position.y = 1.5; root.add(r);
-  const d = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 28), new THREE.MeshBasicMaterial({ color: '#ffd62e', transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide })); d.rotation.x = -Math.PI / 2; d.position.y = 0.04; root.add(d);
+  const d = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 28), new THREE.MeshBasicMaterial({ color: '#ffd62e', transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); d.rotation.x = -Math.PI / 2; d.position.y = 0.04; root.add(d);
   return { root, tick(t) { r.rotation.y = t * 1.6; d.scale.setScalar(1 + Math.sin(t * 5) * 0.06); } };
 }
 // bengalas y humo de los colores de cada hinchada (noche de clásico)

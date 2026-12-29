@@ -25,7 +25,7 @@ export function initFx(sc) {
   pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.3, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false }));
   pts.frustumCulled = false; scene.add(pts);
   for (let i = 0; i < 8; i++) {
-    const r = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
     r.rotation.x = -Math.PI / 2; r.visible = false; r.userData.t = 0; scene.add(r); rings.push(r);
   }
   for (let i = 0; i < 40; i++) {

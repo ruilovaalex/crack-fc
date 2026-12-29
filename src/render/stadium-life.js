@@ -86,8 +86,8 @@ export function makeBoards(g, type, ads, frameCol, detail) {
         const kk = k % list.length; if (!cache[kk]) { const m0 = tex(kk); cache[kk] = new THREE.MeshStandardMaterial({ map: m0, emissiveMap: m0, emissive: '#ffffff', emissiveIntensity: st.neon || st.graffiti ? 0.7 : 0.38, roughness: 0.6 }); }
         mat = cache[kk];
       }
-      const m = new THREE.Mesh(new THREE.BoxGeometry(PW, PHH, 0.22), [frameM, frameM, frameM, frameM, mat, mat]);
-      m.position.set(x, PHH / 2 + 0.03, 0); grp.add(m);
+      // marco y anuncio por separado: así 'fuse' junta todos los iguales y no se dibuja cara por cara
+      for (const [mm, a, b] of [[frameM, 0, 24], [mat, 24, 36]]) { const bg = new THREE.BoxGeometry(PW, PHH, 0.22); bg.setIndex(Array.from(bg.index.array).slice(a, b)); bg.clearGroups(); const m = new THREE.Mesh(bg, mm); m.position.set(x, PHH / 2 + 0.03, 0); grp.add(m); }
       // patitas
       for (const dx of [-PW / 2 + 0.2, PW / 2 - 0.2]) grp.add(box(0.08, 0.1, 0.35, frameM, x + dx, 0.05, 0.1));
     }

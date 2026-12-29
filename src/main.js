@@ -4,7 +4,7 @@ import { createMatch, startMatch, step, snapshot, applySnapshot, applySwap, askS
 import { newPred, predServer, predStep, predApply } from './net/predict.js';
 import { newSuave, suaveFoto, suaveCuadro } from './net/suave.js';
 import { TUNE } from './sim/tune.js';
-import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL } from './data/teams.js';
+import { STAGES, ALL_TEAMS, teamById, squadOf, clubSquad, STYLE_LBL, STYLE_TIP } from './data/teams.js';
 import { preMatchDecision, postMatchDecision, applyDecision, STADIUMS, homeVenue, buyStadium, GEAR, buyGear, meters } from './career/events.js';
 import {
   newCareer, newProfile, nextFixture, recordResult, saveCareer, loadCareer, validateCareer, calendar, cuadro, setLarga, KIT_PATTERNS, PATTERN_LBL, setClubLook,
@@ -16,11 +16,12 @@ import { pathOf } from './net/canal.js';
 import { TRAIN, TR_MAX, trainOf, trainPts, doTrain, trainLook, squadNow, market, sign, tacOf, dtPre, dtHalf, dtPost, applyDT } from './career/plantel.js';
 import { showDV, votesDV, resultDV, closeDV } from './ui/dtvoto.js';
 import { suggestQuality, setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
-import { vidaFlash, vidaCaps, setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, confetti, shake, regHint, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, bandaEvent, sceneGoal, sceneReset, warmMatch } from './render/render.js';
+import { setCelular, vidaFlash, vidaCaps, setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, confetti, shake, regHint, setVenue, setIntro, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, sceneNow, reactFig, reactTeam, reactShooter, bandaEvent, sceneGoal, sceneReset, warmMatch } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
 import { GRITOS, CAPI, dtPress, dtTick, openCap } from './career/dtlive.js';
+import { initTactil, cuadroTactil, esTactil, esCelular } from './tactil.js';
 import { readInput, cleanInput, setKeyHandler, ACTIONS, keysOf, bindKey, resetBinds, captureNextKey, cancelCapture, isReserved, keyLabel, clearSlot, getBinds } from './input.js';
 import { audioInit, audioReady, tone, soplo, crowd, whistle, sfx, rainSound, crowdMood, getVol, setVol } from './audio.js';
 import { say, sayAfter, voiceEvent, voiceTick, voiceReset, voiceStop, voiceOn, setVoiceOn } from './voice.js';
@@ -158,7 +159,7 @@ function showEditor(first) {
   function slots() { try { const a = JSON.parse(store.getItem(LKEY) || '[]'); return [0, 1, 2].map((i) => (a && a[i] ? a[i] : null)); } catch { return [null, null, null]; } }
   screen('editor', `<div class="editor"><div class="panel"><div class="logo" style="font-size:30px">CRACK FC<small>${first ? 'CREA TU JUGADOR' : 'EDITAR JUGADOR'}</small></div>
     <div class="etabs">${ED_TABS.map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('')}</div><div id="eBody" class="ebody"></div><div class="err-txt" id="eErr"></div>
-    <div class="row"><button id="eSave" style="flex:1">${first ? '¡LISTO, A JUGAR!' : 'GUARDAR'}</button><button class="alt" id="eRand">Al azar</button>${first ? '' : '<button class="alt" id="eBack">Volver</button>'}</div></div></div><div class="ehint">Arrastra para girar · Rueda para acercar</div>`);
+    <div class="row"><button id="eSave" style="flex:1">${first ? '¡LISTO, A JUGAR!' : 'GUARDAR'}</button><button class="alt" id="eRand">Al azar</button>${first ? '' : '<button class="alt" id="eBack">Volver</button>'}</div></div></div><div class="ehint">Arrastra para girar${esTactil() ? '' : ' · Rueda para acercar'}</div>`);
   const upd = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (G.screen === 'editor') setPreview({ jersey: '#e11d48', shorts: '#ffffff', socks: '#ffffff', num: st.num, numCol: '#fff', look: sanitizeLook(L), keeper: st.pos === 'POR' }); }); };
   const err = (t) => { const e = $('eErr'); if (e) e.textContent = t || ''; };
   const openTab = (k) => {
@@ -215,7 +216,7 @@ function showMenu() {
   screen('menu', `<div class="mm"><div class="mm-top"><div class="logo">CRACK FC<small>MODO CARRERA</small></div></div>
     <div class="mm-mid"><div class="menu-btns">${items.map(([id, l], i) => `<button id="${id}" style="--i:${i}">${l}</button>`).join('')}</div>
     <div class="mm-help" id="mHelp">${items[0][2]}</div>
-    <div class="keys menukeys mm-opts"><button class="ctlbtn" id="mKeys">Configurar teclas</button><button class="ctlbtn" id="mCtlBtn">Controles</button><button class="ctlbtn" id="mFull">Pantalla completa</button><button class="ctlbtn" id="mMusic">${musicPref() ? 'Música: Sí' : 'Música: No'}</button><button class="ctlbtn" id="mGfx">Gráficos: ${{ baja: 'Baja', media: 'Media', alta: 'Alta' }[getQuality()]}</button><button class="ctlbtn" id="mFil">Filtro: ${FILTERS[getFilter()].name}</button></div></div>
+    <div class="keys menukeys mm-opts"><button class="ctlbtn solotecla" id="mKeys">Configurar teclas</button><button class="ctlbtn" id="mCtlBtn">Controles</button>${document.documentElement.requestFullscreen ? '<button class="ctlbtn" id="mFull">Pantalla completa</button>' : ''}<button class="ctlbtn" id="mMusic">${musicPref() ? 'Música: Sí' : 'Música: No'}</button><button class="ctlbtn" id="mGfx">Gráficos: ${{ baja: 'Baja', media: 'Media', alta: 'Alta' }[getQuality()]}</button><button class="ctlbtn" id="mFil">Filtro: ${FILTERS[getFilter()].name}</button></div></div>
     <div class="mm-bot">v${VERSION} · Sonidos: público por Gregor Quendel (CC-BY 4.0) · golpes y botones por Kenney (CC0)</div>
     <div class="mm-card"><div class="mn"><i>${pr.num | 0}</i>${esc(pr.name)}</div><div class="mp">${esc((POS.find((x) => x[0] === pr.pos) || [0, pr.pos])[1])}${car ? ' · ' + esc(car.club.name) : ''}</div>${car && car.trophies.length ? `<div class="mtro">${car.trophies.slice(-8).map((t) => `<span title="${esc(t.stage)}">${cupSVG(cupDesign(t.stage), 30)}<small>${esc(t.stage)}</small></span>`).join('')}</div>` : ''}</div></div>
     <div class="keys menuov"><div class="ctlbox hide" id="mCtl">${CONTROLS_HTML()}</div></div>`);
@@ -234,7 +235,7 @@ function showMenu() {
   $('mKeys').onclick = () => { G.keysBack = showMenu; showKeys(); };
   $('mGfx').onclick = () => { const order = ['baja', 'media', 'alta'], q = order[(order.indexOf(getQuality()) + 1) % 3]; setQuality(q); try { localStorage.setItem('crackfc.gfx', q); } catch { /* */ } $('mGfx').textContent = 'Gráficos: ' + { baja: 'Baja', media: 'Media', alta: 'Alta' }[q]; };
   $('mFil').onclick = () => { const o = Object.keys(FILTERS), k = o[(o.indexOf(getFilter()) + 1) % o.length]; setFilter(k); try { localStorage.setItem('crackfc.filter', k); } catch { /* */ } $('mFil').textContent = 'Filtro: ' + FILTERS[k].name; };
-  $('mFull').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch { /* */ } };
+  if ($('mFull')) $('mFull').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch { /* */ } };
   $('mMusic').onclick = () => { audioInit(); try { localStorage.setItem('crackfc.music', musicPref() ? '0' : '1'); } catch { /* */ } $('mMusic').textContent = musicPref() ? 'Música: Sí' : 'Música: No'; updateMusic(); };
 }
 
@@ -391,7 +392,7 @@ function lobbyState() {
   const c = G.career, fx = nextFixture(c), slots = assignSlots(humansOrdered());
   return {
     t: 'lobby', dv: G.dv ? G.dv.id : 0, fm: !!G.flashMode, flash: flashView(G.flash), club: c.club, shop: Object.fromEntries(Object.entries(c.players || {}).map(([k, p]) => [k, shopOf(p)])), stage: c.stage, ladder: STAGES.map((s) => s.name), money: c.money, trophies: c.trophies.length,
-    fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, style: STYLE_LBL[fx.rival.style] || '', colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout, leg: fx.leg | 0, ida: fx.ida || null, loc: fx.home == null ? '' : fx.neutral ? 'N' : fx.home ? 'V' : 'L', classic: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0 },
+    fixture: fx && { name: fx.rival.name, nick: fx.rival.nick, star: fx.rival.star, style: STYLE_LBL[fx.rival.style] || '', tip: STYLE_TIP[fx.rival.style] || '', colors: fx.rival.colors, round: fx.round, stage: fx.stage.name, stars: clamp(Math.round(fx.lv / 2), 1, 5), ko: fx.knockout, leg: fx.leg | 0, ida: fx.ida || null, loc: fx.home == null ? '' : fx.neutral ? 'N' : fx.home ? 'V' : 'L', classic: !!fx.classic, revenge: fx.rivalry && fx.rivalry.revenge ? fx.rivalry.lost - fx.rivalry.won : 0 },
     tour: tourSummary(c), status: G.lobby.status, cal: calendar(c), days: cerca(matchdays(c)), cua: cuadro(c),
     showcase: (c.showcase || []).slice(-4).reverse(), trophyList: c.trophies.map((t) => t.stage).slice(-10),
     nemesis: Object.entries(c.rivalry || {}).filter(([, v]) => v.lost > v.won).sort((a, b) => (b[1].lost - b[1].won) - (a[1].lost - a[1].won)).slice(0, 3).map(([id, v]) => ({ name: (teamById(id) || {}).name || '?', lost: v.lost, won: v.won })),
@@ -463,7 +464,7 @@ function lobbyHTML(st, isHost) {
   const vbtn = (kind, k, cost) => `<button class="upb vprop" data-kind="${kind}" data-k="${esc(k || '')}" ${st.money < cost || st.vote ? 'disabled' : ''}>${nOn > 1 ? '🗳️ Proponer' : kind === 'fich' ? 'Fichar' : 'Comprar'} 🪙 ${cost}</button>`;
   const vs = fx ? `<div class="vscard"><div class="vsm">${esc(fx.stage)} · ${esc(fx.round)}${fx.ko ? ' · <b class="ko">ELIMINATORIA</b>' : ''}${fx.loc ? ' · ' + ({ L: '🏠 en casa', V: '✈️ de visita', N: '🏟️ cancha neutral' })[fx.loc] : ''}</div>${fx.ida ? `<div class="vsi">En la ida: <b>${fx.ida[0] | 0}-${fx.ida[1] | 0}</b> · pasa el que gane el global; si empatan, penales directos</div>` : fx.leg === 1 ? '<div class="vsi">Llave de ida y vuelta: se suman los goles de los 2 partidos</div>' : ''}
       <div class="vsrow"><div class="vst">${crest(st.club.name, st.club.colors, 1, st.club.badge)}<b>${esc(st.club.name)}</b></div><div class="vsx">VS</div><div class="vst">${crest(fx.name, fx.colors, 1)}<b style="color:${esc(fx.colors[0])}">${esc(fx.name)}</b></div></div>
-      <div class="vsi">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b>${fx.style ? ' · juega: <b>' + esc(fx.style) + '</b>' : ''}</div>
+      <div class="vsi">"${esc(fx.nick)}" · su figura: <b>${esc(fx.star)}</b>${fx.style ? ' · juega: <b>' + esc(fx.style) + '</b>' : ''}</div>${fx.tip ? '<div class="vsi">💡 ' + esc(fx.tip) + '</div>' : ''}
       <div class="vsi"><span class="stars">${'★'.repeat(fx.stars)}${'☆'.repeat(5 - fx.stars)}</span>${fx.classic ? ' · <b style="color:#ffd62e">⚔️ ¡EL CLÁSICO!</b>' : ''}${fx.revenge ? ' · <b style="color:#fb7185">🔥 ¡REVANCHA PENDIENTE!</b>' : ''}</div></div>` : '<div class="vscard"><div class="vsm">Sin partido por ahora</div></div>';
   const left = `<div class="hub-l">
     <div class="clubh">${crest(st.club.name, st.club.colors, 0, st.club.badge)}<div><div class="logo" style="font-size:26px;margin:0">${esc(st.club.name)}</div><div class="muted">🪙 ${st.money} · 🏆 ${st.trophies}${st.streak >= 2 ? ' · 🔥 racha ' + st.streak : ''}</div></div></div>
@@ -1021,7 +1022,7 @@ function showRetos() {
     <div class="rtop"><div class="rcard big ${done ? 'ok' : ''}"><small>DESAFÍO DEL DÍA</small><b>${esc(D.text)}</b><span class="muted">${esc(VENUES[D.venue].label)}${D.night ? ' · Noche' : ''}${D.weather !== 'clear' ? ' · ' + WEATHER_LBL[D.weather] : ''} · ${done ? '✅ Cumplido, vuelve mañana' : 'Es el mismo para todos hoy'}</span><div class="row"><button id="rDay">${done ? 'Jugar otra vez' : 'JUGAR'}</button><span class="muted">🔥 Racha: <b>${dailyStreak(R, key)}</b> · Cumplidos: <b>${R.day.total}</b></span></div></div>
     <div class="rcard big ${open ? '' : 'lock'}"><small>PARTIDO LEYENDA</small><b>Leyendas del Barrio</b><span class="muted">${open ? 'Las viejas glorias volvieron con todo. ¿Se atreven?' : '🔒 Se abre con 6 medallas o un título de carrera'}</span><div class="row"><button id="rLeg" ${open ? '' : 'disabled'}>RETAR</button><span class="muted">Ganados: <b>${R.leg.won}</b> de ${R.leg.played}</span></div></div></div>
     <h3>Entrenamiento <span class="muted">· ${n} de ${Object.keys(DRILLS).length * 3} medallas</span></h3>
-    <div class="rgrid">${Object.entries(DRILLS).map(([k, d]) => { const b = R.best[k], md = medalOf(k, b); return `<button class="rcard rd" data-dr="${k}"><i>${d.ico}</i><b>${d.name}</b><span>${d.help}</span><em>${MEDAL[md]} Récord: ${b} ${d.unit}</em><em class="mt">🥉 ${d.medal[0]} · 🥈 ${d.medal[1]} · 🥇 ${d.medal[2]}</em></button>`; }).join('')}</div>
+    <div class="rgrid">${Object.entries(DRILLS).map(([k, d]) => { const b = R.best[k], md = medalOf(k, b); return `<button class="rcard rd" data-dr="${k}"><i>${d.ico}</i><b>${d.name}</b><span>${esTactil() ? d.help.replace('las flechas', 'la palanca') : d.help}</span><em>${MEDAL[md]} Récord: ${b} ${d.unit}</em><em class="mt">🥉 ${d.medal[0]} · 🥈 ${d.medal[1]} · 🥇 ${d.medal[2]}</em></button>`; }).join('')}</div>
     <div class="row"><button class="alt" id="rBack">Volver</button></div></div>`);
   $('rBack').onclick = showMenu; $('rDay').onclick = () => startReto('day'); $('rLeg').onclick = () => startReto('leg');
   for (const b of document.querySelectorAll('[data-dr]')) b.onclick = () => startDrill(b.dataset.dr);
@@ -1132,10 +1133,11 @@ function startIntro(cfg) {
     <div class="ivs">VS</div>
     <div class="iteam" style="--c:${esc(b.colors[0])}"><div class="ibadge">${esc((b.short || b.name.slice(0, 3)).toUpperCase())}</div><div class="iname">${esc(b.name)}</div></div></div>
     <div class="ivenue">🏟️ ${esc(G.venueTitle || '')}${cfg.leg === 1 ? ' · <b>PARTIDO DE IDA</b>' : cfg.ida ? ` · <b>VUELTA · en la ida: ${cfg.ida[0] | 0}-${cfg.ida[1] | 0}</b>` : cfg.knockout ? ' · <b>ELIMINATORIA</b>' : ''}</div>
+    ${cfg.career && STYLE_TIP[b.style] ? `<div class="iestilo"><b>${esc(STYLE_LBL[b.style])}</b> ${esc(STYLE_TIP[b.style])}</div>` : ''}
     ${cfg.derby ? '<div class="irev">⚔️ EL CLÁSICO: HOY NO SE PIERDE ⚔️</div>' : ''}
     ${cfg.reto ? `<div class="irev">${esc(cfg.reto)}</div>` : ''}
     ${cfg.revenge && !cfg.derby ? `<div class="irev">🔥 REVANCHA · nos deben ${cfg.revenge} 🔥</div>` : ''}
-    ${G.role !== 'guest' ? '<div class="iskip">' + esc(keysOf('shoot')) + ' para saltar</div>' : ''}
+    ${G.role !== 'guest' ? '<div class="iskip">' + (esTactil() ? 'Toca la pantalla' : esc(keysOf('shoot'))) + ' para saltar</div>' : ''}
     ${cfg.promo && PROMO[cfg.promo] ? `<div class="ipromo"><b>⬆️ ${esc(String(cfg.stage).toUpperCase())}</b>${esc(PROMO[cfg.promo])}</div>` : ''}
     ${pre3d && P0 && !cfg.tunnel ? `<div class="pretxt">${esc(String(P0.txt).replace('%', String(a.name).toUpperCase()))}</div>` : ''}
     ${pre3d && cfg.tunnel ? `<div class="pretxt">🗣️ LA CHARLA EN EL VESTUARIO</div>` : ''}`;
@@ -1184,7 +1186,7 @@ const CONTROLS = () => [
     [[keysOf('left'), keysOf('up'), keysOf('down'), keysOf('right')].join(' '), 'Moverse'],
     [keysOf('cam'), 'Cambiar cámara'],
     [keysOf('food'), 'Encebollado (medio tiempo)'],
-    ['Esc', 'Pausa · M = menú'],
+    esTactil() ? ['II', 'Pausa'] : ['Esc', 'Pausa · M = menú'],
   ]],
 ];
 const CONTROLS_HTML = () => CONTROLS().map(([t, rows]) => `<div class="ctlsec"><div class="ctlh">${t}</div>${rows.map(([k, a]) => `<div class="ctlrow"><span class="ctlk">${String(k).split(' / ').map((x) => '<kbd>' + esc(x) + '</kbd>').join(' / ')}</span><span class="ctla">${a}</span></div>`).join('')}</div>`).join('');
@@ -1267,7 +1269,7 @@ function startReplay() {
   G.rep = { t0: performance.now() / 1000, from, to, speed: REP_SPEED, dur: (to - from) / REP_SPEED, i: 0 };
   setReplayCam({ gx: g.gx, side: g.side });
   let ov = $('repOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'repOv'; document.body.appendChild(ov); }
-  ov.className = 'repov'; ov.innerHTML = '<div class="rbar top"></div><div class="rbar bot"></div><div class="rtag"><i></i> REPETICIÓN</div>' + (G.role !== 'guest' ? '<div class="rskip">Espacio / Enter: saltar</div>' : '');
+  ov.className = 'repov'; ov.innerHTML = '<div class="rbar top"></div><div class="rbar bot"></div><div class="rtag"><i></i> REPETICIÓN</div>' + (G.role !== 'guest' ? '<div class="rskip">' + (esTactil() ? 'Toca para saltar' : 'Espacio / Enter: saltar') + '</div>' : '');
   tone(900, 300, 0.25, 'sine', 0.06);
 }
 function endReplay() {
@@ -1297,7 +1299,7 @@ function numKey(code, act) {
   if (G.role === 'guest') { if (G.net) G.net.send({ t: 'num', n }); } else dtPress(G.m, G.me, n); return true;
 }
 function numHint(title, opts, ms) {
-  const el = $('hNum'); if (!el) return; el.innerHTML = '<b>' + esc(title) + '</b>' + opts.map((o, i) => '<span><i>' + (i + 1) + '</i>' + esc(o) + '</span>').join(''); el.classList.remove('hide');
+  const el = $('hNum'); if (!el) return; el.innerHTML = '<b>' + esc(title) + '</b>' + opts.map((o, i) => '<span data-n="' + (i + 1) + '"><i>' + (i + 1) + '</i>' + esc(o) + '</span>').join(''); el.classList.remove('hide');
   clearTimeout(G.numTO); G.numTO = setTimeout(() => { const x = $('hNum'); if (x) x.classList.add('hide'); }, ms);
 }
 const canNum = () => G.m && !G.m.drill && G.m.P[G.me] && G.m.P[G.me].t === 0;
@@ -1392,7 +1394,7 @@ function handleEvent(e) {
     case 'steal': if (Math.random() < 0.45) refEvent('siga'); if (!sfx('quite', 0.55, vr())) tone(700, 350, 0.1, 'square', 0.07); break;
     case 'foul': whistle(); refEvent('foul'); if (G.m && G.m.P[e.i]) bandaEvent('foul', G.m.P[e.i].t); if (G.role !== 'guest' && G.m && !(G.m.fk && G.m.fk.pen)) openCap(G.m, e.i); setTimeout(() => { if (Number.isInteger(e.i)) reactFig(e.i, 'reclamo'); }, 350); break;
     case 'penalty': vidaFlash(7); whistle(); if (e.i === G.me) setTimeout(() => toast('🎯 PENAL: ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear', 0), 900); break;
-    case 'freekick': vidaFlash(3); if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con las flechas · ' + keysOf('shoot') + ' patear · ' + keysOf('pass') + ' pasar', 0), 900); break;
+    case 'freekick': vidaFlash(3); if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con ' + (esTactil() ? 'la palanca' : 'las flechas') + ' · ' + keysOf('shoot') + ' patear · ' + keysOf('pass') + ' pasar', 0), 900); break;
     case 'call': reactFig(e.i, 'pide'); tone(900, 1200, 0.08, 'sine', 0.06); if (e.i === G.me) toast('🙋 ¡DÁMELA!', 0); else if (G.m && e.by === G.me) toast('🙋 ' + G.m.P[e.i].name + ' PIDE EL PASE (S)', 0); break;
     case 'ask': reactFig(e.i, 'senala'); tone(1000, 1500, 0.09, 'sine', 0.07); if (e.i === G.me) toast('🏃 ¡PICA, ' + String((G.m.P[e.q] || {}).name || '').toUpperCase() + '!', 0); break;
     case 'whistle': whistle(); break;
@@ -1424,7 +1426,7 @@ function handleEvent(e) {
     case 'combo': bandaEvent('combo', 0); showBanner('🕺 ¡FESTEJO EN COMBO!', 'Todo el equipo con el mismo paso, y el DT también'); confetti && confetti(); crowd(0.4, 3); break;
     case 'extra': showBanner('⏱️ PRÓRROGA', '2 minutos · si sigue empatado, penales'); whistle(true, 2); crowd(0.35, 3); break;
     case 'half': refEvent('half'); if (G.role === 'host') setTimeout(halfTalk, 1200); if (G.cfg && G.cfg.halfBreak > 9) setTimeout(() => { if (G.screen === 'match' && G.m && G.m.ph === PH.HALF && !cineActive()) { const T0 = G.cfg.teams[0]; playCine('carrito', { kit: T0, lvl: G.cfg.lvl | 0, looks: (T0.players || []).map((p) => lookP(p)) }, null); } }, 700);
-      if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 Encebollado para recuperar aire: tecla ' + keysOf('food') + ': 20 🪙 = +5% energía', 0), 7600); } break;
+      if (G.cfg && G.cfg.career) { G.foodBought = new Set(); setTimeout(() => G.m && G.m.ph === PH.HALF && toast('🍲 Encebollado para recuperar aire: ' + (esTactil() ? 'toca ' : 'tecla ') + keysOf('food') + ': 20 🪙 = +5% energía', 0), 7600); } break;
     case 'swap': swapDone(e); break;
     case 'dif': if (G.role === 'guest') setNivel(G.m, e.d | 0); toast('🎚️ Dificultad: ' + (DIFN[e.d | 0] || ''), -1); break;
     case 'tanda': showBanner('🎯 TANDA DE PENALES', 'Cinco por equipo · ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear'); crowd(0.12, 2); break;
@@ -1440,7 +1442,7 @@ function sceneUi() {
   const s = G.screen === 'match' && !G.rep && !G.news ? sceneNow() : null, big = !!s && s.kind !== 'gol', key = big ? s.kind + s.cap : ''; document.body.classList.toggle('festejo', !!s && !big); if (key === G.scKey) return; G.scKey = key;
   let ov = $('evOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'evOv'; document.body.appendChild(ov); } document.body.classList.toggle('escena', big);
   if (!big) { ov.className = 'repov hide'; return; } ov.className = 'repov evov';
-  ov.innerHTML = `<div class="rbar top"></div><div class="rbar bot"></div>${s.cap ? `<div class="evcap">${esc(s.cap)}</div>` : ''}${G.role !== 'guest' && s.kind !== 'tarjeta' && s.kind !== 'himno' ? '<div class="rskip">Espacio / Enter: saltar</div>' : ''}`;
+  ov.innerHTML = `<div class="rbar top"></div><div class="rbar bot"></div>${s.cap ? `<div class="evcap">${esc(s.cap)}</div>` : ''}${G.role !== 'guest' && s.kind !== 'tarjeta' && s.kind !== 'himno' ? '<div class="rskip">' + (esTactil() ? 'Toca para saltar' : 'Espacio / Enter: saltar') + '</div>' : ''}`;
 }
 // resultado de un partido en limpio (sirve igual para la carrera de esta PC o para mandarlo a la del dueño)
 function matchPack(m) {
@@ -1894,7 +1896,7 @@ function drawPause() {
     ${posRow()}
     ${difRow()}
     ${bar('g', 'Volumen general')}${bar('v', 'Narrador')}${bar('m', 'Música del menú')}
-    <div class="row"><button class="alt" id="pmVoice"></button><button class="alt" id="pmKeys">Cambiar controles</button></div>
+    <div class="row"><button class="alt" id="pmVoice"></button><button class="alt solotecla" id="pmKeys">Cambiar controles</button></div>
     <div class="muted" id="pmNet"></div>
     <button class="alt" id="pmOut">${mayPause() ? 'Salir al menú' : G.role === 'host' ? 'Terminar y salir al menú' : 'Dejar el partido'}</button></div>`;
   const vt = () => { $('pmVoice').textContent = 'Comentarios: ' + (voiceOn() ? 'Sí' : 'No'); }; vt();
@@ -1914,7 +1916,7 @@ function exitMatch() {
 }
 
 /* ================= teclas globales ================= */
-setKeyHandler((code, e, act) => {
+const teclaGlobal = (code, e, act) => {
   audioInit();
   let canPause = false; if ($('pauseM') && code !== 'Escape' && (G.paused || code === 'Enter' || code === 'Space')) return;
   if ((act === 'shoot' || code === 'Enter' || code === 'Space') && cineKind() === 'carrito') { skipCine(); return; }
@@ -1933,7 +1935,8 @@ setKeyHandler((code, e, act) => {
   else if (code === 'Escape' && G.screen !== 'match' && !G.loading) { const b = ['qBack', 'jBack', 'rBack', 'abBack', 'eBack', 'kOk'].map((k) => $(k)).find((el) => el && el.offsetParent); if (b) b.click(); } // Esc = volver
   else if (code === 'KeyM' && G.paused && canPause && G.screen === 'match') exitMatch();
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
-});
+};
+setKeyHandler(teclaGlobal);
 function leaveNet() { G.clubStore = null; if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
 
 /* ================= bucle ================= */
@@ -2052,8 +2055,9 @@ function setAway(v) {
   const p = G.m.P[G.me]; if (G.role === 'host' && p) { if (v) toBot(p); else { p.human = true; alignIn(p, readInput()); } }
 }
 document.addEventListener('visibilitychange', () => { clearTimeout(G.awT); if (document.hidden) G.awT = setTimeout(() => setAway(document.hidden), 1200); else setAway(false); });
-const firstGesture = () => { audioInit(); updateMusic(); window.removeEventListener('pointerdown', firstGesture, true); window.removeEventListener('keydown', firstGesture, true); };
-window.addEventListener('pointerdown', firstGesture, true); window.addEventListener('keydown', firstGesture, true);
+// en celular el sonido solo se puede encender al levantar el dedo (pointerup)
+const firstGesture = (e) => { audioInit(); updateMusic(); if (e && e.type === 'pointerdown' && e.pointerType !== 'mouse') return; for (const k of ['pointerdown', 'pointerup', 'keydown']) window.removeEventListener(k, firstGesture, true); };
+for (const k of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(k, firstGesture, true);
 // el menú principal también se maneja con las flechas y Enter, como en consola
 window.addEventListener('keydown', (e) => {
   if (G.screen !== 'menu' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
@@ -2063,10 +2067,22 @@ window.addEventListener('keydown', (e) => {
 }, true);
 // clic de botones del menú
 document.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('button'); if (b && !b.disabled) sfx(b.classList.contains('upb') ? 'ok' : 'click', b.classList.contains('upb') ? 0.6 : 0.35); }, true);
+// ===== celular =====
+initTactil({
+  tecla: (code, act) => teclaGlobal(code, null, act), num: (n) => { numKey('Digit' + n, null); const x = $('hNum'); if (x) x.classList.add('hide'); },
+  dt: () => { const x = $('hNum'); if (!x) return; if (canNum() && x.classList.contains('hide')) numHint('Grítale al DT', GRITOS.map((g) => g.name), 5000); else x.classList.add('hide'); },
+  cambio: () => { if (G.screen === 'menu') showMenu(); const c = $('hCtl'); if (c) c.innerHTML = CONTROLS_HTML(); },
+});
+function tactilCuadro() {
+  if (!esTactil()) return; const m = G.m, en = G.screen === 'match' && !!m && !G.loading, b = en && m.ball, me = en && m.P[G.me], o = b && (b.owner >= 0 ? m.P[b.owner] : b.lastTouch >= 0 ? m.P[b.lastTouch] : null);
+  const juega = en && !!me && !(G.introT > 0) && !G.rep && !G.paused && !$('pauseM') && !G.news && !cineActive() && !sceneNow() && ![PH.END, PH.GOAL, PH.HALF].includes(m.ph);
+  cuadroTactil(juega, { partido: en && !(G.introT > 0) && !$('pauseM') && !G.news && m.ph !== PH.END, ataca: !me || !o || o.t === me.t, dt: juega && canNum(), medio: en && m.ph === PH.HALF && !!(G.cfg && G.cfg.career) });
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now; const t = now / 1000;
   const m = G.m;
+  tactilCuadro();
   if (G.loading) return; // tapado por la pantalla de carga
   try {
     replayRecord(m, t);
@@ -2085,7 +2101,7 @@ function frame(now) {
 
 /* ================= arranque ================= */
 try {
-  initRender($('gl'), $('labels'));
+  if (esCelular()) setCelular(); initRender($('gl'), $('labels'));
   try { setQuality(localStorage.getItem('crackfc.gfx') || suggestQuality()); setFilter(localStorage.getItem('crackfc.filter') || 'retro'); } catch { /* */ }
   G.profile = loadProfile();
   window.__booted = true; { const b = $('boot'); if (window.__bootP) window.__bootP(1, '¡Listo!', ''); if (b) { b.id = ''; b.classList.add('out'); setTimeout(() => b.remove(), 400); } }
