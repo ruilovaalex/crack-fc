@@ -3,7 +3,7 @@
 import { pon, palanca, sueltaTodo, setTactil } from './input.js';
 const BT = [ // acción, texto atacando, texto defendiendo
   ['shoot', 'TIRO', 'QUITAR'], ['pass', 'PASE', 'BARRIDA'], ['run', 'CORRER', 'PRESIÓN'], ['drib', 'REGATE', ''], ['ask', 'PICA', ''],
-];
+], ARQ = { shoot: 'ATAJAR', pass: '', run: 'ACHICAR' }, ARQB = { shoot: 'DESPEJE', pass: 'SAQUE', run: 'CORRER', drib: '', ask: '' }; // siendo arquero: sin balón y con él en las manos
 const R = 56, MUERTO = 0.2, A_FONDO = 1.35; // radio de la palanca en px · zona muerta · si el dedo se pasa del borde, corre
 let on = false, box = null, joy = null, base = null, knob = null, B = {}, dedo = null, cx = 0, cy = 0, H = null, vis = null, modo = '', lock = null, pantalla = false, medio = null;
 export const esTactil = () => on;
@@ -76,5 +76,5 @@ export function cuadroTactil(v, E) {
   if (medio._d !== !!E.dt) { medio._d = !!E.dt; medio.children[2].classList.toggle('hide', !E.dt); }
   // la fuerza se ve en el propio botón que tienes apretado
   for (const a of ['shoot', 'pass']) { const w = E.fuerza && E.fuerza[0] === a ? Math.round(E.fuerza[1] * 100) : -1, b = B[a]; if (b._w !== w) { b._w = w; b.classList.toggle('carga', w >= 0); if (w >= 0) { b.style.setProperty('--f', w + '%'); b.style.setProperty('--fc', E.fuerza[2]); } } }
-  const n = E.ataca ? 'at' : 'de'; if (n !== modo) { modo = n; BT.forEach(([a, x, y]) => { const s = E.ataca ? x : y; if (s) B[a].textContent = s; B[a].classList.toggle('off', !s); }); }
+  const n = (E.ataca ? 'at' : 'de') + (E.arq || ''); if (n !== modo) { modo = n; BT.forEach(([a, x, y]) => { const s = E.arq === 1 ? ARQ[a] || '' : E.arq === 2 ? ARQB[a] : E.ataca ? x : y; if (s) B[a].textContent = s; B[a].classList.toggle('off', !s); }); }
 }

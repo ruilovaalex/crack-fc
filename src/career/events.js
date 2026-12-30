@@ -1,6 +1,7 @@
 // DECISIONES DE CARRERA: entrevistas, escándalos, camiseta, patrocinios y la burla del DT rival.
 // Pura (sin DOM): el anfitrión la usa para armar la decisión, mandarla a todos y aplicar lo que se eligió.
 import { sanitizeSede, limpiaHave } from './sede.js';
+import { precio, pagaMarca, sanitizeMed, nuevoPedido } from './medidores.js';
 import { makeRng, clamp } from '../sim/const.js';
 
 // medidores del club (0..100): popularidad, moral del vestuario, relación con la directiva
@@ -61,7 +62,7 @@ export function postMatchDecision(c, res, seed, who) {
   if (x > 0.74 && !(c.sponsor && c.sponsor.left > 0)) {
     const brands = ['Encebollados Don Pepe', 'Canguil Explosivo', 'Colas La Brava', 'Chifles El Manaba', 'Bolones Express', 'Ferretería El Clavo'];
     const brand = pick(r, brands), need = pick(r, ['win', 'winby2', 'nolose']);
-    const pay = (need === 'winby2' ? 220 : need === 'win' ? 140 : 90) * (c.stage + 1);
+    const pay = Math.round((need === 'winby2' ? 220 : need === 'win' ? 140 : 90) * (c.stage + 1) * pagaMarca(c) / 10) * 10;
     return {
       kind: 'sponsor', title: '🤝 ¡OFERTA DE PATROCINIO!', text: `"${brand}" quiere salir en la camiseta. Pagan 🪙 ${pay} por partido si ${need === 'win' ? 'ganan' : need === 'winby2' ? 'ganan por 2 o más' : 'no pierden'}, durante 3 partidos. Si no cumplen, se van.`,
       choices: [{ label: '✅ Aceptar', e: { board: 4 }, sponsor: { brand, need, pay, left: 3 } }, { label: '🙅 Rechazar', e: { fame: 1 } }],
@@ -98,10 +99,8 @@ export function settleAfterMatch(c, res, win, draw) {
   // racha: cada 3 victorias seguidas, bonus y la hinchada canta el nombre del club
   c.streak = win ? (Math.max(0, c.streak | 0) + 1) : 0;
   if (win && c.streak % 3 === 0) { out.lines.push(`🎶 ¡RACHA DE ${c.streak}! La hinchada canta "¡${String(c.club.name).toUpperCase()}!" sin parar. ` + eff(c, { money: 100 * (c.stage + 1), fame: 4, moral: 4 })); out.streakBonus = c.streak; }
-  // la moral sube/baja un poquito con el resultado; la popularidad da monedas extra
+  // la moral sube/baja un poquito con el resultado (la taquilla y los pedidos van en medidores.js)
   eff(c, { moral: win ? 2 : draw ? 0 : -3, fame: win ? 1 : 0 });
-  const fameMoney = Math.round((c.fame - 40) * (c.stage + 1) * 0.8);
-  if (fameMoney > 0) { c.money += fameMoney; out.fameMoney = fameMoney; }
   return out;
 }
 
@@ -125,8 +124,8 @@ export function sedeTipo(c, stageVenue) { const b = c.sede && c.sede.base; retur
 export function buyStadium(c) {
   const lv = clamp(c.stadium | 0, 0, STADIUMS.length - 1), nx = STADIUMS[lv + 1];
   if (!nx) return { ok: false, why: 'Ya tienen el mejor estadio' };
-  if (c.money < nx.cost) return { ok: false, why: 'Faltan monedas' };
-  c.money -= nx.cost; c.stadium = lv + 1; return { ok: true, name: nx.name };
+  const cost = precio(c, nx.cost); if (c.money < cost) return { ok: false, why: 'Faltan monedas' };
+  c.money -= cost; c.stadium = lv + 1; return { ok: true, name: nx.name };
 }
 export const GEAR = [
   { k: 'boots', name: '👟 Botas doradas', desc: 'Los humanos juegan con chimpunes de oro', cost: 900 },
@@ -136,8 +135,8 @@ export const GEAR = [
 export function buyGear(c, k) {
   const g = GEAR.find((x) => x.k === k); if (!g) return { ok: false, why: 'No existe' };
   c.gear = c.gear || {}; if (c.gear[k]) return { ok: false, why: 'Ya lo tienen' };
-  if (c.money < g.cost) return { ok: false, why: 'Faltan monedas' };
-  c.money -= g.cost; c.gear[k] = true; return { ok: true, name: g.name };
+  const cost = precio(c, g.cost); if (c.money < cost) return { ok: false, why: 'Faltan monedas' };
+  c.money -= cost; c.gear[k] = true; return { ok: true, name: g.name };
 }
 // limpia los campos nuevos de una carrera cargada (las viejas no los tienen: valores por defecto)
 export function sanitizeExtras(o) {
@@ -150,7 +149,7 @@ export function sanitizeExtras(o) {
   const s = o.sponsor; o.sponsor = s && typeof s === 'object' && ['win', 'winby2', 'nolose'].includes(s.need) && Number.isFinite(+s.pay) && Number.isFinite(+s.left)
     ? { brand: String(s.brand || 'Patrocinador').slice(0, 30), need: s.need, pay: clamp(Math.round(+s.pay), 0, 100000), left: clamp(Math.round(+s.left), 0, 3) } : null;
   { const s = o.scn && typeof o.scn === 'object' ? o.scn : {}; o.scn = {}; for (const k of ['pre', 'post', 'promo']) o.scn[k] = [...new Set((Array.isArray(s[k]) ? s[k] : []).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))]; } // escenas y avisos que ya vieron en cada categoría
-  sanitizeStory(o);
+  sanitizeMed(o); if (!o.obj) nuevoPedido(o); sanitizeStory(o);
   return o;
 }
 

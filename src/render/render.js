@@ -4,7 +4,7 @@ import { suave } from './suave.js';
 import { PALOS, esNocturna } from '../career/sede.js';
 import { LUCES } from './sede3d.js';
 import { faseVieja } from './balon.js';
-import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo, avisoRegate } from './fisica.js';
+import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo, avisoRegate, avisoGolpe } from './fisica.js';
 import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, GW, GHT, GD, BR, clamp } from '../sim/const.js';
@@ -17,13 +17,15 @@ import { initFx, fxFrame, trailColor } from './fx.js';
 import { vidaSet, vidaFrame, vidaFlash, vidaCaps } from './vida.js';
 export { vidaFlash, vidaCaps };
 import { initAim, aimFrame } from './aim.js';
+import { sale } from './entrada.js';
+import { salidaIni, salidaFrame, salidaFin } from './salida.js';
 import { penaltyTaker } from '../sim/match.js';
 import { initCine, cineFrame } from './cine.js';
 import { cupModel } from './cups.js';
 import { gateModel, flares, dogModel, droneModel } from './props.js';
 import { sceneFrame, sceneCard } from './scenes.js';
 import { nameLook, dtOf } from '../data/caras.js';
-import { bandaReset, bandaFrame, bandaEvent, bandaHide } from './banda.js'; export { bandaEvent };
+import { bandaReset, bandaFrame, bandaEvent, bandaHide, bandaFigs } from './banda.js'; export { bandaEvent };
 import { sceneNow } from './scenes.js'; export { sceneNow, sceneGoal, sceneReset } from './scenes.js';
 import { present, precompile, setSmooth, FILTERS, setFilter, getFilter } from './look.js';
 export { FILTERS, setFilter, getFilter };
@@ -317,7 +319,7 @@ function grandpaFrame(m, t, dt) {
   return true;
 }
 function blackoutFrame(m, t, dt) {
-  const on = !!(m && m.dog && m.dog.kind === 'blackout' && m.dog.t < (m.dog.dur || 7) * 0.82);
+  const on = !!(m && m.dog && m.dog.kind === 'blackout' && m.dog.t < (m.dog.dur || 7) * 0.82) || !!(introF && introF.luces && introT > 0 && introDur > 1 && introDur - introT < 2.1); // en las noches grandes el estadio espera a oscuras y se prende cuando salen
   lightK += ((on ? 0.12 : 1) - lightK) * Math.min(1, dt * (on ? 6 : 2));
   if (Math.abs(lightK - 1) > 0.005 || on) { sun.intensity = baseSun * lightK; hemi.intensity = baseHemi * Math.max(0.25, lightK); if (nightG) nightG.visible = lightK > 0.6; }
   if (on && !phones && crowdBase.length) {
@@ -475,6 +477,7 @@ function botLook(seed) {
 
 const figT = []; let BL = null, lastShot = null; const footP = new THREE.Vector3(), footV = new THREE.Vector3(); // BL: balón que se ve en el partido (null en cinemáticas)
 export function regHint(i, w, d, n) { avisoRegate(figs[i], w, d === -1 ? -1 : 1, !!n); } // qué regate hizo y hacia qué lado engañó
+export function avisoQuite(e) { avisoGolpe(figs, e); } // quién le quitó el balón a quién, para que los dos reaccionen
 export function fallHint(i, h, v) { if (figs[i] && h) figs[i].hint = { h, v: +v || 0, at: performance.now() }; } // cómo lo golpearon, para elegir la caída
 export const dbgFig = (i) => figs[i];
 export function reactFig(i, k) { if (figs[i]) react(figs[i], k); }
@@ -496,11 +499,11 @@ function glide(f, dt, x, y, z, sp) {
 }
 function footTouch(f, p, st, at, t, dt, v) {
   const bp = ballMesh.position, c = Math.cos(f.rf), s = Math.sin(f.rf), age = t - TC.at, hit = !TC.hi && TC.i === p.i && age >= 0 && age < 0.2; let w = 0; toP.copy(bp);
-  if (hit) { w = st === 2 ? 1 - clamp((age - 0.02) / 0.08, 0, 1) : 1 - clamp((age - 0.07) / 0.13, 0, 1); const k = st === 2 ? 1 : clamp(age / 0.12, 0, 1) * 0.5; if (st === 2) toP.set(TC.x, TC.y, TC.z); else toP.set(TC.x + (bp.x - TC.x) * k, TC.y, TC.z + (bp.z - TC.z) * k); }
+  if (hit) { w = st === 2 ? 1 - clamp(age / 0.035, 0, 1) : 1 - clamp((age - 0.07) / 0.13, 0, 1); const k = st === 2 ? 1 : clamp(age / 0.12, 0, 1) * 0.5; if (st === 2) toP.set(TC.x, TC.y, TC.z); else toP.set(TC.x + (bp.x - TC.x) * k, TC.y, TC.z + (bp.z - TC.z) * k); }
   else if ((BL.owner === p.i || BL.passTo === p.i) && !BL.hold && bp.y < 0.6 && !f.rc && st !== 2) { // se acerca: ya va estirando el pie
     const dx = bp.x - f.rx, dz = bp.z - f.rz, d = Math.hypot(dx, dz) || 1, cl = ((p.vx - BL.vx) * dx + (p.vz - BL.vz) * dz) / d; if (cl > 0.3) w = 0.9 * clamp((0.95 - d) / 0.35, 0, 1) * clamp((0.16 - (d - 0.45) / cl) / 0.12, 0, 1);
   }
-  f.tw = (f.tw || 0) + (w - (f.tw || 0)) * Math.min(1, dt * (w > (f.tw || 0) ? (st === 2 ? 60 : 45) : 14)); if (f.tw < 0.02) { f.tF = 0; return; }
+  f.tw = (f.tw || 0) + (w - (f.tw || 0)) * Math.min(1, dt * (w > (f.tw || 0) ? (st === 2 ? 60 : 45) : st === 2 ? 55 : 14)); if (f.tw < 0.02) { f.tF = 0; return; }
   if (w < 0.02 && f.tp) toP.copy(f.tp); else (f.tp || (f.tp = new THREE.Vector3())).copy(toP);
   let dx = toP.x - f.rx, dz = toP.z - f.rz; const d = Math.hypot(dx, dz) || 1, lz = -dx * s + dz * c; if (d > 1.95) { f.tw = 0; return; }
   if (!f.tF) f.tF = st === 2 || st === 24 || st === 18 ? (f.mir ? -1 : 1) : lz < -0.09 ? -1 : lz > 0.09 ? 1 : f.legL.rotation.z > f.legR.rotation.z ? -1 : 1; // el pie del lado de la pelota, o el que ya iba adelante
@@ -761,8 +764,8 @@ export function animFig(f, p, t, dt) {
     const kd = f.fest ? festKind(p.celeb | 0, f.fsT) : p.celeb | 0; if (f.fest && kd !== f.fsN) { startFade(f); f.fadeD = 0.3; f.fsN = kd; f.celT0 = at; }
     celebrate(f, kd, at, p.i, v, dt, p.co); f.lastPose = null; }
   if (f.jfr) { f.fadeT += dt; const k = f.fadeT / (f.fadeD || 0.3); if (k >= 1) f.jfr = null; else fade(f, k); }
-  suave(f, dt, f.une || 0, !(st === 2 && at < 0.14) && !(p.role === 'POR' && st !== 0 && st !== 13 && st !== 8) && st !== 9 && st !== 19, st === 7, f.une && (st === 2 || st === 1 || st === 25) ? 0.06 : f.une || 0, st === 10 || st === 7); f.une = 0;
-  if (st === 2 && at < 0.09 && f.tw > 0.02 && f.tG) footTo(f, f.tF > 0, f.tG, Math.min(1, f.tw) * (1 - EZ((at - 0.02) / 0.07)), footV); // en el golpe manda el balón, no la inercia
+  const pega = f.fis && ((f.fis.kt >= 0 && f.fis.kt < 0.55)); suave(f, dt, f.une || 0, !pega && !(st === 2 && at < 0.14) && !(p.role === 'POR' && st !== 0 && st !== 13 && st !== 8) && st !== 9 && st !== 19, st === 7, f.une && (st === 2 || st === 1 || st === 25) ? 0.06 : f.une || 0, st === 10 || st === 7); f.une = 0;
+  if (st === 2 && at < 0.045 && f.tw > 0.02 && f.tG) footTo(f, f.tF > 0, f.tG, Math.min(1, f.tw) * (1 - EZ(at / 0.045)), footV); // en el golpe manda el balón, no la inercia
   grab(f);
 }
 
@@ -801,7 +804,9 @@ export function startCup(sec, design) {
 }
 export function stopCup() { cupT = 0; if (cupObj && cupObj.parent) cupObj.parent.remove(cupObj); }
 export function cupActive() { return cupT > 0; }
-export function setIntro(sec) { introT = introDur = Math.max(0.01, sec); }
+let introF = null; // fiesta de la salida: { k: papel|humo|fuegos, cols, luces }
+export function setIntro(sec, fiesta) { introT = introDur = Math.max(0.01, sec); if (fiesta !== undefined) introF = fiesta; if (sec < 0.5) { introF = null; salidaFin(); } }
+export function salidaYa(k, cols) { salidaIni(scene, k, cols, { lite: perfLv < 2 || CEL }); } // para verla en el editor
 let repCam = null, repK = 0; export function setReplayK(k) { repK = k; } const repV = new THREE.Vector3(), repL = new THREE.Vector3();
 export function setReplayCam(v) { repCam = v && Number.isFinite(v.gx) ? { gx: v.gx, side: v.side >= 0 ? 1 : -1, on: false } : null; }
 export function toggleCam() { camMode = (camMode + 1) % 7; clasOn = false; ver.on = false; return camMode; }
@@ -824,14 +829,19 @@ export const PV = { focus: 'cuerpo', yaw: 0, zoom: 1, cy: 1, d: 4.4, move: 0 };
 export function setPreviewMove(kind) { PV.move = kind || 0; }
 // VISTA DEL ESTADIO para personalizarlo: gira alrededor de lo que se está cambiando. marco = lo que tapa el panel [derecha, abajo]
 export const vista = { yaw: 0, pitch: 0.4, zoom: 1 }; let VV = null;
-const MIRA = { cancha: [0, 0, 1, 58, 0.62, 0], vallas: [0, 1, -WD, 27, 0.3, 0.25], arcos: [L, 1.1, 0, 15, 0.3, -1.05], tribuna: [0, 4, -WD - 5, 46, 0.3, 0.3], hinchada: [0, 5, -WD - 7, 36, 0.3, 0], ambiente: [0, 7, -6, 66, 0.3, 0.35] }; // punto, distancia, altura y giro
+const MIRA = { cancha: [0, 0, 1, 58, 0.62, 0], vallas: [0, 1, -WD, 27, 0.3, 0.25], arcos: [L, 1.1, 0, 15, 0.3, -1.05], tribuna: [0, 4, -WD - 5, 46, 0.3, 0.3], hinchada: [0, 5, -WD - 7, 36, 0.3, 0], ambiente: [0, 7, -6, 66, 0.3, 0.35], extras: [-L * 0.55, 5, -4, 44, 0.24, 0.75], techo: [0, 7, -WD - 7, 45, 0.14, 0.32], gradas: [0, 2, 0, 64, 0.5, 0.35], torre: [0, 9, 0, 78, 0.34, 0.5], pant: [-L - 9, 7.5, 0, 38, 0.1, 1.15], estat: [-L - 2.2, 1.9, -WD - 1.5, 9, 0.16, 0.7], centro: [0, 0, 0, 24, 0.85, 0], salida: [0, 5, 0, 46, 0.22, 0.2] }; // punto, distancia, altura y giro
 export function setVenueView(k, marco = [0, 0]) {
   if (!k) { if (VV) { VV = null; camera.clearViewOffset(); camera.fov = 42; camera.updateProjectionMatrix(); } return; }
-  let M = MIRA[k] || null; if (M && venue && venue.sur && (k === 'tribuna' || k === 'hinchada')) M = [M[0], 1.6, -M[2] - 2, 27, 0.26, Math.PI + 0.25]; // la única tribuna está del lado de la cámara: se mira desde el otro
-  if (M && venue && venue.type === 'mundial' && k !== 'vallas' && k !== 'arcos' && k !== 'cancha') M = [M[0], 5, M[2], 29, 0.24, M[5]]; // bajo el techo
+  let M = MIRA[k] || null; if (M && venue && venue.sur && (k === 'tribuna' || k === 'hinchada' || k === 'techo')) M = [M[0], 1.6, -M[2] - 2, 27, 0.26, Math.PI + 0.25]; // la única tribuna está del lado de la cámara: se mira desde el otro
+  if (k === 'ambiente' && venue && venue.techoSur.length) M = [0, 3, 0, 68, 0.62, 0.35]; // por encima del techo
+  else if (k === 'techo') { if (venue && ['grande', 'mundial'].includes(venue.type)) M = [0, 11, -WD - 10, 42, 0.02, 0.3]; }
+  else if (M && venue && venue.type === 'mundial' && ['tribuna', 'hinchada', 'ambiente', 'extras'].includes(k)) M = [M[0], 5, M[2], 29, 0.24, M[5]]; // bajo el techo
   const nueva = !VV || VV.k !== k; if (nueva && M) { vista.zoom = 1; vista.pitch = M[4]; vista.yaw = M[5]; } VV = { ...(VV || { p: M ? [...M] : null, o: [...marco] }), k, M, marco }; if (M && !VV.p) VV.p = [...M];
 }
+// el techo del lado de la cámara se quita mientras se juega para no tapar la cancha
+function techoSurFrame(v) { if (venue && venue.techoSur.length && v !== venue.techoVe) { venue.techoVe = v; for (const o of venue.techoSur) o.visible = v; } }
 function venueCam(dt) {
+  techoSurFrame(!!VV.M);
   const f = Math.min(1, dt * 6); for (const i of [0, 1]) VV.o[i] += (VV.marco[i] - VV.o[i]) * f; const w = innerWidth, h = innerHeight, vfov = VV.M ? 42 : 2 * Math.atan(Math.tan(21 * Math.PI / 180) * 0.72 * (CEL ? 0.84 : 1)) * 57.2958;
   if (camera.fov !== vfov) camera.fov = vfov; camera.setViewOffset(w, h, VV.o[0] / 2, VV.o[1] / 2, w, h);
   if (!VV.M) { camera.position.set(0, 27, 30); camera.lookAt(0, 0, 1); return; }
@@ -868,7 +878,7 @@ export function draw(m, dt, t, me, opts = {}) {
   // confeti
   try { rainFrame(dt); extrasFrame(m, t); } catch { /* */ }
   try { dogFrame(m && m.dog && m.dog.kind === 'dog' ? m : null, t, dt); } catch { /* */ }
-  try { gfFrame(m, t, dt); droneFrame(m, t, dt); fanFrame(m, t, dt); dtFrame(m, t, dt); blackoutFrame(m, t, dt); } catch { /* */ }
+  try { gfFrame(m, t, dt); droneFrame(m, t, dt); fanFrame(m, t, dt); dtFrame(m, t, dt); blackoutFrame(m, t, dt); salidaFrame(dt); } catch { /* */ }
   try { if (m && figs.length) bandaFrame(m, ballMesh.position, t, dt, animFig, fakeP, GFX === 'baja' || CEL, m.dog && m.dog.kind === 'dt' ? (m.dog.x > 0 ? 1 : 0) : -1); else bandaHide(); } catch { /* */ }
   if (confLife > 0) {
     confLife -= dt;
@@ -905,7 +915,7 @@ export function draw(m, dt, t, me, opts = {}) {
   endScene(m, dt); BL = endS ? endS.b : m.ball; if (m.ph === 'play') seeTouch(BL, ballMesh.position, t, m.P);
   m.P.forEach((p0, i) => {
     figT[i] = p0.t;
-    const f = figs[i], p = endS ? endS.P[i] : p0; if (!f || !p) return;
+    let p = endS ? endS.P[i] : p0; const f = figs[i], SA = introT > dt && introDur > 1 ? sale(introDur - introT, introDur, p0.t, i % 5) : null; if (!f || !p) return; if (SA) { p = { ...p0, ...SA, anim: 0 }; f.rx = SA.x; f.rz = SA.z; f.rf = SA.f; } // salen caminando
     f.root.visible = true; blobs[i].visible = true; f.fest = m.ph === 'goal' && !m.drill; f.sad = p.outT > 0 && p.outT < 1e4;
     f.rx += (p.x - f.rx) * k; f.rz += (p.z - f.rz) * k;
     let df = p.f - f.rf; df = Math.atan2(Math.sin(df), Math.cos(df)); f.rf += df * Math.min(1, dt * 18);
@@ -938,11 +948,12 @@ export function draw(m, dt, t, me, opts = {}) {
     else { tx = bp.x * 0.82; tz = bp.z + (bp.z > 0 ? -6.5 : 6.5); }
     refS.mT = Math.max(0, (refS.mT || 0) - dt); const md = refS.mT > 0 && !(refS.cardT > 0) ? refS.m : ''; if (md === 'goal' || md === 'half') { tx = 0; tz = -2; }
     tx = clamp(tx, -(L - 2), L - 2); tz = clamp(tz, -(WD - 1), WD - 1);
+    const SA = introT > dt && introDur > 1 ? sale(introDur - introT, introDur, 0, -1) : null; if (SA) { refS.x = SA.x; refS.z = SA.z; tx = SA.x; tz = SA.z; }
     const dx = tx - refS.x, dz = tz - refS.z, dd = Math.hypot(dx, dz), want = dd < 0.6 ? 0 : Math.min(7.2, dd * 1.4);
     const ax = (dd ? dx / dd * want : 0) - refS.vx, az = (dd ? dz / dd * want : 0) - refS.vz, kk = Math.min(1, dt * 3.5);
     refS.vx += ax * kk; refS.vz += az * kk; refS.x += refS.vx * dt; refS.z += refS.vz * dt;
     const fa = refS.cardT > 0 && figs[refS.ci] ? Math.atan2(figs[refS.ci].rz - refS.z, figs[refS.ci].rx - refS.x) : md === 'goal' ? Math.atan2(-refS.z, -refS.x) : md === 'gk' ? Math.atan2(-refS.z, (refS.mx ? L : -L) - refS.x) : Math.atan2(bp.z - refS.z, bp.x - refS.x);
-    let df = fa - refS.f; df = Math.atan2(Math.sin(df), Math.cos(df)); refS.f += df * Math.min(1, dt * 6);
+    if (SA) { refS.vx = 0; refS.vz = SA.vz; refS.f = SA.f; } let df = (SA ? SA.f : fa) - refS.f; df = Math.atan2(Math.sin(df), Math.cos(df)); refS.f += df * Math.min(1, dt * 6);
     ref.rx = refS.x; ref.rz = refS.z; ref.rf = refS.f; ref.root.visible = true;
     animFig(ref, { i: 77, vx: refS.vx, vz: refS.vz, anim: 0, chgT: 0, runPh: 0, celeb: 0, role: 'ARB', y: 0 }, t, dt);
     if (refS.cardT > 0 && refS.cardT < 2.0) { ref.armR.rotation.z = 2.9; if (ref.armR.fore) ref.armR.fore.rotation.z = 0.1; refCard.visible = true; }
@@ -991,8 +1002,9 @@ export function draw(m, dt, t, me, opts = {}) {
     cupBurst -= dt; if (el > 1.2 && cupBurst <= 0) { confetti(2); cupBurst = 1.3; }
     if (cupT <= 0) stopCup();
   }
-  const C = { m, figs, blobs, rings, ref, refCard, camera, dt, t, me, dog: dogG, drone: droneG, util: utilFig, fan: fanFig, guard: fanGuard, dt3: dtFig, gf: gfFig, introT: introT > dt ? introT : 0, introDur, introK: 1 - introT / introDur, endS, off: !!repCam || cupT > 0 || introDur < 0.5 && introT > 0, all: [...figs, ref, utilFig, fanFig, fanGuard, dtFig, gfFig] };
+  const C = { m, figs, blobs, rings, ref, refCard, camera, dt, t, me, dog: dogG, drone: droneG, util: utilFig, fan: fanFig, guard: fanGuard, dt3: dtFig, gf: gfFig, dts: bandaFigs(), pk: penaltyTaker(m), introT: introT > dt ? introT : 0, introDur, introK: 1 - introT / introDur, endS, off: !!repCam || cupT > 0 || introDur < 0.5 && introT > 0, all: [...figs, ref, utilFig, fanFig, fanGuard, dtFig, gfFig] };
   if (introT > 0) {
+    if (introF && introF.k && introDur - introT > (introDur < 7 ? 1.35 : 2.1)) { salidaIni(scene, introF.k, introF.cols, { lite: perfLv < 2 || CEL }); introF.k = null; }
     introT = Math.max(0, introT - dt);
     const k = 1 - introT / introDur, e = k * k * (3 - 2 * k), ang = -2.4 + e * 2.9;
     const rad = 1 - e * 0.18, hgt = 11.5 - e * 3.5;
@@ -1063,6 +1075,8 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   else if (camMode === 0) { if (penOn) { penOn = false; cx = ballMesh.position.x * 0.75; } camera.position.set(cx + rnd(), 27 - goalZoom * 3 + rnd(), 30 - goalZoom * 5 + rnd()); camera.lookAt(cx, 0, 1.5); }
   else { camera.position.set(cx * 0.8 + rnd(), 50 + rnd(), 9); camera.lookAt(cx * 0.8, 0, 0); }
+  techoSurFrame(!(camera.position.z > WD + 1 && Math.abs(camera.position.x) < L + 9 && camera.position.y > 4));
+  if (venue && venue.marca && m.sc && venue.mk !== m.sc.join()) { venue.mk = m.sc.join(); const h = m.cfg && m.cfg.venue ? m.cfg.venue.home | 0 : 0; venue.marca(m.sc[h], m.sc[1 - h]); }
   if (!sceneNow() && Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   bulletK += (((m.slowT || 0) > 0 && m.ph === 'play' && pk < 0 && introT <= 0 && cupT <= 0 && !repCam && !evOn ? 1 : 0) - bulletK) * Math.min(1, dt * ((m.slowT || 0) > 0 ? 6 : 2.5));
   if (bulletK > 0.01) { // TIEMPO BALA: se acerca de costado a la chilena y vuelve suave

@@ -2,9 +2,10 @@
 // Solo lee el estado del partido, así funciona igual para el anfitrión y los invitados.
 import * as THREE from '../../vendor/three.module.js';
 import { selectPassTarget, penaltyTaker, passPlan } from '../sim/match.js';
-import { BR, GRAV, L } from '../sim/const.js';
+import { BR, GRAV, L, GW, GHT } from '../sim/const.js';
+import { cruce } from '../sim/tiro.js';
 
-let land, landIn, line, lineMat, tgtRing, dashTex;
+let mira, miraIn, miraP, miraT = 0, land, landIn, line, lineMat, tgtRing, dashTex;
 const COLS = { suave: '#ffffff', medio: '#ffd23a', fuerte: '#ff7a1a', hueco: '#5ee0ff' };
 
 export function strengthLabel(c) { return c < 0.34 ? 'SUAVE' : c < 0.7 ? 'MEDIO' : 'FUERTE'; }
@@ -16,6 +17,8 @@ export function initAim(scene) {
   land.rotation.x = -Math.PI / 2; land.visible = false; scene.add(land);
   landIn = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), ringMat('#ffd23a', 0.7));
   landIn.rotation.x = -Math.PI / 2; landIn.visible = false; scene.add(landIn);
+  mira = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.47, 32), ringMat('#5ee0ff', 0.9)); miraIn = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), ringMat('#ffffff', 0.95)); const mirar = function (r, s, c) { this.quaternion.copy(c.quaternion); this.updateMatrixWorld(); this.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, this.matrixWorld); }; mira.onBeforeRender = miraIn.onBeforeRender = mirar; // siempre de frente a la cámara
+  miraP = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 1), ringMat('#ffffff', 0.55)); miraP.onBeforeRender = function (r, s, c) { this.rotation.y = Math.atan2(c.position.x - this.position.x, c.position.z - this.position.z); this.updateMatrixWorld(); this.modelViewMatrix.multiplyMatrices(c.matrixWorldInverse, this.matrixWorld); }; miraP.visible = false; miraP.renderOrder = 6; scene.add(miraP); for (const o of [mira, miraIn]) { o.visible = false; o.renderOrder = 6; scene.add(o); }
   dashTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 40, 8); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t; })();
   lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   const g = new THREE.PlaneGeometry(1, 0.22); g.translate(0.5, 0, 0);
@@ -50,10 +53,13 @@ export function aimFrame(m, me, inp, figs, t) {
       landIn.position.set(r[0], 0.051, r[1]); landIn.visible = true;
     }
   }
-  // 2) línea de pase de mi jugador
-  line.visible = tgtRing.visible = false;
   const p = me >= 0 ? m.P[me] : null;
-  if (!p || b.owner !== p.i || b.hold || m.ph !== 'play' || penaltyTaker(m) >= 0) return;
+  // 2) soy el arquero y me tiran: un aro marca por dónde va a pasar y se cierra cuando toca lanzarse (en los penales no: ahí hay que adivinar)
+  mira.visible = miraIn.visible = miraP.visible = false; const tiro = p && p.role === 'POR' && m.ph === 'play' && b.owner < 0 && !!(b.tiro ?? b.shot) && penaltyTaker(m) < 0 && !m.fk && !m.tanda;
+  if (!tiro) miraT = 0; else { if (!miraT) miraT = t; const q = cruce(b, p.x); if (t - miraT > 0.1 && q.t < 1.1 && Math.abs(q.z) < GW + 0.9 && q.y < GHT + 0.8 && Math.hypot(b.x - p.x, b.z - p.z) < 34) { const y = Math.max(0.35, q.y); mira.position.set(p.x, y, q.z); miraIn.position.set(p.x, y, q.z); mira.scale.setScalar(1 + 2.4 * Math.max(0, q.t - 0.12)); mira.material.color.set(q.t < 0.3 ? '#ff5a3c' : '#5ee0ff'); miraP.position.set(p.x, y / 2, q.z); miraP.scale.y = y; mira.visible = miraIn.visible = miraP.visible = true; } }
+  // 3) línea de pase de mi jugador (también al sacar con las manos)
+  line.visible = tgtRing.visible = false;
+  if (!p || b.owner !== p.i || m.ph !== 'play' || penaltyTaker(m) >= 0) return;
   const ix = inp ? inp.x : 0, iz = inp ? inp.z : 0;
   const dir = Math.hypot(ix, iz) > 0.15 ? Math.atan2(iz, ix) : p.f;
   const charging = p.chg === 2;
@@ -83,4 +89,4 @@ export function aimFrame(m, me, inp, figs, t) {
   tgtRing.scale.setScalar(charging ? 1 + 0.15 * Math.sin(t * 12) : 0.85); tgtRing.material.opacity = charging ? 0.9 : 0.45;
   tgtRing.visible = true;
 }
-export function aimStats() { return { land: !!(land && land.visible), line: !!(line && line.visible), target: !!(tgtRing && tgtRing.visible), color: lineMat ? '#' + lineMat.color.getHexString() : null, dashed: !!(lineMat && lineMat.map) }; }
+export function aimStats() { return { land: !!(land && land.visible), line: !!(line && line.visible), target: !!(tgtRing && tgtRing.visible), mira: !!(mira && mira.visible), color: lineMat ? '#' + lineMat.color.getHexString() : null, dashed: !!(lineMat && lineMat.map) }; }

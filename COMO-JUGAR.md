@@ -262,6 +262,18 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.12.0: arquero, cinemáticas, quites y estadio completo
+
+**Antes del partido:** salen los equipos caminando, suenan los himnos, la cámara busca a tu jugador y tu equipo se abraza en ronda. En los partidos grandes hay fuegos, luces apagadas y saludo de capitanes. En los penales hay duelo de miradas (se corta apenas cargas el tiro). Espacio o un toque salta la previa.
+
+**De arquero:** un aro te marca por dónde va a pasar el tiro: celeste = espera, rojo = ¡ya! Flecha hacia el aro + Espacio = te lanzas. En el celular los botones dicen ATAJAR y ACHICAR, y con el balón en las manos DESPEJE y SAQUE.
+
+**Quites, barridas y regates:** quien recibe un quite tropieza, trastabilla o cae según el golpe, y se levanta de corrido. Tiros y pases acompañan el balón con toda la pierna.
+
+**Estadio:** techo, tribunas, pantalla, estatuas y fuegos ya se ven al instante en el editor, también en canchas de barrio.
+
+**Popularidad, moral y directiva ahora sirven** (pestaña **Club**): la popularidad llena la tribuna y sube los patrocinios, la moral cambia cómo rinde el equipo y la directiva sube o baja los precios.
+
 ### Versión 1.11.0: tu estadio, mejor celular y jugadores más fluidos
 
 **Personaliza tu estadio.** En la sala, pestaña **Club** → **🎨 Personalizar estadio** (lo hace el dueño del club). El estadio se ve de fondo y cambia al momento: arrastra para girarlo y acerca con dos dedos o con la rueda.

@@ -12,19 +12,19 @@ export const blend = (a, b, k) => { const r = {}; for (const q of KEYS) r[q] = a
 const both = (o) => { const r = {}; for (const [k, v] of Object.entries(o)) if (/^(sw|ab|el|fy|fz|fp)$/.test(k)) { r[k + 'I'] = v; r[k + 'D'] = v; } else r[k] = v; return pose(r); };
 
 export function locomotion(ph, vf, vs, T, face = 0, esc = 1, vk = Math.hypot(vf, vs)) { // correr / caminar: vf hacia adelante, vs hacia el costado
-  const v = Math.hypot(vf, vs), k = sm(0.1, 0.7, vk), idle = pose({ y: 0.955 + sin(T * 1.9) * 0.004, cp: 0.04 + sin(T * 1.9) * 0.015, hy: face });
+  const v = Math.hypot(vf, vs), k = sm(0.1, 0.7, vk), idle = pose({ y: 0.966 + sin(T * 1.9) * 0.004, cp: 0.04 + sin(T * 1.9) * 0.015, hy: face });
   if (k <= 0) return idle;
-  const ux = vs / v, uz = vf / v, lat = Math.abs(ux), z = esc * paso(lat), a = min(0.42, 0.2 + 0.1 * v) * z, S = stride(v) * z, duty = 2 * a / S, run = sm(2.2, 5, v), r = pose({});
+  const ux = vs / v, uz = vf / v, lat = Math.abs(ux), z = esc * paso(lat), a = min(0.42, 0.2 + 0.1 * v) * z, S = stride(v) * z, duty = 2 * a / S, run = sm(2.2, 5, v), r = pose({}), p0 = mix(0.5, duty + 0.05, run); // p0: cuando esa pierna está más atrás, su brazo está más adelante
   for (const [L, s, o] of [['I', 1, 0], ['D', -1, 0.5]]) {
     const p = (ph + o) % 1; let d, y, tilt;
     if (p < duty) { const q = p / duty, off = sm(0.55, 1, q); d = mix(0.8 * a, -1.2 * a, q); y = 0.09 + 0.1 * off; tilt = mix(-0.18 * (1 - sm(0, 0.25, q)), 0.75, off); }
     else { const q = (p - duty) / (1 - duty), e = q * q * (3 - 2 * q), g = 2 * a * (1 - duty) / duty; d = mix(-1.2 * a, 0.8 * a, e) - g * (0.4 * q * (1 - q) * (1 - q) - 0.3 * q * q * (1 - q)) * mix(0.5, 1, run) + /* despega siguiendo el envión y baja ya yendo hacia atrás: la rodilla no pega el tirón */ 0.05 * run * uz * sin(PI * q) * q; y = 0.09 + 0.1 * (1 - q) * (1 - q) + sin(PI * Math.pow(q, 0.8)) * mix(0.09, 0.2 + 0.035 * v, run); tilt = mix(0.75 + 0.5 * run * sin(PI * q), -0.18, sm(0.2, 0.95, q)); }
     r['fx' + L] = s * (mix(0.11, 0.08, run) + 0.1 * lat) + d * ux; r['fz' + L] = d * uz; r['fy' + L] = y; r['fp' + L] = tilt * (uz >= -0.2 ? 1 : 0.4);
-    const w = cos(2 * PI * (p - duty * 0.5)) ; // el brazo va contrario a su pierna
-    r['sw' + L] = mix(0.05, 0.12, run) - w * -mix(0.35, 0.85, run) * (uz < 0 ? -0.5 : 1) * -1; r['ab' + L] = mix(0.14, 0.2, run); r['el' + L] = mix(0.4, 1.45, run) - w * 0.2 * run;
+    const br = cos(2 * PI * (p - p0)) * (uz < 0 ? -0.5 : 1), am = mix(mix(0.36, 0.5, sm(1, 2.2, v)), mix(0.78, 1.08, sm(4.5, 7.5, v)), run); /* br: +1 mano adelante, -1 codo atrás */
+    r['sw' + L] = mix(0.04, 0.02, run) + br * am; r['ab' + L] = mix(0.13, 0.2, run) + (br > 0 ? -0.2 * br : -0.1 * br) * run; r['el' + L] = mix(0.32 + 0.22 * max(0, br), 1.5 + 0.38 * br, run); // adelante la mano sube y cruza un poco hacia el pecho; atrás el codo se abre
   }
-  const c2 = cos(4 * PI * (ph - duty * 0.5)), tw = sin(2 * PI * ph + 1.2);
-  r.y = mix(0.955, 0.915, run) + mix(0.02, -0.03, run) * c2 - 0.03 * lat; r.x = 0.018 * cos(2 * PI * (ph - duty * 0.5)) * (1 - 0.5 * run); /* caminando sube sobre la pierna estirada; corriendo amortigua */ r.pi = 0.04 + 0.018 * vf; r.cp = 0.05 + 0.012 * max(0, vf); r.hp = -0.02 * vf; r.ya = 0.13 * tw * run; r.cy = -0.3 * tw * mix(0.4, 1, run); r.hy = 0.15 * tw * run + face;
+  const c2 = cos(4 * PI * (ph - duty * 0.5)), tw = cos(2 * PI * (ph - p0));
+  r.y = mix(0.968, 0.92, run) + mix(0.016, -0.036, run) * c2 - 0.03 * lat; r.x = 0.018 * cos(2 * PI * (ph - duty * 0.5)) * (1 - 0.5 * run); /* caminando sube sobre la pierna estirada; corriendo amortigua */ const ca = cos(2 * PI * (ph - duty * 0.5)); r.pi = 0.04 + 0.026 * vf + 0.02 * run * c2; r.cp = 0.05 + 0.017 * max(0, vf) - 0.03 * run * c2; r.hp = -0.75 * (r.pi + r.cp - 0.09); /* la mirada queda al frente aunque el cuerpo se incline */ r.ro = 0.055 * ca * mix(0.8, 1, run) * uz; r.cr = -0.085 * ca * mix(0.7, 1, run) * uz; /* la cadera cae hacia la pierna que está en el aire y los hombros compensan */ r.ya = 0.16 * tw * mix(0.5, 1, run); r.cy = -0.42 * tw * mix(0.45, 1, run); r.hy = 0.24 * tw * mix(0.45, 1, run) + face;
   return blend(idle, r, k);
 }
 export const paso = (lat) => 1 - 0.45 * lat; // de costado: pasos cortos, sin cruzar las piernas

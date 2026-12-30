@@ -2,6 +2,7 @@
 import { makeRng, clamp } from '../sim/const.js';
 import { clubSquad, ALL_TEAMS } from '../data/teams.js';
 import { applyDecision } from './events.js';
+import { precio, bloqueaFich } from './medidores.js';
 
 /* ---------- ENTRENAMIENTO: 1 punto por cada nivel que subes ---------- */
 export const TRAIN = [
@@ -27,9 +28,10 @@ const TIPO = [{ t: '🌱 Joven promesa', b: 0.2, g: true, c: 130 }, { t: '👍 B
 export function market(c) { // 3 jugadores; cambia cada 2 partidos
   const bl = Math.floor((c.matchNo | 0) / 2), r = makeRng((c.seed ^ Math.imul(bl + 11, 2654435761)) >>> 0), nm = clubSquad(code(c) + '#' + bl), have = new Set(squadNow(c).map((x) => x.n)); r(); r();
   const S = [0, 1, 2, 3, 4]; for (let i = 4; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [S[i], S[j]] = [S[j], S[i]]; }
-  return TIPO.map((T, i) => ({ id: bl + '-' + i, n: nm[i], s: S[i], pos: ROL[S[i]], t: T.t, b: T.b, g: !!T.g, cost: Math.round(T.c * ((c.stage | 0) + 1) / 10) * 10 })).filter((x) => !have.has(x.n));
+  return TIPO.map((T, i) => ({ id: bl + '-' + i, n: nm[i], s: S[i], pos: ROL[S[i]], t: T.t, b: T.b, g: !!T.g, cost: precio(c, Math.round(T.c * ((c.stage | 0) + 1) / 10) * 10) })).filter((x) => !have.has(x.n));
 }
 export function sign(c, id) {
+  if (bloqueaFich(c)) return { ok: false, why: 'La directiva no autoriza fichajes: suban su confianza' };
   const f = market(c).find((x) => x.id === id); if (!f) return { ok: false, why: 'Ese jugador ya no está disponible' }; if (c.money < f.cost) return { ok: false, why: 'Faltan monedas' };
   const out = squadNow(c)[f.s].n; c.money -= f.cost; put(c, f.s, f); return { ok: true, name: f.n, out };
 }

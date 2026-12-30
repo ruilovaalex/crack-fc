@@ -26,14 +26,14 @@ function pone2(f, l, p, q) {
 export function suave(f, dt, pide, solo, suelto, pier = pide, mundo = false) { // pier: lo mismo para las piernas
   if (dt <= 0 || !f.legL.shin || !f.legL.shin.foot || !f.armL.fore) return; const S = f.su || (f.su = nuevo()), e = min(dt, 0.05), z = max(1, min(2.6, e * 60)), A = [f.tilt, f.chest, f.head, f.armL, f.armR, f.armL.fore, f.armR.fore];
   for (let i = 0; i < 7; i++) X[i].copy(A[i].quaternion); X[7].set(0, 1, 0).applyQuaternion(f.tilt.quaternion).add(f.tilt.position); lee(f, f.legL, X[8], X[9]); lee(f, f.legR, X[10], X[11]);
-  if (!S.n || hyp(f.rx - S.rx, f.rz - S.rz) > 1.2) { S.n = 1; S.rx = f.rx; S.rz = f.rz; S.G.forEach((g, k) => { g.t = 9; g.C.forEach((c, i) => { c.q.copy(X[IX[k][i]]); c.b.copy(c.q); c.w.set(0, 0, 0); }); }); return; } S.rx = f.rx; S.rz = f.rz; let toca = false;
+  if (!S.n || hyp(f.rx - S.rx, f.rz - S.rz) > 1.2) { S.n = 1; S.rx = f.rx; S.rz = f.rz; S.G.forEach((g, k) => { g.t = 9; g.C.forEach((c, i) => { c.q.copy(X[IX[k][i]]); c.b.copy(c.q); c.w.set(0, 0, 0); }); }); return; } const corr = 1 + min(9, hyp(f.rx - S.rx, f.rz - S.rz) / e) * 0.16; /* corriendo, los pies van rápido de verdad: no es un tirón */ S.rx = f.rx; S.rz = f.rz; let toca = false;
   const gi = S.rf == null ? 0 : f.rf - S.rf; S.rf = f.rf; if (mundo && Math.abs(Math.sin(gi)) > 0.002) { qd.setFromAxisAngle(EY, gi); for (const [k, i] of GIRA) { const c = S.G[k].C[i]; for (const x of [c.q, c.b]) c.giro ? x.premultiply(qd) : x.applyQuaternion(qd); for (const x of [c.w, c.o, c.v]) x.applyQuaternion(qd); } } // al levantarse, el jugador se reorienta de golpe pero el cuerpo no: se mide respecto del suelo
   for (let k = 0; k < 3; k++) {
     const g = S.G[k], C = g.C, n = C.length;
     if (suelto) g.t = 9; else {
       if (g.f === 1) { for (let i = 0; i < n; i++) { const c = C[i]; c.v.copy(c.w).addScaledVector(resta(c, vb, X[IX[k][i]], c.b), -1 / e).clampLength(0, c.vm); } g.f = 2; } // segundo cuadro: ya se sabe hacia dónde va la postura nueva
       if (g.t < g.T) g.t += dt; const u = min(1, g.t / g.T); let pd = k ? pier : pide; let a = u < 1 ? (2 * u - 3) * u * u + 1 : 0, b = u < 1 && g.f === 2 ? ((u - 2) * u + 1) * u * g.T : 0, salta = pd > 0;
-      if (!salta && solo) for (let i = 0; i < n && !salta; i++) { const c = C[i], x = c.giro ? tq : tv; x.copy(X[IX[k][i]]); pone(c, x, vb.copy(c.o).multiplyScalar(a).addScaledVector(c.v, b)); if (resta(c, vb, x, c.q).addScaledVector(c.w, -e).length() > c.tope * z) salta = true; }
+      if (!salta && solo) for (let i = 0; i < n && !salta; i++) { const c = C[i], x = c.giro ? tq : tv; x.copy(X[IX[k][i]]); pone(c, x, vb.copy(c.o).multiplyScalar(a).addScaledVector(c.v, b)); if (resta(c, vb, x, c.q).addScaledVector(c.w, -e).length() > c.tope * z * (k ? corr : 1)) salta = true; }
       if (salta) { g.T = pd > 0 ? pd : 0.12; g.t = 0; g.f = 1; a = 1; b = 0; for (let i = 0; i < n; i++) { const c = C[i], x = c.giro ? tq : tv; x.copy(c.q); pone(c, x, vb.copy(c.w).multiplyScalar(e * 0.7)); resta(c, c.o, x, X[IX[k][i]]); c.v.set(0, 0, 0); } } // lo que se ve sigue de largo un cuadro y la diferencia se guarda para borrarla
       for (let i = 0; i < n; i++) C[i].b.copy(X[IX[k][i]]);
       if (g.t < g.T) { toca = true; for (let i = 0; i < n; i++) pone(C[i], X[IX[k][i]], vb.copy(C[i].o).multiplyScalar(a).addScaledVector(C[i].v, b)); }

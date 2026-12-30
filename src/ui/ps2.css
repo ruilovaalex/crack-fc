@@ -249,7 +249,7 @@ body.escena .hgoals, body.escena .hmom, body.festejo .hgoals { visibility: hidde
 body.fin .hnum, body.escena .hnum { visibility: hidden; }
 /* ===== tu estadio ===== */
 .est .esth { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .est .esth h2 { margin: 0; } .est .esth button { margin: 0; font-size: 14px; padding: 7px 10px; }
-.est .etabs { grid-template-columns: repeat(3, 1fr); } .est .ebody input:not([type=color]) { width: 100%; box-sizing: border-box; margin: 3px 0; }
+.est .etabs { grid-template-columns: repeat(4, 1fr); } .est .etabs button { font-size: 13px; } .est .ebody input:not([type=color]) { width: 100%; box-sizing: border-box; margin: 3px 0; }
 .est .erow { display: grid; grid-template-columns: 58px 1fr; gap: 6px; align-items: center; } .est .erow select { height: 38px; font-size: 18px; color: #fff; background: #17375a; border: 1px solid #5a8fc0; }
 .est .ecolr { display: inline-flex; align-items: center; gap: 4px; margin: 0 14px 4px 0; } .est .equis { margin: 8px 0 0; padding: 4px 9px; font-size: 13px; min-width: 0; } .est .chip .esw { vertical-align: -3px; box-shadow: 0 0 0 1px rgba(255,255,255,.4); } .est .chip small { opacity: .85; }
 .espie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0 2px; font-size: 14px; } .espie .upb { margin: 0; } .espie .muted { flex-basis: 100%; font-size: 13px; }
@@ -257,3 +257,10 @@ body.fin .hnum, body.escena .hnum { visibility: hidden; }
 body.verpart .est .etabs, body.verpart .est .ebody, body.verpart .est .espie, body.verpart .est .row, body.verpart .est .esth h2 { display: none; } body.verpart .est { top: auto; bottom: 3vh; transform: none; width: auto; grid-template-columns: auto; } body.verpart .est .panel { width: auto; padding: 8px; }
 @media (max-height: 520px) and (orientation: landscape) { .editor.est, .editor.est .panel { width: min(390px, 48vw); grid-template-columns: 1fr; } .editor.est { right: max(6px, env(safe-area-inset-right)); } .editor.est .panel { max-height: 98vh; padding: 8px 10px; } .est .esth h2 { font-size: 19px; } .est .etabs button { padding: 7px 2px; font-size: 13px; } .est .row button { font-size: 13px; padding: 9px 7px; } .espie { padding: 4px 0 0; } .espie .muted { display: none; } .espie .upb { font-size: 12px; padding: 6px 8px; } }
 @media (orientation: portrait) and (max-width: 760px) { .editor.est { right: 0; left: 0; top: auto; bottom: 0; transform: none; width: 100%; grid-template-columns: 1fr; } .editor.est .panel { width: 100%; box-sizing: border-box; max-width: none; max-height: 54vh; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); } .est .row button { font-size: 13px; padding: 9px 7px; } .est ~ .ehint { bottom: auto; top: 14px; } body.verpart .editor.est { bottom: 3vh; width: auto; left: 50%; right: auto; transform: translateX(-50%); } }
+
+/* medidores del club: cuánto hay, para qué sirve y qué pide la directiva */
+.medg { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 6px 0; } .med { background: linear-gradient(180deg, #1f4569, #0d2540); box-shadow: var(--bev); padding: 9px 11px; font-size: 13px; line-height: 1.35; } .med .muted { font-size: 12px; margin-top: 3px; }
+.medt { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; } .medt b { font-size: 22px; } .medb { height: 9px; background: #07182b; margin: 4px 0 7px; box-shadow: inset 0 1px 2px #000; } .medb i { display: block; height: 100%; }
+.ped { background: #17375a; border-left: 4px solid #ffd62e; padding: 8px 11px; margin: 6px 0; font-size: 14px; line-height: 1.4; }
+/* la tarjeta del partido se va cuando empieza la película de la previa */
+.intro > * { transition: opacity .35s; } .intro.visto > :not(.iskip):not(.pretxt) { opacity: 0; } .intro.visto > .iskip { position: absolute; right: 24px; bottom: 2.4vh; text-shadow: 0 1px 3px #000; }

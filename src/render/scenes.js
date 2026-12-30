@@ -3,6 +3,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD, clamp } from '../sim/const.js';
 import { act, grab, fade } from './pose.js';
+import { entrada, duelo, reaccionGol, DUELO } from './entrada.js';
 
 const PI = Math.PI, sm = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const E = { kind: null, T: 0, shot: '', card: null, goal: null, cap: '' };
@@ -112,17 +113,6 @@ function girlfriend(C, T) {
   const x = g.rx - 0.3, z = g.rz; s.root.position.set(x - 0.12, 0, z); s.root.rotation.y = 0; s.evF = 0; g.root.position.set(x + 0.32, 0, z); g.root.rotation.y = PI; play(s, 30, T, 2, C.dt); play(g, 30, T, 1, C.dt);
   const a = PI / 2 * sd + (T - 1.7) * 0.22; shot(C, 'g2', x + Math.cos(a) * 3, 1.6, z + Math.sin(a) * 3, x + 0.1, 1.4, z, 36, 8); return true;
 }
-function himno(C, k, sec) {
-  // formados mirando a la cámara principal: nuestro equipo a la izquierda, el rival a la derecha, el árbitro al medio
-  const P = C.m.P, T = k * sec, n = [0, 0], cap = [P.findIndex((p) => p.t === 0 && p.human), P.findIndex((p) => p.t === 1 && p.human)]; if (cap[0] < 0) cap[0] = 4; if (cap[1] < 0) cap[1] = 9;
-  const long = sec > 7, tA = long ? 2.3 : 1.6, tC = long ? sec - 2.6 : 99; if (T < tA - 0.05) return false;
-  const greet = T >= tC;
-  P.forEach((p, i) => { const s = p.t ? 1 : -1, j = n[p.t]++; if (greet && i === cap[p.t]) { put(C, i, s * 0.52, 1.7, s < 0 ? 0 : PI); play(C.figs[i], 38, T - tC, i, C.dt); } else { put(C, i, s * (1.15 + j * 0.95), 0, PI / 2); play(C.figs[i], greet ? 12 : 36, T, i, C.dt); } });
-  if (C.ref) { putRef(C, 0, greet ? 0.9 : 0, PI / 2); play(C.ref, 12, T, 7, C.dt); C.refCard.visible = false; }
-  if (greet) { shot(C, 'k2', 1.3, 1.65, 5.4, 0, 1.25, 1.5, 36); E.cap = '🤝 SALUDO DE CAPITANES'; }
-  else { const q = (T - tA) / ((long ? tC : sec) - tA), x = -5.4 + q * 10.8; shot(C, 'k1', x - 0.5, 1.62, 2.9, x, 1.5, 0, 38, 14); E.cap = '🎶 SUENAN LOS HIMNOS'; }
-  return true;
-}
 function final(C, S) {
   const r = C.m.result; if (!r) return false; const e = S.t, w = S.w; let J = C.m.P.findIndex((p) => p.t !== w && p.human); if (J < 0) J = (1 - w) * 5 + 3; const i = Number.isInteger(r.mvp) ? r.mvp : -1;
   if (e > 3.6 && w >= 0) C.m.P.forEach((p, j) => { if (p.t !== w && !(p.outT > 0)) play(C.figs[j], j !== J && j % 3 === 2 ? 27 : 35, e, j, C.dt); });
@@ -139,6 +129,7 @@ function scorer(C, T) {
   const q = E.goal.still == null ? -1 : T - E.goal.still;
   if (q < 0) { const h = v > 1 ? Math.atan2(p.vz, p.vx) : f.rf, a = h + 0.75 * (Math.cos(h) * sd > 0 ? -1 : 1); shot(C, 'o1', f.rx + Math.cos(a) * 4.2, 1.15, f.rz + Math.sin(a) * 4.2, f.rx, y, f.rz, 42, 5); }
   else if (q < 2.1) { const a = -PI / 2 * sd - 0.75 + q * 0.6, r = 5.6 - q * 0.45; shot(C, 'o2', f.rx + Math.cos(a) * r, 1.35 + q * 0.08, f.rz + Math.sin(a) * r, f.rx, y, f.rz, 36, 7); }
+  else if (reaccionGol(C, q, manos(C), E.goal.i)) { /* el arquero vencido o el DT */ }
   else { const a = -PI / 2 * sd + 0.5 - (q - 2.1) * 0.3; shot(C, 'o3', f.rx + Math.cos(a) * (5 + (q - 2.1) * 0.6), 0.85 + (q - 2.1) * 0.35, f.rz + Math.sin(a) * (5 + (q - 2.1) * 0.6), f.rx, y + 0.1, f.rz, 46, 6); }
   return true;
 }
@@ -165,9 +156,11 @@ export function sceneFrame(C) {
   else if (m.ph === 'goal' && m.gf) { kind = 'novia'; T = m.gf.t; }
   else if (m.ph === 'goal' && m.gs !== 'back' && m.gs !== 'rep' && E.goal && E.goal.t > 0.45) { kind = 'gol'; T = E.goal.t; }
   else if (E.card && E.card.t > 0.35 && ((m.fk && !m.fk.pen && m.fk.setup > 0.25) || m.fkSetup)) { kind = 'tarjeta'; T = E.card.t; }
+  if (!kind && C.pk >= 0 && m.ph === 'play' && !m.tanda && !m.pens && !m.drill) { if (C.m.P[C.pk].chg || (E.last === 'duelo' && E.T > DUELO)) E.duelo = 9; if (!(E.duelo > 0)) kind = 'duelo', T = E.last === 'duelo' ? E.T : 0; } else if (C.pk < 0) E.duelo = 0;
   if (kind !== E.last) { E.last = kind; E.T = T; E.shot = ''; } else { E.T += C.dt * (m.slowT > 0 ? 0.4 : 1); const df = T - E.T; if (Math.abs(df) > 0.35) E.T = T; else E.T += df * Math.min(1, C.dt * 5); }
   T = Math.max(0, E.T); E.cap = '';
-  if (kind === 'himno') ok = himno(C, C.introK, C.introDur);
+  if (kind === 'himno') { E.cap = entrada(C, manos(C)); ok = !!E.cap; }
+  else if (kind === 'duelo') { E.cap = duelo(C, T, manos(C), C.pk); ok = !!E.cap; }
   else if (kind === 'final') ok = final(C, C.endS);
   else if (kind === 'bronca') ok = fight(C, T);
   else if (kind === 'novia') ok = girlfriend(C, T);
@@ -177,10 +170,11 @@ export function sceneFrame(C) {
   else if (kind === 'tarjeta') { const f = C.figs[E.card.i], r = C.ref; if (f && r) { const x = r.root.position.x, z = r.root.position.z, dx = x - f.rx, dz = z - f.rz, d = Math.hypot(dx, dz) || 1; if (d < 4) { shot(C, 't1', f.rx - dx / d * 1.5 + dz / d * 1.1, 1.85, f.rz - dz / d * 1.5 - dx / d * 1.1, x, 1.6, z, 44); E.cap = (E.card.kind === 'r' ? '🟥 ¡ROJA PARA ' : '🟨 AMARILLA PARA ') + String(m.P[E.card.i].name).toUpperCase(); ok = true; } } }
   else if (kind) ok = invader(C, T);
   settle(C.all);
-  if (ok && kind !== 'himno') clear(C);
+  if (ok && kind !== 'himno' && kind !== 'duelo') clear(C);
   if (ok) E.kind = kind; else if (E.kind) stop(C);
   return ok;
 }
+const manos = (C) => ({ play: (f, k, T, n, o) => play(f, k, T, n, C.dt, o), put: (i, x, z, a) => put(C, i, x, z, a), putRef: (x, z, a) => putRef(C, x, z, a), shot: (...a) => shot(C, ...a) }); // lo que usa entrada.js
 // quien se cruza pegado a la cámara y tapa la escena, no se dibuja en ese cuadro
 function clear(C) {
   const c = C.camera.position, dx = tgt.x - c.x, dz = tgt.z - c.z, d = Math.hypot(dx, dz) || 1;

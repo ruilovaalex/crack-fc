@@ -16,7 +16,7 @@ export function fija(F, f, o, v, lat, esc, dt) {
     else if (u < 0.97 || quieto) {
       q.s = 0; if (!q.on) { q.on = 1; q.x = wx + q.cx; q.z = wz + q.cz; } q.cx = q.x - wx; q.cz = q.z - wz; const l = hypot(q.cx, q.cz);
       if (l > TOPE) { q.cx *= TOPE / l; q.cz *= TOPE / l; q.x = wx + q.cx; q.z = wz + q.cz; }
-      if (quieto && l > 0.12 && !(A[L === 'I' ? 'D' : 'I'].s > 0)) { q.s = 1e-4; q.sx = q.cx; q.sz = q.cz; }
+      if (quieto && l > 0.045 && !(A[L === 'I' ? 'D' : 'I'].s > 0)) { q.s = 1e-4; q.sx = q.cx; q.sz = q.cz; }
     } else { q.on = q.s = 0; const e = exp(-14 * dt); q.cx *= e; q.cz *= e; }
     o['fz' + L] += q.cx * c + q.cz * s; o['fx' + L] += q.cx * s - q.cz * c;
   }

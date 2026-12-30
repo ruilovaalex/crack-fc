@@ -1,6 +1,7 @@
 // Modo carrera: escalera de ligas, sorteo de rivales, resultados, XP, periódico y guardado.
 // Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
 import { sanitizeExtras, settleAfterMatch } from './events.js';
+import { precio, nivelMoral, fisicoMoral, cierreClub } from './medidores.js';
 import { darPorEtapa } from './sede.js';
 import { fanWall } from './wall.js';
 import { addTrain, sanitizePlantel, growSquad } from './plantel.js';
@@ -36,7 +37,7 @@ export const UPGRADES = [
 export const UP_COST = [150, 350, 650, 1000, 1500];
 export const UP_MAX = UP_COST.length;
 const ROLE_UP = { POR: 'por', DEF: 'def', MED: 'med', DEL: 'del' };
-export function upCost(c, k) { const l = (c.up && c.up[k]) || 0; return l >= UP_MAX ? null : UP_COST[l]; }
+export function upCost(c, k) { const l = (c.up && c.up[k]) || 0; return l >= UP_MAX ? null : precio(c, UP_COST[l]); }
 export function buyUpgrade(c, k) {
   if (!UPGRADES.some((u) => u.k === k)) return { ok: false, why: 'Mejora desconocida' };
   if (!c.up) c.up = {};
@@ -49,8 +50,7 @@ export function buyUpgrade(c, k) {
 // nivel de los compañeros bot según la etapa y las mejoras de su puesto
 export function mateLvFor(c, baseLv, role) {
   const u = c.up || {};
-  const moral = Number.isFinite(+c.moral) ? +c.moral : 60; // moral del vestuario: los bots rinden un poco más o menos
-  return Math.round((baseLv + 0.45 * (u[ROLE_UP[role]] || 0) + 0.15 * (u.fis || 0) + (moral - 60) / 100 * 0.5) * 100) / 100;
+  return Math.round((baseLv + 0.45 * (u[ROLE_UP[role]] || 0) + 0.15 * (u.fis || 0) + nivelMoral(c)) * 100) / 100; // la moral del vestuario se nota en la cancha
 }
 // CABEZA de los compañeros bot: empiezan normales y cada mejora de su puesto los hace más listos (desmarques, paredes, presión)
 export function mateIqFor(c, stage, role) { const u = c.up || {}; return Math.round((4.4 + 0.25 * (stage | 0) + 0.95 * (u[ROLE_UP[role]] || 0)) * 100) / 100; }
@@ -58,7 +58,7 @@ export function mateIqFor(c, stage, role) { const u = c.up || {}; return Math.ro
 export function clubStats(c, prof, role) {
   const st = addTrain(playerStats(prof), prof), u = c.up || {}, b = 2 * (u[ROLE_UP[role]] || 0);
   for (const k in st) st[k] = clamp(st[k] + b, 35, 99);
-  const f = 3 * (u.fis || 0); st.pace = clamp(st.pace + f, 35, 99); st.phys = clamp(st.phys + f, 35, 99);
+  const f = 3 * (u.fis || 0), a = fisicoMoral(c); st.pace = clamp(st.pace + f, 35, 99); st.phys = clamp(st.phys + f + a, 35, 99);
   return st;
 }
 
@@ -425,6 +425,7 @@ export function recordResult(c, res) {
   try { growSquad(c); } catch { /* */ }
   let settle = null;
   try { settle = settleAfterMatch(c, res, win, draw); } catch { settle = null; }
+  try { const casa = !fx.neutral && (fx.home == null ? res.casa === true : fx.home === 0), cl = cierreClub(c, { casa, win, draw, gf: res.gf | 0, ga: res.ga | 0, ko: !!fx.knockout, tipo: res.tipo }); settle = settle || { lines: [] }; settle.lines = (Array.isArray(settle.lines) ? settle.lines : []).concat(cl); } catch { /* */ }
   try { const il = injuryTick(c, (res.bots || []).map((b) => sanitizeName(b.name))); if (il.length) { settle = settle || { lines: [] }; settle.lines = il.concat(Array.isArray(settle.lines) ? settle.lines : []); } } catch { /* */ }
   if (win && res.ga === 0 && res.gf >= 4) hitos.push(`💪 ¡PALIZA! ${res.gf}-0 y el arco en cero.`);
   if (hitos.length) { settle = settle || { lines: [] }; settle.lines = hitos.slice(0, 3).concat(Array.isArray(settle.lines) ? settle.lines : []); }
@@ -533,7 +534,7 @@ export function makeNews(c, o) {
     next: o.next ? { name: o.next.rival.name, nick: o.next.rival.nick, star: o.next.rival.star, round: o.next.round, stage: o.next.stage.name, stars: clamp(Math.round(o.next.lv / 2), 1, 5), colors: o.next.rival.colors } : null,
     table: o.tabla || tourSummary(c), trophy: o.trophy ? { stage: o.trophy.stage, reward: o.trophy.reward } : null,
     season: o.season || null, revenge: !!o.revengeDone, polemica,
-    extra: o.settle && Array.isArray(o.settle.lines) ? o.settle.lines.slice(0, 6) : [],
+    extra: o.settle && Array.isArray(o.settle.lines) ? o.settle.lines.slice(0, 9) : [],
     meters: { fame: c.fame, moral: c.moral, board: c.board }, streak: c.streak | 0,
     vuvu: !!o.res.vuvu, grandpa: !!o.res.grandpa, gf: o.res.gf_name || null,
     nextRivalry: o.next && o.next.rivalry && o.next.rivalry.revenge ? o.next.rivalry.lost - o.next.rivalry.won : 0,
