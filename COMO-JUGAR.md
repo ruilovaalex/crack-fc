@@ -262,6 +262,16 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.13.0: penales nuevos, física de choques y online más parejo
+
+**Penales:** cámara fija detrás del pateador, carrera de verdad y un aro que muestra adónde va. ← → elige la esquina, mantén **Espacio** para darle altura y suelta para patear; si te pasas de fuerza, se va por arriba. De arquero, elige tu lado con ← → **antes** del tiro (Espacio = te quedas al centro).
+
+**El balón:** rebota en las piernas según por dónde pega, ya no atraviesa el cuerpo de quien lo lleva, rueda y frena como en el pasto, y se controla cuando llega al pie. Si viene muy fuerte, si corres o si te aprietan, el primer toque se te va más largo.
+
+**Online:** el balón en tus pies y tu patada responden al instante en tu pantalla, sin esperar al anfitrión. Si el internet va disparejo, el juego compensa las demoras y los rivales tiemblan mucho menos.
+
+**Choques entre jugadores:** los decide el peso, la velocidad y el equilibrio, no la suerte. El chico y hábil arranca y gira más rápido; el grande tarda más en frenar, pero gana el hombro a hombro. Si ves venir el golpe, pones el cuerpo y aguantas.
+
 ### Versión 1.12.0: arquero, cinemáticas, quites y estadio completo
 
 **Antes del partido:** salen los equipos caminando, suenan los himnos, la cámara busca a tu jugador y tu equipo se abraza en ronda. En los partidos grandes hay fuegos, luces apagadas y saludo de capitanes. En los penales hay duelo de miradas (se corta apenas cargas el tiro). Espacio o un toque salta la previa.

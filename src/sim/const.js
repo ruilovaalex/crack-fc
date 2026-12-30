@@ -1,6 +1,7 @@
 // Constantes y utilidades compartidas por la simulación (sin DOM ni three.js).
+import { pesoFifa } from './cuerpo.js';
 import { TUNE } from './tune.js';
-export const VERSION = '1.12.0';
+export const VERSION = '1.13.0';
 
 // Cancha (metros). x = largo (el equipo 0 ataca hacia +x), z = ancho.
 export const L = 28;          // medio largo
@@ -68,7 +69,7 @@ export function runAcc(sp, o) {
   const up = (TUNE.runUp + (o.pace || 50) * TUNE.runUpPace) * (o.human ? 1.12 : 1) * (0.78 + 0.22 * st) * Math.max(0.3, 1 - sp * TUNE.pace / 9.5); // sale fuerte y le cuesta más llegar a tope · cansado arranca peor
   const brake = TUNE.brake * (o.human ? 1.08 : 1) * (o.jockey ? 1.2 : 1);
   const turn = Math.max(TUNE.turnMin, TUNE.turnBase - sp * 2.6) * (o.carrier ? 0.82 + (o.drib || 50) / 500 : 1) * (o.human ? 1.1 : 1) * (o.jockey ? 1.35 : 1);
-  return { up, brake, turn };
+  return TUNE.fifa ? pesoFifa({ up, brake, turn }, sp, o) : { up, brake, turn };
 }
 export function steer(v, tvx, tvz, dt, o) {
   const sp = Math.hypot(v.vx, v.vz), a = runAcc(sp, o);

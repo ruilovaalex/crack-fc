@@ -19,7 +19,7 @@ import { pathOf } from './net/canal.js';
 import { TRAIN, TR_MAX, trainOf, trainPts, doTrain, trainLook, squadNow, market, sign, tacOf, dtPre, dtHalf, dtPost, applyDT } from './career/plantel.js';
 import { showDV, votesDV, resultDV, closeDV } from './ui/dtvoto.js';
 import { suggestQuality, setQuality, getQuality, FILTERS, setFilter, getFilter, refEvent } from './render/render.js';
-import { setCelular, vidaFlash, vidaCaps, setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, avisoQuite, confetti, shake, regHint, setVenue, setIntro, salidaYa, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, setVenueView, vista, sceneNow, reactFig, reactTeam, reactShooter, bandaEvent, sceneGoal, sceneReset, warmMatch } from './render/render.js';
+import { penalVista, setCelular, vidaFlash, vidaCaps, setAnimHook, initRender, draw, setupTeams, setPreview, toggleCam, fallHint, avisoQuite, confetti, shake, regHint, setVenue, setIntro, salidaYa, startCup, stopCup, snapshotJPG, playerCard, grandpaCam, setRainNow, CAM_NAMES, setPreviewAnim, setPreviewMove, PV, cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind, setReplayCam, setReplayK, setVenueView, vista, sceneNow, reactFig, reactTeam, reactShooter, bandaEvent, sceneGoal, sceneReset, warmMatch } from './render/render.js';
 import { VENUES, VENUE_KEYS, venueFor } from './render/stadium.js';
 import { cupDesign, cupSVG, CUP_NAMES } from './render/cups.js';
 import { strengthLabel, strengthColor } from './render/aim.js';
@@ -1010,8 +1010,8 @@ function guestMsg(d) {
     const me = G.m.P.findIndex((p) => p.ctl === G.profile.key);
     if (me !== G.me || !G.pred) G.pred = newPred();
     G.me = me;
-    if (G.suM !== G.m) { G.su = newSuave(); G.suM = G.m; } suaveFoto(G.su, G.m, now, G.net ? G.net.rtt : 0);
-    if (me >= 0 && G.predOn !== false) { predServer(G.pred, G.m.P[me], G.m.ball); predApply(G.pred, G.m, me); }
+    if (G.suM !== G.m) { G.su = newSuave(); G.suM = G.m; } G.pred.vb = G.su.b; suaveFoto(G.su, G.m, now, G.net ? G.net.base : 0, G.predOn !== false ? me : -1, d.late || 0);
+    if (me >= 0 && G.predOn !== false) { predServer(G.pred, G.m.P[me], G.m.ball, d.late || 0); predApply(G.pred, G.m, me); }
     for (const e of ev) handleEvent(e);
   }
   else if (d.t === 'cup') { if (G.m && d.cup && typeof d.cup === 'object') playCup({ stage: String(d.cup.stage || ''), reward: String(d.cup.reward || ''), club: String(d.cup.club || '') }, null); }
@@ -1262,7 +1262,7 @@ function controlsToggle(btnId, boxId) {
 G.mini = (() => { try { return localStorage.getItem('crackfc.minimap') !== '0'; } catch { return true; } })();
 function drawMini(m) {
   const cv = $('hMini'); if (!cv) return;
-  const on = G.mini && !m.drill && !(m.fk && m.fk.pen); cv.style.display = on ? '' : 'none'; if (!on) return;
+  const on = G.mini && !m.drill && !penalVista(); cv.style.display = on ? '' : 'none'; if (!on) return;
   const c = cv.getContext('2d'), W = cv.width, H = cv.height, pad = 8, sx = (W - pad * 2) / (2 * L), sz = (H - pad * 2) / (2 * WD);
   const X = (x) => pad + (x + L) * sx, Z = (z) => pad + (z + WD) * sz;
   c.clearRect(0, 0, W, H);
@@ -1432,7 +1432,7 @@ function handleEvent(e) {
     case 'slide': if (!sfx('barrida', 0.9, vr() * 0.8)) tone(500, 150, 0.3, 'sawtooth', 0.07); break;
     case 'steal': avisoQuite(e); if (Math.random() < 0.45) refEvent('siga'); if (!sfx('quite', 0.55, vr())) tone(700, 350, 0.1, 'square', 0.07); break;
     case 'foul': whistle(); refEvent('foul'); if (G.m && G.m.P[e.i]) bandaEvent('foul', G.m.P[e.i].t); if (G.role !== 'guest' && G.m && !(G.m.fk && G.m.fk.pen)) openCap(G.m, e.i); setTimeout(() => { if (Number.isInteger(e.i)) reactFig(e.i, 'reclamo'); }, 350); break;
-    case 'penalty': vidaFlash(7); whistle(); if (e.i === G.me) setTimeout(() => toast('🎯 PENAL: ' + keysOf('left') + ' ' + keysOf('right') + ' elige esquina · ' + keysOf('shoot') + ' patear', 0), 900); break;
+    case 'penalty': vidaFlash(7); whistle(); break;
     case 'freekick': vidaFlash(3); if (e.i === G.me) setTimeout(() => toast('⚽ TIRO LIBRE: apunta con ' + (esTactil() ? 'la palanca' : 'las flechas') + ' · ' + keysOf('shoot') + ' patear · ' + keysOf('pass') + ' pasar', 0), 900); break;
     case 'call': reactFig(e.i, 'pide'); tone(900, 1200, 0.08, 'sine', 0.06); if (e.i === G.me) toast('🙋 ¡DÁMELA!', 0); else if (G.m && e.by === G.me) toast('🙋 ' + G.m.P[e.i].name + ' PIDE EL PASE (S)', 0); break;
     case 'ask': reactFig(e.i, 'senala'); tone(1000, 1500, 0.09, 'sine', 0.07); if (e.i === G.me) toast('🏃 ¡PICA, ' + String((G.m.P[e.q] || {}).name || '').toUpperCase() + '!', 0); break;
@@ -1481,8 +1481,16 @@ function escenaSuena(s) {
   if (s.kind === 'duelo') { crowd(0.06, 2); for (let i = 0; i < 4; i++) setTimeout(() => { if (G.screen === 'match') { tone(62, 40, 0.13, 'sine', 0.3); setTimeout(() => tone(55, 38, 0.12, 'sine', 0.2), 150); } }, i * 480); return; }
   if (s.kind !== 'himno') return; const it = $('intro'); if (it) it.classList.add('visto'); if (/SALEN/.test(s.cap)) { crowd(0.5, 3.5); if (G.fiesta === 'fuegos') for (let i = 0; i < 6; i++) setTimeout(() => { if (G.introT > 0) { tone(150, 34, 0.5, 'sawtooth', 0.12); tone(1500, 500, 0.2, 'square', 0.02); } }, 300 + i * 420); else if (G.fiesta) tone(420, 120, 0.35, 'sawtooth', 0.05); } else if (/JUNTOS/.test(s.cap)) { crowd(0.45, 3); for (let i = 0; i < 3; i++) setTimeout(() => { if (G.introT > 0) sfx('palo', 0.18, 0.5); }, i * 420); } else if (/BATALLA|ARCO/.test(s.cap)) tone(98, 98, 0.9, 'triangle', 0.09);
 }
+// ayuda fija del penal, abajo: qué hacer si pateas, si atajas o si solo miras
+function penalUi() {
+  const m = G.m, on = G.screen === 'match' && !!m && !G.rep && penalVista() && !document.body.classList.contains('escena'); document.body.classList.toggle('penal', on);
+  let s = ''; const pk = on && m.ph === 'play' ? penaltyTaker(m) : -1, k = pk >= 0 ? m.P[pk] : null, p = G.me >= 0 && m ? m.P[G.me] : null, fl = esTactil() ? 'Palanca a los lados' : keysOf('left') + ' ' + keysOf('right'), ti = keysOf('shoot');
+  if (k) s = pk === G.me ? `🎯 <b>${esc(fl)}</b> esquina · mantén <b>${esc(ti)}</b> = más alto · suelta = patea` : p && p.role === 'POR' && p.t !== k.t ? `🧤 <b>${esc(fl)}</b> elige tu lado · <b>${esTactil() ? "ATAJAR" : esc(ti)}</b> = al centro` : `🎯 Patea <b>${esc(k.name)}</b>`;
+  if (s === G.penS) return; G.penS = s; let e = $('penAy'); if (!e) { e = document.createElement('div'); e.id = 'penAy'; document.body.appendChild(e); } e.innerHTML = s; e.className = s ? '' : 'hide';
+}
 // barras de cine y título de las mini cinemáticas
 function sceneUi() {
+  penalUi();
   const s = G.screen === 'match' && !G.rep && !G.news ? sceneNow() : null, big = !!s && s.kind !== 'gol', key = big ? s.kind + s.cap : ''; document.body.classList.toggle('festejo', !!s && !big); if (key === G.scKey) return; G.scKey = key; if (s) escenaSuena(s);
   let ov = $('evOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'evOv'; document.body.appendChild(ov); } document.body.classList.toggle('escena', big);
   if (!big) { ov.className = 'repov hide'; return; } ov.className = 'repov evov';
@@ -2021,7 +2029,7 @@ function ipApply(a) {
 // lo que ve un invitado en este cuadro: los demás adelantados y sin saltos; tú, avanzado hasta este instante
 function guestView(m, now, dt) {
   const p = G.me >= 0 && G.predOn !== false && G.pred && G.pred.on ? m.P[G.me] : null, a = p && p.anim < 1 && G.predT ? Math.min(0.02, Math.max(0, (now - G.predT) / 1000)) * (m.ph === 'play' ? TUNE.pace : 1) : 0;
-  const undo = suaveCuadro(G.su, m, p ? G.me : -1, now, dt, G.ping); if (!undo || !a) return undo;
+  const undo = suaveCuadro(G.su, m, p ? G.me : -1, now, dt, G.net ? G.net.base || 0 : 0); if (!undo || !a) return undo;
   const x = p.x, z = p.z, b = m.ball, bx = b.x, bz = b.z, dx = G.pred.vx * a, dz = G.pred.vz * a; p.x += dx; p.z += dz; if (b.owner === G.me) { b.x += dx; b.z += dz; }
   return () => { p.x = x; p.z = z; b.x = bx; b.z = bz; undo(); };
 }
@@ -2055,13 +2063,14 @@ function simTick() {
           if (acc > DT * 70) acc = 0;
         }
         if (G.role === 'host' && G.net) {
-          sendAcc += dt;
-          if (sendAcc >= 1 / 30 - 0.004) {
+          sendAcc += dt; const medio = sendAcc >= 1 / 60 - 0.004 && !G.medio && G.net.count();
+          if (medio && sendAcc < 1 / 30 - 0.004) { G.medio = true; if (!m.ev.length) { const sl = snapshot(m); sl.sd = (G.cfg.seed >>> 0) % 65536; sl.ht = Math.round(performance.now()); G.net.sendLite(sl); } } // 60 fotos por segundo a quien tiene canal rápido
+          if (sendAcc >= 1 / 30 - 0.004) { G.medio = false;
             sendAcc = Math.min(0.02, Math.max(-0.01, sendAcc - 1 / 30)); // parejo: lo que sobra cuenta para el próximo envío
             stAcc += 1 / 30; sigAcc += 1 / 30;
             const k = m.ph + '/' + m.half + '/' + m.sc.join('-') + '/' + (m.golden ? 1 : 0);
             if (G.net.count() && (stAcc >= 2 || k !== G.stKey)) { stAcc = 0; G.stKey = k; G.net.broadcast({ t: 'st', d: packMatch(m), sc: G.scorers }); } // copia completa para el relevo
-            m.ev = G.netBuf.slice(-120); G.netBuf = []; const sn = snapshot(m); sn.sd = (G.cfg.seed >>> 0) % 65536; G.net.sendSnap(sn);
+            m.ev = G.netBuf.slice(-120); G.netBuf = []; const sn = snapshot(m); sn.sd = (G.cfg.seed >>> 0) % 65536; sn.ht = Math.round(performance.now()); G.net.sendSnap(sn);
             if (sigAcc >= 1) { sigAcc = 0; sigHost(); }
           }
         }
@@ -2072,7 +2081,7 @@ function simTick() {
         G.ping = G.net ? G.net.rtt : 0;
         if (G.introT > 0) { if (!G.preCine) G.introT -= dt; if (G.introT <= 0 || hostStarted(G.m)) endIntro(); }
         if (G.cupT > 0) { G.cupT -= dt; if (G.cupT <= 0 && G.cupDone) G.cupDone(); }
-        if (G.m && G.me >= 0 && G.pred && G.predOn !== false && !(G.m.P[G.me].outT > 0)) { predStep(G.pred, G.m, G.me, inp, G.ping, Math.min(0.05, dt)); G.predT = now; predApply(G.pred, G.m, G.me); }
+        if (G.m && G.me >= 0 && G.pred && G.predOn !== false && !(G.m.P[G.me].outT > 0)) { predStep(G.pred, G.m, G.me, inp, G.net ? G.net.base || 0 : 0, Math.min(0.05, dt)); G.predT = now; predApply(G.pred, G.m, G.me); }
       }
     }
     simErrs = 0;

@@ -3,7 +3,7 @@ import { estorba } from './saque.js';
 import { L, WD, GW, AREA_X, AREA_Z, clamp, hyp, adiff, sgOf } from './const.js';
 import { keeperOf, homePos, inOwnArea, meetPoint, aerialPlan, landPoint, gkVel, porAlto } from './match.js';
 import { TUNE, gkSkill } from './tune.js';
-import { volar, alcance } from './tiro.js';
+import { volar, alcance, rodar, tardaRueda } from './tiro.js';
 const smartOn = (t) => TUNE.aiSmart === 1 || (TUNE.aiSmart === 2 && t === 0) || (TUNE.aiSmart === 3 && t === 1);
 
 const goalX = (t) => sgOf(t) * L;
@@ -157,8 +157,8 @@ function keeperThink(m, p, s) {
     const [mx, mz] = meetPoint(b, p), dMe = hyp(mx - p.x, mz - p.z), far = sg * (mx - ox);
     const box = far < AREA_X && Math.abs(mz) < 8;
     { // viene rodando solo hacia el área y no hay nadie cerca: la espera y la toma con las manos, en vez de salir a reventarla
-      const lejos = sg * (b.x - ox), v = -sg * b.vx, para = lejos - v / 1.05, e = AREA_X - 1.1;
-      if (b.y < 1 && lejos > e && para < e - 0.4 && v > 1) { const te = -Math.log(1 - 1.05 * (lejos - e) / v) / 1.05, ze = b.z + b.vz * (1 - Math.exp(-1.05 * te)) / 1.05; if (Math.abs(ze) < AREA_Z - 0.8 && dOppTo(ox + sg * e, ze) / 7.6 > te + 0.15 && dOppTo(mx, mz) > 3) { setMove(p, ox + sg * (e - 0.3), ze, hyp(ox + sg * e - p.x, ze - p.z) > 6.5 * te, 0.15); return; } }
+      const lejos = sg * (b.x - ox), v = -sg * b.vx, e = AREA_X - 1.1, vt = hyp(b.vx, b.vz), te = b.y < 1 && lejos > e && lejos < e + 14 && v > 1 ? tardaRueda(vt, (lejos - e + 0.4) * vt / v, 1) : Infinity;
+      if (te < 6) { const ze = b.z + b.vz * (lejos - e) / v; if (Math.abs(ze) < AREA_Z - 0.8 && dOppTo(ox + sg * e, ze) / 7.6 > te + 0.15 && dOppTo(mx, mz) > 3) { setMove(p, ox + sg * (e - 0.3), ze, hyp(ox + sg * e - p.x, ze - p.z) > 6.5 * te, 0.15); return; } }
     }
     if (far < AREA_X + 1 + 7 * Q.aggr && Math.abs(mz) < AREA_Z + 3 && !(b.passTo >= 0 && m.P[b.passTo].t === p.t && !box)) {
       const tMe = dMe / 7.2 + 0.06 + A.et, tOpp = dOppTo(mx, mz) / 7.6, dMate = Math.min(99, ...m.P.filter((q) => q.t === p.t && q !== p).map((q) => hyp(q.x - mx, q.z - mz)));
@@ -187,7 +187,7 @@ function keeperThink(m, p, s) {
     else for (let i = 0; i < 60 && sg * (px - p.x) > 0; i++) {
       const h = 0.03;
       vy -= 22 * h; py += vy * h; if (py < 0.3) { py = 0.3; vy = vy < -1.6 ? -vy * 0.6 : 0; }
-      const fr = Math.exp(-(py <= 0.31 ? 1.05 : 0.06) * h); vx *= fr; vz *= fr;
+      if (py <= 0.31) { const o = { vx, vz }; rodar(o, h, 1); vx = o.vx; vz = o.vz; } else { const fr = Math.exp(-0.06 * h); vx *= fr; vz *= fr; }
       px += vx * h; pz += vz * h; tt += h;
       const nvx = vx + -vz * sp * 0.65 * h, nvz = vz + vx * sp * 0.65 * h; vx = nvx; vz = nvz; sp *= Math.exp(-0.45 * h);
     }

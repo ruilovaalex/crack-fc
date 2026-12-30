@@ -39,5 +39,5 @@ export function duelo(C, T, H, pk) {
 export function reaccionGol(C, q, H, i, dt) {
   const m = C.m, p = m.P[i], modo = (m.sc[0] * 3 + m.sc[1] * 5 + i) % 3; if (!modo) return false; const e = q - 2.1; if (e < 0 || e > 2.3) return false;
   if (modo === 1) { const k = m.P.findIndex((o) => o.t !== p.t && o.role === 'POR'), f = C.figs[k]; if (!f || Math.hypot(m.P[k].vx || 0, m.P[k].vz || 0) > 0.6) return false; const s = f.rx > 0 ? -1 : 1; H.play(f, 35, e, k); H.shot('o4', f.rx + s * (3.6 - e * 0.3), 0.8, f.rz + 1.5, f.rx, 0.75, f.rz, 36, 8); return true; }
-  const f = C.dts && C.dts[p.t]; if (!f || !f.root.visible) return false; H.shot('o5', f.rx + 1.4 - e * 0.3, 1.25, f.rz + 4.4 - e * 0.35, f.rx, 1.25, f.rz, 38, 8); return true;
+  const f = C.dts && C.dts[p.t]; if (!f || !f.root.visible) return false; H.shot('o5', f.rx + 1.2 - e * 0.3, 2.15, f.rz + 3.6 - e * 0.3, f.rx, 1.45, f.rz, 38, 8); return true;
 }

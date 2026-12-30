@@ -21,6 +21,17 @@ export function apuntar(b, tx, ty, tz, sp, spin, top, aire) {
   }
   return { a, vx: Math.cos(a) * Math.cos(e) * sp, vz: Math.sin(a) * Math.cos(e) * sp, vy: Math.sin(e) * sp };
 }
+// CÓMO RUEDA: el pasto lo frena un poco siempre (por eso se detiene de verdad) y bastante más cuando va rápido. fr = 1 en cancha normal.
+export const frenoRueda = (v, fr) => fr * (0.75 + 0.42 * v + 0.012 * v * v);
+export function rodar(b, dt, fr) { const v = hyp(b.vx, b.vz); if (v < 1e-3) { b.vx = b.vz = 0; return; } const k = Math.max(0, v - frenoRueda(v, fr) * dt) / v; b.vx *= k; b.vz *= k; }
+// cuánto tarda en recorrer d metros rodando (Infinity si se para antes)
+export function tardaRueda(v, d, fr) { const h = 1 / 30; let x = 0, t = 0; while (x < d) { const v1 = v - frenoRueda(v, fr) * h; if (v1 <= 0.05 || t > 6) return Infinity; const s = (v + v1) / 2 * h; if (x + s >= d) return t + h * (d - x) / s; x += s; t += h; v = v1; } return t; }
+// con qué fuerza hay que darle para que llegue en T segundos
+export function fuerzaRueda(d, T, fr) { let a = 1, z = 34; for (let i = 0; i < 14; i++) { const v = (a + z) / 2; if (tardaRueda(v, d, fr) > T) a = v; else z = v; } return (a + z) / 2; }
+// EL BALÓN CHOCA CON UN CUERPO: rebota según por dónde le pegó y según cómo venían los dos. e = cuánto rebota, roce = cuánto pierde al rozar. Devuelve la fuerza del golpe (0 = ya se alejaba)
+export function rebota(b, p, e, roce) { const dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz) || 1, nx = dx / d, nz = dz / d, rx = b.vx - p.vx, rz = b.vz - p.vz, vn = rx * nx + rz * nz; if (vn >= 0) return 0; const tx = rx - vn * nx, tz = rz - vn * nz; b.vx = p.vx + tx * (1 - roce) - e * vn * nx; b.vz = p.vz + tz * (1 - roce) - e * vn * nz; return -vn; }
+// PENAL: a qué altura del arco va según la fuerza (a tope puede irse arriba) y lo que dura la carrera hasta el balón
+export const penAlto = (c) => 0.3 + 1.95 * clamp(c, 0, 1) ** 1.6, PEN_RUN = 0.72;
 // LA RED: cuatro paños (fondo inclinado, dos lados y techo) que ceden, frenan el balón y lo dejan caer
 export const RT = 0.9, RB = 2.0, RP = 0.16; // hondo arriba, hondo abajo, radio del balón que se ve
 const I = Math.atan2(RB - RT, GHT), P = [[Math.cos(I), Math.sin(I), 0, RT, GHT, 0], [0, 0, 1, 0, 0, GW], [0, 0, -1, 0, 0, -GW], [0, 1, 0, 0, GHT, 0]];

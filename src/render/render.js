@@ -31,7 +31,8 @@ import { present, precompile, setSmooth, FILTERS, setFilter, getFilter } from '.
 export { FILTERS, setFilter, getFilter };
 export { cineStart, cineStop, cineReact, cineGalaNext, cineActive, cineKind } from './cine.js';
 
-const penCam = new THREE.Vector3(0, 27, 30); let penOn = false, penHold = 0, penLast = -1;
+const penCam = new THREE.Vector3(0, 27, 30); let rodX = 0, rodZ = 0; const rodQ = new THREE.Quaternion(), rodV = new THREE.Vector3();
+let penOn = false, penHold = 0, penLast = -1, penVe = false, penT = 0, penG = 1; export const penalVista = () => penVe; // penVe: la cámara del penal está puesta
 let renderer, scene, camera, sun, hemi, canvas, venue = null, sunOff = [-18, 40, 24];
 let ballOfX = 0, ballOfZ = 0, ballMesh, ballShadow, trail, trailPos, crowd, crowdBase = [], conf, confGeo, confPos, confVel, confLife = 0;
 let blobT = null; const softDot = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }; // sombra suave bajo los pies (compartida)
@@ -973,8 +974,10 @@ export function draw(m, dt, t, me, opts = {}) {
   { const g = b.hold && b.owner >= 0 ? figs[b.owner] : null; if (g && g.vivo19 && holdW < 0.02 && enManos(g.animCode)) holdW = 1; holdW += ((g && enManos(g.animCode) && g.armL.fore ? 1 : 0) - holdW) * Math.min(1, dt * 14); // el arquero la tiene de verdad entre las manos
     if (g && holdW > 0.02 && g.armL.fore) { g.root.updateWorldMatrix(true, true); hA.set(0, -0.3, 0); g.armL.fore.localToWorld(hA); hB.set(0, -0.3, 0); g.armR.fore.localToWorld(hB); hA.add(hB).multiplyScalar(0.5); if (g.vivo19) { hE.lerp(hA, Math.min(1, dt * 30)); hA.copy(hE); } ballMesh.position.lerp(hA, holdW); } else hE.copy(ballMesh.position); }
   for (const side of [-1, 1]) if (nets[side]) nets[side].mueve(ballMesh.position, vr, dt * (m.slowT > 0 ? 0.4 : 1)); // la red de tela: el balón la estira
-  ballMesh.rotation.z -= b.vx * dt * 3.6; ballMesh.rotation.x += b.vz * dt * 3.6; ballMesh.rotation.y += (b.spin || 0) * dt * 14;
-  if (b.top) { ballMesh.rotation.z -= Math.sign(b.vx || 1) * b.top * dt * 9; }
+  { // rueda de verdad: gira justo lo que avanza, sobre el eje que toca (antes patinaba y giraba para cualquier lado)
+    const px = ballMesh.position.x, pz = ballMesh.position.z, dx = px - rodX, dz = pz - rodZ, d = Math.hypot(dx, dz); rodX = px; rodZ = pz; if (d > 1e-4 && d < 2) { rodV.set(dz / d, 0, -dx / d); rodQ.setFromAxisAngle(rodV, Math.min(0.9, d / vr * (b.y > BR + 0.1 ? 0.45 : 1))); ballMesh.quaternion.premultiply(rodQ); }
+    if (b.spin) { rodV.set(0, 1, 0); rodQ.setFromAxisAngle(rodV, b.spin * dt * 14); ballMesh.quaternion.premultiply(rodQ); }
+  }
   ballShadow.position.set(ballMesh.position.x, 0.02, ballMesh.position.z); ballShadow.scale.setScalar(clamp(1 - b.y * 0.08, 0.4, 1) * (bS + 0.06));
   trailHist.unshift([ballMesh.position.x, ballMesh.position.y, ballMesh.position.z]); if (trailHist.length > 18) trailHist.pop();
   const bsp = Math.hypot(b.vx, b.vz), fx = Math.abs(b.spin || 0) > 0.3 ? '#ffd23f' : (b.top || 0) > 0.45 ? '#ff6b5d' : (b.top || 0) < -0.45 ? '#7de3ff' : null, fast = bsp > 13 || (fx && bsp > 8 && b.y > 0.5);
@@ -982,7 +985,7 @@ export function draw(m, dt, t, me, opts = {}) {
   trail.geometry.attributes.position.needsUpdate = true; trail.material.opacity = fast ? Math.min(0.9, 0.35 + (bsp - 13) * 0.04) : 0; trail.material.color.set(fx || trailColor(bsp));
   try { vidaFrame(m, ballMesh.position, t, dt); } catch { /* adorno */ }
   try { fxFrame(m, figs, ballMesh.position, dt, venueSurface()); } catch (err) { /* un efecto nunca debe romper el partido */ }
-  try { aimFrame(m, me, opts.inp, figs, t); } catch (err) { /* idem */ }
+  try { aimFrame(m, me, opts.inp, figs, t, penVe); } catch (err) { /* idem */ }
   for (const sd of [-1, 1]) { const o = repCam && Math.sign(repCam.gx) === sd ? 0.3 : 0.6; for (const mt of netMats[sd] || []) mt.opacity += (o - mt.opacity) * Math.min(1, dt * 6); } // en la repetición la red no tapa la jugada
   // cámara
   const target = opts.follow != null && figs[opts.follow] ? figs[opts.follow].rx * 0.35 + ballMesh.position.x * 0.65 : ballMesh.position.x;
@@ -1014,15 +1017,12 @@ export function draw(m, dt, t, me, opts = {}) {
   }
   let evOn = false; try { evOn = sceneFrame(C); } catch (er) { console.warn('escena', er); }
   let pk = introT > 0 || cupT > 0 || evOn ? -1 : penaltyTaker(m);
-  if (pk >= 0) { penLast = pk; penHold = 1.3; } else if (penHold > 0 && m.ph === 'play') { penHold -= dt; pk = penLast; } // ver entrar el balón
-  else penHold = 0;
-  if (pk >= 0 && figs[pk]) { // penal: cámara detrás del que patea, mirando al arco (como FIFA)
-    const f = figs[pk], gx = ((m.P[pk].t === 0) !== (m.half >= 2) ? L : -L), sg = Math.sign(gx);
-    const tx = f.rx - sg * 4.2, ty = 2.1, tz = f.rz * 0.6;
-    if (!penOn) penCam.copy(camera.position);
-    const k2 = Math.min(1, dt * 5);
-    penCam.x += (tx - penCam.x) * k2; penCam.y += (ty - penCam.y) * k2; penCam.z += (tz - penCam.z) * k2;
-    camera.position.copy(penCam); camera.lookAt(gx, 1.1, 0);
+  if (pk >= 0) { if (pk !== penLast || penHold <= 0) penT = 0; penLast = pk; penHold = m.pens ? 9 : 2.4; } else if (penHold > 0 && !evOn && introT <= 0 && cupT <= 0 && !repCam && (m.ph === 'play' || m.ph === 'goal') && (m.pens || m.ph === 'goal' || penHold > 1.1)) { penHold -= dt; pk = penLast; } // ver entrar el balón; en la tanda se queda hasta el siguiente
+  else { penHold = 0; penLast = -1; }
+  penVe = pk >= 0 && !!figs[pk];
+  if (penVe) { // penal: cámara fija detrás y a un costado del que patea: se ven él, el balón y el arquero
+    if (penaltyTaker(m) >= 0) penG = Math.sign(m.ball.x) || 1; const sg = penG, sX = sg * (L - 4.5); penT += dt; const e = Math.min(1, penT / 6), zoom = 0.9 * e * (2 - e); // se acerca despacio
+    penCam.set(sX - sg * (7.6 - zoom), 2.75, sg * 1.9); camera.position.copy(penCam); camera.lookAt(sg * L, 0.45, sg * 0.1);
     penOn = true;
   }
   else if (introT > 0 || cupT > 0 || evOn) { if (evOn) penOn = false; /* presentación, copa o mini cinemática */ }

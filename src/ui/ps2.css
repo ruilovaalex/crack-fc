@@ -264,3 +264,9 @@ body.verpart .est .etabs, body.verpart .est .ebody, body.verpart .est .espie, bo
 .ped { background: #17375a; border-left: 4px solid #ffd62e; padding: 8px 11px; margin: 6px 0; font-size: 14px; line-height: 1.4; }
 /* la tarjeta del partido se va cuando empieza la película de la previa */
 .intro > * { transition: opacity .35s; } .intro.visto > :not(.iskip):not(.pretxt) { opacity: 0; } .intro.visto > .iskip { position: absolute; right: 24px; bottom: 2.4vh; text-shadow: 0 1px 3px #000; }
+/* penal: se ve el arco limpio, con la ayuda abajo */
+#penAy { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); width: max-content; max-width: 94vw; padding: 5px 14px; background: rgba(8, 24, 48, .82); border-left: 4px solid #ffd62e; color: #fff; font-size: 15px; font-style: italic; text-align: center; pointer-events: none; z-index: 5; }
+#penAy b { color: #ffd62e; } #penAy.hide { display: none; }
+body.penal #hud .minimap, body.penal #hud .keys, body.penal #hud .hnum, body.penal #hud .bars { visibility: hidden; }
+body.penal #toast { top: 13%; font-size: 26px; }
+body.tactil #penAy { bottom: auto; top: 58px; font-size: 13px; padding: 5px 12px; }

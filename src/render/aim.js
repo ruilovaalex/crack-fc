@@ -3,8 +3,9 @@
 import * as THREE from '../../vendor/three.module.js';
 import { selectPassTarget, penaltyTaker, passPlan } from '../sim/match.js';
 import { BR, GRAV, L, GW, GHT } from '../sim/const.js';
-import { cruce } from '../sim/tiro.js';
+import { cruce, penAlto } from '../sim/tiro.js';
 
+let penX = 0, penC = 0, penZ = 0, penY = 1, penK = -1, penS = false;
 let mira, miraIn, miraP, miraT = 0, land, landIn, line, lineMat, tgtRing, dashTex;
 const COLS = { suave: '#ffffff', medio: '#ffd23a', fuerte: '#ff7a1a', hueco: '#5ee0ff' };
 
@@ -39,7 +40,16 @@ function landing(b) {
 }
 
 // inp: entrada local (flechas/shift) para apuntar en vivo; figs: muñecos renderizados.
-export function aimFrame(m, me, inp, figs, t) {
+// PENAL: el que patea ve un aro donde va a ir el tiro; el arquero, un aro en el lado que eligió. A los demás no se les muestra nada.
+function penMira(m, me, inp, ve) {
+  const pk = m.ph === 'play' ? penaltyTaker(m) : -1, p = me >= 0 ? m.P[me] : null, k = p && pk >= 0 ? m.P[pk] : null; if (!k || !ve || !(pk === me || (p.role === 'POR' && p.t !== k.t))) { if (pk < 0) penK = -1; return; }
+  if (penK !== pk) { penK = pk; penX = penC = penZ = 0; penY = 1; penS = false; }
+  const sg = Math.sign(m.ball.x) || 1, x = inp ? inp.x || 0 : 0; let z, y;
+  if (pk === me) { if (p.chg === 1) { penC = p.chgT; penS = true; } if (Math.abs(x) > 0.25) penX = x; else if (!penS || p.chg === 1) penX = 0; z = sg * penX * (GW - 0.6); y = penAlto(penS ? Math.max(0.12, penC) : 0.12); mira.material.color.set(penC > 0.92 ? '#ff5a3c' : penS ? strengthColor(penC) : '#ffffff'); }
+  else { if (Math.abs(x) > 0.3) penX = Math.sign(x); else if (inp && (inp.sh || inp.z > 0.6)) penX = 0; z = sg * penX * 2.1; y = 1; mira.material.color.set('#5ee0ff'); }
+  penZ += (z - penZ) * 0.35; penY += (y - penY) * 0.35; mira.position.set(sg * (L - 0.1), penY, penZ); miraIn.position.copy(mira.position); mira.scale.setScalar(1); mira.visible = miraIn.visible = true;
+}
+export function aimFrame(m, me, inp, figs, t, penVe) {
   if (!land) return;
   const b = m.ball;
   // 1) dónde cae
@@ -57,6 +67,7 @@ export function aimFrame(m, me, inp, figs, t) {
   // 2) soy el arquero y me tiran: un aro marca por dónde va a pasar y se cierra cuando toca lanzarse (en los penales no: ahí hay que adivinar)
   mira.visible = miraIn.visible = miraP.visible = false; const tiro = p && p.role === 'POR' && m.ph === 'play' && b.owner < 0 && !!(b.tiro ?? b.shot) && penaltyTaker(m) < 0 && !m.fk && !m.tanda;
   if (!tiro) miraT = 0; else { if (!miraT) miraT = t; const q = cruce(b, p.x); if (t - miraT > 0.1 && q.t < 1.1 && Math.abs(q.z) < GW + 0.9 && q.y < GHT + 0.8 && Math.hypot(b.x - p.x, b.z - p.z) < 34) { const y = Math.max(0.35, q.y); mira.position.set(p.x, y, q.z); miraIn.position.set(p.x, y, q.z); mira.scale.setScalar(1 + 2.4 * Math.max(0, q.t - 0.12)); mira.material.color.set(q.t < 0.3 ? '#ff5a3c' : '#5ee0ff'); miraP.position.set(p.x, y / 2, q.z); miraP.scale.y = y; mira.visible = miraIn.visible = miraP.visible = true; } }
+  penMira(m, me, inp, penVe);
   // 3) línea de pase de mi jugador (también al sacar con las manos)
   line.visible = tgtRing.visible = false;
   if (!p || b.owner !== p.i || m.ph !== 'play' || penaltyTaker(m) >= 0) return;

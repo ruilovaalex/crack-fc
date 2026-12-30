@@ -26,6 +26,7 @@ export const BASE = {
   aiSmart: 1,       // IA con noción de fútbol: 0 apagada · 1 todos · 2 solo equipo 0 · 3 solo equipo 1 (para medir)
   pace: 0.84,       // ritmo del juego: 1 = como la 1.5, menos = más pausado (el reloj del partido no cambia)
   passSpeed: 1,     // multiplicador de la fuerza de los pases rasos
+  fifa: 1,          // física de jugadores tipo FIFA (cuerpo.js): 1 = prendida · 0 = la de antes
 };
 export const TUNE = { ...BASE };
 export const resetTune = () => { Object.assign(TUNE, BASE); };

@@ -1,6 +1,7 @@
 // Red P2P con PeerJS. El anfitrión (quien abre la sala) manda; los invitados envían teclas y reciben el estado.
 // Sala fija: el código del club. Reintentos automáticos, ping y reconexión.
 import { VERSION } from '../sim/const.js';
+import { pingNuevo, newReloj, tarde } from './suave.js';
 import { ICE, openFast, fastOk, sendFast, sendSafe, empaca, joinParts } from './canal.js';
 
 const PREFIX = 'crackfc-v1-';
@@ -69,7 +70,7 @@ export class Host {
         return;
       }
       if (!key || this.conns.get(key) !== c) return;
-      if (d.t === 'ping') { c.send({ t: 'pong', c: d.c }); if (Number.isFinite(d.rtt)) this.h.onPing && this.h.onPing(key, d.rtt); return; }
+      if (d.t === 'ping') { const r = { t: 'pong', c: d.c }; if (!d.f || !sendFast(c, r)) c.send(r); if (Number.isFinite(d.ls)) c._ls = d.ls; if (Number.isFinite(d.rtt)) this.h.onPing && this.h.onPing(key, d.rtt); return; }
       if (d.t === 'fok') { c._fok = true; return; }
       if (d.t === 'in' && d.q) { if (d.q <= (c._inq || 0)) return; c._inq = d.q; } // tecla vieja que llegó tarde
       if (d.t === 'bye') { try { c.close(); } catch { /* */ } this.drop(c); return; }
@@ -92,15 +93,17 @@ export class Host {
       sendSafe(c, o);
     }
   }
+  // foto intermedia, solo por el canal rápido: si se pierde no importa, ya viene la otra. A quien está perdiendo paquetes no se le manda, para no atascarlo
+  sendLite(s) { let k = null; for (const c of this.conns.values()) if (c.open && c._f && c._f.readyState === 'open' && c._f.bufferedAmount < 4000 && !(c._ls > 0.2)) { if (!k) { s.n = this.sn = (this.sn || 0) + 1; k = empaca({ ...s, ev: [] }); } sendFast(c, k); } }
   count() { return this.conns.size; }
   close() { this.dead = true; clearInterval(this.sw); clearTimeout(this.rc); for (const c of this.conns.values()) try { c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
 }
 
 export class Guest {
   constructor(code, key, prof, handlers) {
-    this.code = code; this.key = key; this.prof = prof; this.h = handlers; this.dead = false; this.tries = 0; this.lastRx = 0; this.rtt = 0; this.connected = false;
+    this.code = code; this.key = key; this.prof = prof; this.h = handlers; this.dead = false; this.tries = 0; this.lastRx = 0; this.rtt = 0; this.base = 0; this.pl = []; this.ps = this.pr = this.ls = 0; this.connected = false;
     this.open();
-    this.hb = setInterval(() => this.beat(), 1000);
+    this.hb = setInterval(() => this.beat(), 1000); this.hf = setInterval(() => this.mideRed(), 250);
   }
   open() {
     if (this.dead) return;
@@ -113,14 +116,15 @@ export class Guest {
       if (this.dead || this.peer !== peer || this.connected) return;
       const c = this.peer.connect(peerIdFor(this.code), { reliable: true, serialization: 'json' });
       this.c = c;
-      c.on('open', () => { if (this.dead || this.c !== c) return; clearTimeout(this.ot); this.connected = true; this.sn = 0; this.fk = 0; openFast(c, (d) => { if (this.dead || this.c !== c) return; if (!this.fk) { this.fk = 1; c._fok = true; sendSafe(c, { t: 'fok' }); } onData(d); }); this.gone = false; this.tries = 0; this.lastRx = performance.now(); c.send({ t: 'hello', v: VERSION, key: this.key, prof: this.prof }); this.h.onOpen && this.h.onOpen(); });
+      c.on('open', () => { if (this.dead || this.c !== c) return; clearTimeout(this.ot); this.connected = true; this.sn = 0; this.fk = 0; this.rl = newReloj(); this.pl = []; this.base = this.ps = this.pr = this.ls = 0; openFast(c, (d) => { if (this.dead || this.c !== c) return; if (!this.fk) { this.fk = 1; c._fok = true; sendSafe(c, { t: 'fok' }); } onData(d); }); this.gone = false; this.tries = 0; this.lastRx = performance.now(); c.send({ t: 'hello', v: VERSION, key: this.key, prof: this.prof }); this.h.onOpen && this.h.onOpen(); });
       const onData = (d) => {
         if (this.dead || this.c !== c) return;
         this.lastRx = performance.now();
         if (!d || typeof d !== 'object') return;
         if (d.t === '#') { d = joinParts(c, d); if (!d) return; }
+        if (d.t === 's') d.late = tarde(this.rl, this.lastRx, d.ht);
         if (d.t === 's' && d.n) { if (d.n <= this.sn) d.old = true; else this.sn = d.n; } // foto atrasada: solo sirven sus eventos
-        if (d.t === 'pong') { this.rtt = Math.round(performance.now() - d.c); return; }
+        if (d.t === 'pong') { const r = pingNuevo(this.pl, performance.now() - d.c); this.rtt = r.ms; this.base = this.base ? this.base + (r.base - this.base) * 0.25 : r.base; this.pr = (this.pr || 0) + 1; return; }
         if (d.t === 'deny') { this.dead = true; this.h.onError && this.h.onError(d.why || 'No se pudo entrar'); return; }
         if (d.t === 'bye') { this.gone = true; this.lost('El anfitrión salió'); return; }
         this.h.onMsg && this.h.onMsg(d);
@@ -149,11 +153,16 @@ export class Guest {
   }
   beat() {
     if (!this.connected || !this.c || !this.c.open) return;
-    try { this.c.send({ t: 'ping', c: performance.now(), rtt: this.rtt }); } catch { /* */ }
+    if (!fastOk(this.c)) try { this.c.send({ t: 'ping', c: performance.now(), rtt: this.rtt }); } catch { /* */ }
     if (performance.now() - this.lastRx > (this.h.patience ? this.h.patience() : 8000)) { const c = this.c; this.c = null; try { c.close(); } catch { /* */ } this.lost('El anfitrión no responde'); }
+  }
+  // el ping va 4 veces por segundo por el canal rápido; los que no vuelven dicen cuánto se está perdiendo
+  mideRed() {
+    if (!this.connected || !this.c || !fastOk(this.c)) return; if (this.ps >= 16) { this.ls = Math.max(0, 1 - this.pr / this.ps); this.ps = this.pr = 0; }
+    if (sendFast(this.c, { t: 'ping', f: 1, c: performance.now(), rtt: this.rtt, ls: +this.ls.toFixed(2) })) this.ps++;
   }
   send(o) { sendSafe(this.c, o); }
   // teclas: por los dos caminos si el rápido no está confirmado
   fast(o) { o.q = this.iq = (this.iq || 0) + 1; if (!(sendFast(this.c, o) && fastOk(this.c))) sendSafe(this.c, o); }
-  close() { this.dead = true; clearInterval(this.hb); clearTimeout(this.rt); clearTimeout(this.ot); try { this.c && this.c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
+  close() { this.dead = true; clearInterval(this.hb); clearInterval(this.hf); clearTimeout(this.rt); clearTimeout(this.ot); try { this.c && this.c.close(); } catch { /* */ } try { this.peer && this.peer.destroy(); } catch { /* */ } }
 }

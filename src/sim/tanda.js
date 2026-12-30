@@ -21,7 +21,7 @@ function tandaSet(m) { // acomoda el siguiente tiro
 export function tandaGo(m) {
   const D = m.tanda, k = m.P[D.k]; D.st = 'go'; setupPenalty(m, k, 1 - k.t);
   for (const p of m.P) if (p.i !== D.k && p.i !== D.g && !(p.outT > 0)) p.f = m.fk.gx > 0 ? 0 : Math.PI;
-  if (!k.human) { m.fk.t = 4; k.steal = 4; k.ai.t = 1.6 + m.rng() * 0.6; } else { m.fk.t = 9; k.steal = 9; }
+  if (!k.human) { m.fk.t = 4; k.steal = 4; m.fk.bt = 1.6 + m.rng() * 0.6; } else { m.fk.t = 9; k.steal = 9; }
   ev(m, { k: 'msg', s: '🎯 Patea ' + k.name, t: k.t });
 }
 export const tandaOn = (m, p) => { const D = m.tanda; return p.i === D.g || (p.i === D.k && !!m.fk); }; // solo juegan el que patea y el arquero; sin rebotes
