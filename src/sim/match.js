@@ -1470,7 +1470,7 @@ function updBall(m, dt) {
     if (b.red === side || (Math.abs(bx0) >= L ? !m.out && Math.abs(b.z) < GW && b.y < GHT : Math.abs(zc) < GW && yc < GHT)) {
       b.red = side;
       if (play && !m.out && side * b.x > L + BR) goal(m, side === sgOf(0) ? 0 : 1);
-      const hit = frenaRed(b, side, dt); b.y = Math.max(BR, b.y); if (hit > 4 && m.elapsed - (m.redT ?? -9) > 0.6) { m.redT = m.elapsed; emit(m, { k: 'red', v: r2(Math.min(1, hit / 30)) }); }
+      const hit = frenaRed(b, side, dt); b.y = Math.max(BR, b.y); if (hit > 4 && m.elapsed - (m.redT ?? -9) > 0.6) { m.redT = m.elapsed; emit(m, { k: 'malla', v: r2(Math.min(1, hit / 30)) }); }
     } else if (side * b.x > L) {
       // si viene de dentro de la red, que no atraviese la pared trasera
       if (Math.abs(b.z) < GW && side * b.x > L + 0.5) { b.x = side * (L + GD - 0.1); b.vx = -side * Math.abs(b.vx) * 0.2; }

@@ -3,6 +3,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD } from '../sim/const.js';
 import { bystander, leafCrown } from './look.js';
+import { vallas, frases } from './sede3d.js';
+import { ICONOS } from '../career/sede.js';
 
 const mkTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...o });
@@ -59,19 +61,19 @@ function drawPanel(c, w, h, st, text, icon, k) {
   c.fillStyle = ink; c.fillText(text, 130, h / 2 + 2); c.shadowBlur = 0;
 }
 // Devuelve updaters. LED: cada panel rota entre 4 anuncios. El resto: carteles distintos, siempre iguales.
-export function makeBoards(g, type, ads, frameCol, detail) {
-  const st = STYLES[type] || STYLES.grande;
-  const list = [...ads, ...(EXTRA[type] || [])];
+export function makeBoards(g, type, ads, frameCol, detail, K = null) { // K: estilo, colores y frases elegidos por el club
+  const st = K ? vallas(STYLES[K.vest === 'auto' ? type : K.vest] || STYLES.grande, K) : STYLES[type] || STYLES.grande;
+  const F = K ? frases([...ads, ...(EXTRA[type] || [])], K, ICONOS) : null, list = F ? F.list : [...ads, ...(EXTRA[type] || [])], ico = (t) => (F && F.ic[t]) || ICON[t] || '⭐'; if (K && K.marco) frameCol = K.marco; else if (K && K.vest !== 'auto') frameCol = null;
   const PW = 3.9, PHH = 1.2, N = Math.floor((2 * L + 6) / (PW + 0.1)), ups = [];
   const PX = detail ? 512 : 256, PY = detail ? 124 : 62;
   const frameM = std(frameCol || st.border);
-  const tex = (k) => mkTex(PX, PY, (c, w, h) => { c.scale(w / 512, h / 124); drawPanel(c, 512, 124, st, list[k % list.length], ICON[list[k % list.length]] || '⭐', k); });
+  const tex = (k) => mkTex(PX, PY, (c, w, h) => { c.scale(w / 512, h / 124); drawPanel(c, 512, 124, st, list[k % list.length], ico(list[k % list.length]), k); });
   const leds = [];
   const sets = [-1, 1];
   const cache = [];
   const ledMats = [];
   if (st.led && detail) for (let a = 0; a < 4; a++) { // 4 atlas compartidos (cada uno con otro orden de anuncios) y fases distintas
-    const atlas = mkTex(PX, PY * 4, (c, w, h) => { for (let f = 0; f < 4; f++) { c.save(); c.translate(0, f * h / 4); c.scale(w / 512, h / 4 / 124); const kk = (a * 2 + f) % list.length; drawPanel(c, 512, 124, st, list[kk], ICON[list[kk]] || '⭐', a + f); c.restore(); } });
+    const atlas = mkTex(PX, PY * 4, (c, w, h) => { for (let f = 0; f < 4; f++) { c.save(); c.translate(0, f * h / 4); c.scale(w / 512, h / 4 / 124); const kk = (a * 2 + f) % list.length; drawPanel(c, 512, 124, st, list[kk], ico(list[kk]), a + f); c.restore(); } });
     atlas.wrapT = THREE.RepeatWrapping; atlas.repeat.set(1, 0.25); atlas.offset.y = 0.75;
     ledMats.push(new THREE.MeshStandardMaterial({ map: atlas, emissiveMap: atlas, emissive: '#ffffff', emissiveIntensity: 0.85, roughness: 0.4 }));
     leds.push({ atlas, phase: a * 1.0 + 0.4 * a, step: -1 });

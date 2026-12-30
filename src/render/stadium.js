@@ -3,6 +3,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import { L, WD } from '../sim/const.js';
 import { makeBoards, addLife } from './stadium-life.js';
+import { TONOS, esNocturna } from '../career/sede.js';
+import { HORAS, LUCES, tifo, entorno, mosaico } from './sede3d.js';
 import { applyLook, grassMat, outerMat, leafCrown, frond, facade, cloth, seatTex, bystander, makeCrowd, mute } from './look.js';
 
 export const VENUES = {
@@ -84,7 +86,7 @@ function corner(g, crowd, sx, sz, { cx0, cz0, r0 = 0.6, rows = 10, rise = 0.62, 
   for (let i = 0; i < rows; i++) { const r = r0 + (i + 0.5) * depth, n = Math.floor(r * 1.57 / 0.64); for (let k = 0; k < n; k++) { if (crowd.rng() > fill) continue; const a = ph + (k + 0.5) / n * Math.PI / 2, x = Math.sin(a), z = Math.cos(a); crowd.add([sx * cx0 + x * r, h0 + i * rise + 0.57, sz * cz0 + z * r, Math.atan2(-x, -z)]); } }
 }
 // cercha y fila de reflectores bajo el borde del techo
-function roofLights(g, sgn, z, y, len) { const st = std('#c3c8cf', { metalness: 0.3 }), l = []; for (let x = -len / 2; x <= len / 2; x += 5) { const q = new THREE.BoxGeometry(0.16, 0.9, 13); q.translate(x, y + 0.55, sgn * (z + 6.5)); l.push(q); } g.add(new THREE.Mesh(mergeG(l), st)); const L2 = []; for (let x = -len / 2 + 2; x < len / 2; x += 3.1) { const q = new THREE.BoxGeometry(1.1, 0.42, 0.3); q.translate(x, y - 0.5, sgn * z); L2.push(q); } g.add(new THREE.Mesh(mergeG(L2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.6, 2.4) }))); for (let x = -len / 2 + 8; x < len / 2; x += 15.5) glow(g, x, y - 0.5, sgn * (z - 0.3), 5, '#f4f8ff'); }
+function roofLights(g, sgn, z, y, len, luz) { const st = std('#c3c8cf', { metalness: 0.3 }), l = []; for (let x = -len / 2; x <= len / 2; x += 5) { const q = new THREE.BoxGeometry(0.16, 0.9, 13); q.translate(x, y + 0.55, sgn * (z + 6.5)); l.push(q); } g.add(new THREE.Mesh(mergeG(l), st)); const L2 = []; for (let x = -len / 2 + 2; x < len / 2; x += 3.1) { const q = new THREE.BoxGeometry(1.1, 0.42, 0.3); q.translate(x, y - 0.5, sgn * z); L2.push(q); } g.add(new THREE.Mesh(mergeG(L2), new THREE.MeshBasicMaterial({ color: luz ? new THREE.Color(luz).multiplyScalar(2.4) : new THREE.Color(2.6, 2.6, 2.4) }))); for (let x = -len / 2 + 8; x < len / 2; x += 15.5) glow(g, x, y - 0.5, sgn * (z - 0.3), 5, luz || '#f4f8ff'); }
 // grada escalonada. side: 'n' (z-), 's' (z+), 'w' (x-), 'e' (x+)
 function stand(g, crowd, o) {
   const { side, d0 = 3.2, rows = 8, len = 2 * L + 10, rise = 0.62, depth = 1.05, h0 = 0.4, seat = '#2a3445', base = '#3b4250', fill = 0.9, roof = null, gap = 0 } = o;
@@ -117,7 +119,7 @@ function stand(g, crowd, o) {
   if (roof) {
     const rg = alongX ? new THREE.BoxGeometry(len + 1, 0.35, rows * depth + 2) : new THREE.BoxGeometry(rows * depth + 2, 0.35, len + 1);
     const rm = new THREE.Mesh(rg, std(roof, { side: THREE.DoubleSide })); rm.castShadow = false; put(rm, 0, d0 + rows * depth / 2, topY + 3.2);
-    for (const a of [-len / 2 + 1, -len / 6, len / 6, len / 2 - 1]) put(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, topY + 3.2, 6), std('#666')), a, back, (topY + 3.2) / 2);
+    const colM = std('#666'); for (const a of [-len / 2 + 1, -len / 6, len / 6, len / 2 - 1]) put(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, topY + 3.2, 6), colM), a, back, (topY + 3.2) / 2);
   }
   return { back, topY };
 }
@@ -139,10 +141,10 @@ function lightTower(g, x, z, h, emissive = '#fffbe0') {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const l = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.62, 0.12), lampM); l.position.set(-1.9 + i * 1.27, -0.82 + j * 0.82, 0.22); head.add(l); }
   glow(g, x * 0.985, h + 0.8, z * 0.985, 14, emissive);
 }
-function lamp(g, x, z, h) {
+function lamp(g, x, z, h, luz) {
   const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, h, 6), std('#4a4a4a')); p.position.set(x, h / 2, z); g.add(p);
-  const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.6), new THREE.MeshBasicMaterial({ color: '#fff6cc' })); b.position.set(x * 0.98, h, z * 0.98); g.add(b);
-  glow(g, x * 0.97, h - 0.1, z * 0.97, 6);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.6), new THREE.MeshBasicMaterial({ color: luz || '#fff6cc' })); b.position.set(x * 0.98, h, z * 0.98); g.add(b);
+  glow(g, x * 0.97, h - 0.1, z * 0.97, 6, luz || undefined);
 }
 // bancas de suplentes con techo de acrílico, suplentes y DT
 function dugout(g, x, side, kit, kit2) {
@@ -223,6 +225,7 @@ function banner(g, x, y, z, ry, col1, col2, text) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.7), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; g.add(m);
 }
 
+const CRECE = ['barrio', 'provincia', 'altura', 'playa', 'calle']; // donde la grada puede ser más chica o más grande
 // ---------- estadio completo ----------
 // spec = { type, home: {name, short, colors}, away: {...}, seed, night? }
 export function buildVenue(spec) {
@@ -231,18 +234,26 @@ export function buildVenue(spec) {
   const away = spec.away || { name: 'Visita', short: 'VIS', colors: ['#2563eb', '#ffffff'] };
   const rng = rnd((spec.seed || 1) * 2654435761);
   const hc = home.colors[0], hc2 = home.colors[1] || '#ffffff';
+  const K = spec.look || null, luz = K && K.luz !== 'auto' ? LUCES[K.luz] || hc : null; // K: lo que el club cambió de su estadio (null = de fábrica)
   const g = new THREE.Group();
   const crowdPts = [];
   let skip = 0; const crowd = { rng, add: (p) => { if (spec.detail === false ? skip++ % 2 : spec.cel && skip++ % 3 === 2) return; crowdPts.push(p); } }; // calidad baja: la mitad del público; celular: dos de cada tres
   let ledMat = null; const ups = [];
   const env = { sky: '#0a1830', fog: [80, 170], hemi: ['#bcd8ff', '#1a4a22', 1.5], sun: ['#fff3d6', 2.6], sunPos: [-18, 40, 24], outer: '#12331a', ambientBoost: 0 };
+  // cada grada pasa por aquí: colores, tamaño y techo elegidos
+  let nMas = 0; const gradas = [], st = (o) => {
+    if (K) { if (K.as1 && (o.side === 'n' || o.side === 's') && !o.h0) o.seat = K.as1; if ((K.as2 || K.as1) && (o.side === 'w' || o.side === 'e' || o.h0)) o.seat = K.as2 || K.as1;
+      if (CRECE.includes(type) && K.tam !== 'normal') { const m = K.tam === 'amplia' ? 3 : -Math.min(2, o.rows - 2); o.rows += m; if (o.side === 'n') nMas = m; }
+      if (o.side === 'n' && type !== 'grande') { if (K.techo === 'no') o.roof = null; else if (K.techo === 'si' && !o.roof) o.roof = '#dfe3e8'; } else if (K.techo === 'no') o.roof = null; if (o.roof && K.techoC) o.roof = K.techoC; }
+    gradas.push({ h0: 0.4, rise: 0.62, depth: 1.05, ...o }); return stand(g, crowd, o); };
   let surface = 'cesped', stripe = ['franjas', 'cuadros', 'circulos', 'finas'][Math.floor(rng() * 4)];
   let ads = ['CRACK FC', '★ LIGA CHULPI ★', 'ENCEBOLLADO PRO', 'GOLAZO', 'CANGUIL TV', 'COPA BARRIO'], adBg = '#0b1a2e', adCols = ['#ffd62e', '#2dff7a', '#ff6b6b', '#6ba5ff', '#fff', '#ff9e2e'];
   let frame = '#0e2a4a';
-  const fanPal = [hc, hc, hc2, hc, shade(hc, 0.7), '#ffffff', away.colors[0]];
+  const h1 = (K && K.p1) || hc, h2 = (K && K.p2) || hc2, fanPal = [h1, h1, h2, h1, shade(h1, 0.7), '#ffffff', away.colors[0]];
   let title = `Estadio ${home.name}`;
 
   const SH = (home.short || home.name || 'LOCAL').toUpperCase(), trapos = [['LA BANDA DEL ' + SH, hc, hc2], ['HASTA EL FINAL', '#1c1c20', '#f0f0f0'], ['VAMOS ' + SH, hc2, hc], ['EL BARRIO PRESENTE', '#7d1f22', '#f4e2a0'], ['AGUANTE', hc, '#f4f4f4'], ['12 JUGADOR', '#26324a', '#ffd76a'], [(home.name || 'LOCAL').toUpperCase(), '#efefef', hc], ['SI SE PUEDE', '#1f5a34', '#f4f4f4']];
+  if (K && K.tr.length) { const p = K.tr.map((t, i) => (i % 2 ? [t, h2, h1] : [t, h1, h2])); for (let i = trapos.length - 1, j = 0; i >= 0; i--, j++) if (j % 2 === 0) trapos[trapos.length - 1 - i] = p[(j / 2) % p.length]; } // los trapos propios se alternan con los de siempre
   switch (type) {
     case 'tierra': {
       surface = 'tierra'; stripe = 'ninguno'; title = `Cancha del barrio · ${home.name}`;
@@ -264,9 +275,9 @@ export function buildVenue(spec) {
       ads = ['FERRETERÍA EL MARTILLO', 'PAPAS CON CUERO', 'INTERNET PANA', 'GIMNASIO TITÁN', 'BOTICA SAN JUAN'];
       adBg = '#111827'; frame = '#1f2937';
       fence(g, '#3ddc84', 6);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lamp(g, sx * (L + 3.6), sz * (WD + 3.6), 11);
-      for (const sx of [-0.33, 0.33]) for (const sz of [-1, 1]) lamp(g, sx * 2 * L, sz * (WD + 3.6), 11);
-      stand(g, crowd, { trapos, tk: 3, side: 's', d0: 4.2, rows: 4, len: 26, rise: 0.55, depth: 0.9, seat: '#9aa3ad', base: '#6b7480', fill: 0.75 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lamp(g, sx * (L + 3.6), sz * (WD + 3.6), 11, luz);
+      for (const sx of [-0.33, 0.33]) for (const sz of [-1, 1]) lamp(g, sx * 2 * L, sz * (WD + 3.6), 11, luz);
+      st({ trapos, tk: 3, side: 's', d0: 4.2, rows: 4, len: 26, rise: 0.55, depth: 0.9, seat: '#9aa3ad', base: '#6b7480', fill: 0.75 });
       for (let i = 0; i < 6; i++) house(g, -L + i * 11, -(WD + 13), 8, 6, 6 + rng() * 6, ['#cfd8dc', '#b0bec5', '#ffe0b2', '#c5cae9'][i % 4], '#455a64');
       if (spec.detail !== false) powerLine(g, -(WD + 9), -L - 10, L + 10);
       break;
@@ -278,10 +289,10 @@ export function buildVenue(spec) {
       const t2 = new THREE.Mesh(new THREE.PlaneGeometry(2 * L + 22, 2 * WD + 18), std('#94523f', { flatShading: false })); t2.rotation.x = -Math.PI / 2; t2.position.y = -0.03; g.add(t2);
       const lanes = mkTex(1024, 64, (c, w, h) => { c.fillStyle = '#94523f'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2; for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(0, i * h / 6); c.lineTo(w, i * h / 6); c.stroke(); } });
       for (const s of [-1, 1]) { const ln = new THREE.Mesh(new THREE.PlaneGeometry(2 * L + 22, 4), new THREE.MeshStandardMaterial({ map: lanes })); ln.rotation.x = -Math.PI / 2; ln.position.set(0, -0.02, s * (WD + 6.5)); g.add(ln); }
-      stand(g, crowd, { trapos, tk: 0, side: 'n', d0: 9, rows: 9, len: 2 * L - 4, seat: hc, base: '#8d8d8d', roof: '#dfe3e8', fill: 0.85 });
-      stand(g, crowd, { trapos, tk: 3, side: 's', d0: 9, rows: 6, len: 2 * L + 6, seat: '#a8a8a8', base: '#909090', fill: 0.7 });
-      stand(g, crowd, { trapos, tk: 5, side: 'w', d0: 9, rows: 4, len: 18, seat: '#a0a0a0', base: '#8a8a8a', fill: 0.55 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lightTower(g, sx * (L + 12), sz * (WD + 15), 20);
+      st({ trapos, tk: 0, side: 'n', d0: 9, rows: 9, len: 2 * L - 4, seat: hc, base: '#8d8d8d', roof: '#dfe3e8', fill: 0.85 });
+      st({ trapos, tk: 3, side: 's', d0: 9, rows: 6, len: 2 * L + 6, seat: '#a8a8a8', base: '#909090', fill: 0.7 });
+      st({ trapos, tk: 5, side: 'w', d0: 9, rows: 4, len: 18, seat: '#a0a0a0', base: '#8a8a8a', fill: 0.55 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lightTower(g, sx * (L + 12), sz * (WD + 15), 20, luz || undefined);
       for (let i = 0; i < 14; i++) tree(g, (L + 22 + rng() * 10) * (rng() < 0.5 ? -1 : 1), (rng() - 0.5) * 60, 1.2 + rng());
       banner(g, 0, 7.4, -(WD + 8.7), 0, hc, hc2, (home.short || home.name).toUpperCase());
       break;
@@ -289,11 +300,11 @@ export function buildVenue(spec) {
     case 'grande': {
       surface = 'cespedOsc';
       Object.assign(env, { sky: '#060b18', fog: [90, 200], hemi: ['#b5ccff', '#14301c', 1.3], sun: ['#ffffff', 2.4], sunPos: [-12, 45, 20], outer: '#1d222b' });
-      for (const s of ['n', 's']) stand(g, crowd, { trapos, tk: 5, side: s, d0: 3.4, rows: 14, len: 2 * L + 12, seat: s === 'n' ? hc : shade(hc, 0.6), base: '#20252f', fill: 0.93, roof: null });
-      if (spec.detail !== false) { stand(g, crowd, { trapos, tk: 2, side: 'n', d0: 15.2, rows: 9, h0: 11.2, rise: 0.74, len: 2 * L + 12, seat: shade(hc, 0.85), base: '#2a303b', fill: 0.92, roof: '#39414f' }); roofLights(g, -1, WD + 13.6, 20.6, 2 * L + 12); }
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(g, crowd, sx, sz, { cx0: L + 6, cz0: WD + 3, rows: 12, base: '#20252f', seat: hc })
-      for (const s of ['w', 'e']) stand(g, crowd, { trapos, tk: 5, side: s, d0: 4.5, rows: 11, len: 2 * WD + 6, seat: shade(hc, 0.8), base: '#20252f', fill: 0.9 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lightTower(g, sx * (L + 18), sz * (WD + 19), 30);
+      for (const s of ['n', 's']) st({ trapos, tk: 5, side: s, d0: 3.4, rows: 14, len: 2 * L + 12, seat: s === 'n' ? hc : shade(hc, 0.6), base: '#20252f', fill: 0.93, roof: null });
+      if (spec.detail !== false) { st({ trapos, tk: 2, side: 'n', d0: 15.2, rows: 9, h0: 11.2, rise: 0.74, len: 2 * L + 12, seat: shade(hc, 0.85), base: '#2a303b', fill: 0.92, roof: '#39414f' }); if (!K || K.techo !== 'no') roofLights(g, -1, WD + 13.6, 20.6, 2 * L + 12, luz); }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(g, crowd, sx, sz, { cx0: L + 6, cz0: WD + 3, rows: 12, base: '#20252f', seat: (K && (K.as2 || K.as1)) || hc })
+      for (const s of ['w', 'e']) st({ trapos, tk: 5, side: s, d0: 4.5, rows: 11, len: 2 * WD + 6, seat: shade(hc, 0.8), base: '#20252f', fill: 0.9 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lightTower(g, sx * (L + 18), sz * (WD + 19), 30, luz || undefined);
       screen(g, -(L + 17), 0, Math.PI / 2, home, away);
       
       break;
@@ -302,22 +313,22 @@ export function buildVenue(spec) {
       surface = 'cesped';
       Object.assign(env, { sky: '#6fb6ff', fog: [150, 320], hemi: ['#ffffff', '#3a5a2e', 1.8], sun: ['#ffffff', 3.0], sunPos: [-10, 60, 30], outer: '#4d6b3f' });
       mountains(g, rng, true);
-      for (const s of ['n', 's']) stand(g, crowd, { trapos, tk: 5, side: s, d0: 3.6, rows: 10, len: 2 * L + 8, seat: s === 'n' ? hc : '#d0d4da', base: '#b8bcc4', fill: 0.88, roof: s === 'n' ? '#f1f1f1' : null });
-      stand(g, crowd, { trapos, tk: 5, side: 'e', d0: 4.5, rows: 7, len: 2 * WD, seat: hc2 === '#ffffff' ? shade(hc, 0.75) : hc2, base: '#b0b4bb', fill: 0.85 });
-      banner(g, 0, 7.6, -(WD + 13.6), 0, hc, hc2, (home.short || home.name).toUpperCase());
+      for (const s of ['n', 's']) st({ trapos, tk: 5, side: s, d0: 3.6, rows: 10, len: 2 * L + 8, seat: s === 'n' ? hc : '#d0d4da', base: '#b8bcc4', fill: 0.88, roof: s === 'n' ? '#f1f1f1' : null });
+      st({ trapos, tk: 5, side: 'e', d0: 4.5, rows: 7, len: 2 * WD, seat: hc2 === '#ffffff' ? shade(hc, 0.75) : hc2, base: '#b0b4bb', fill: 0.85 });
+      banner(g, 0, 7.6 + nMas * 0.62, -(WD + 13.6 + nMas * 1.05), 0, hc, hc2, (home.short || home.name).toUpperCase());
       break;
     }
     case 'mundial': {
       surface = 'cespedOsc'; stripe = 'franjas';
       Object.assign(env, { sky: '#03050c', fog: [100, 220], hemi: ['#c9d8ff', '#14301c', 1.35], sun: ['#ffffff', 2.5], sunPos: [0, 50, 10], outer: '#121620' });
-      for (const s of ['n', 's']) stand(g, crowd, { trapos, tk: 5, side: s, d0: 3.2, rows: 16, len: 2 * L + 14, seat: '#1b2230', base: '#262e3d', fill: 0.96 });
-      for (const s of ['w', 'e']) stand(g, crowd, { trapos, tk: 5, side: s, d0: 4.4, rows: 13, len: 2 * WD + 8, seat: '#1b2230', base: '#262e3d', fill: 0.95 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(g, crowd, sx, sz, { cx0: L + 7, cz0: WD + 4, rows: 13, base: '#262e3d', fill: 0.95 });
-      if (spec.detail !== false) roofLights(g, -1, WD + 8.6, 15.0, 2 * L + 30);
+      for (const s of ['n', 's']) st({ trapos, tk: 5, side: s, d0: 3.2, rows: 16, len: 2 * L + 14, seat: '#1b2230', base: '#262e3d', fill: 0.96 });
+      for (const s of ['w', 'e']) st({ trapos, tk: 5, side: s, d0: 4.4, rows: 13, len: 2 * WD + 8, seat: '#1b2230', base: '#262e3d', fill: 0.95 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) corner(g, crowd, sx, sz, { cx0: L + 7, cz0: WD + 4, rows: 13, base: '#262e3d', seat: (K && (K.as2 || K.as1)) || undefined, fill: 0.95 });
+      if (spec.detail !== false && !(K && K.techo === 'no')) roofLights(g, -1, WD + 8.6, 15.0, 2 * L + 30, luz);
       // techo anillo con LED del color local
-      const led = new THREE.MeshBasicMaterial({ color: hc }); ledMat = led;
-      const roofM = std('#d9dee6', { side: THREE.DoubleSide });
-      for (const s of [-1, 1]) {
+      const led = new THREE.MeshBasicMaterial({ color: luz || hc }); ledMat = led;
+      const roofM = std((K && K.techoC) || '#d9dee6', { side: THREE.DoubleSide });
+      if (!K || K.techo !== 'no') for (const s of [-1, 1]) {
         const r1 = new THREE.Mesh(new THREE.BoxGeometry(2 * L + 40, 0.5, 14), roofM); r1.position.set(0, 15.5, s * (WD + 15)); g.add(r1);
         const l1 = new THREE.Mesh(new THREE.BoxGeometry(2 * L + 40, 0.6, 0.4), led); l1.position.set(0, 15.2, s * (WD + 8.2)); g.add(l1);
         const r2 = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 2 * WD + 16), roofM); r2.position.set(s * (L + 16), 15.5, 0); g.add(r2);
@@ -333,7 +344,7 @@ export function buildVenue(spec) {
       Object.assign(env, { sky: '#ffb878', fog: [110, 260], hemi: ['#ffe3c4', '#c9a86b', 1.7], sun: ['#ffc98a', 2.7], sunPos: [-50, 18, -20], outer: '#e2c98b' });
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), std('#2f8fd8', { roughness: 0.3, flatShading: false })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.02, -(WD + 95)); g.add(sea);
       for (let i = 0; i < 16; i++) palm(g, (rng() - 0.5) * 2 * (L + 25), (rng() < 0.5 ? -1 : 1) * (WD + 9 + rng() * 10), 0.9 + rng() * 0.5);
-      stand(g, crowd, { trapos, tk: 3, side: 's', d0: 4, rows: 5, len: 30, seat: '#ffffff', base: '#c8a46a', fill: 0.8 });
+      st({ trapos, tk: 3, side: 's', d0: 4, rows: 5, len: 30, seat: '#ffffff', base: '#c8a46a', fill: 0.8 });
       for (let i = 0; i < 6; i++) { const u = new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.7, 8), std(['#ff5252', '#ffd740', '#40c4ff'][i % 3])); u.position.set(-L + i * 11, 2.2, -(WD + 6)); g.add(u); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 4), std('#eee')); st.position.set(-L + i * 11, 1.1, -(WD + 6)); g.add(st); crowd.add([-L + i * 11 + 0.8, 0.45, -(WD + 6.4)]); }
       ads = ['SALINAS FEST', 'COCO HELADO', 'CEVICHERÍA LA OLA', 'BRONCEADOR SOL', 'CRACK FC']; adBg = '#ffffff'; adCols = ['#ff6d00', '#00b0ff', '#00c853', '#d50000', '#6200ea']; frame = '#f5f5f5';
       break;
@@ -342,10 +353,10 @@ export function buildVenue(spec) {
       surface = 'cemento'; stripe = 'ninguno'; title = `Cancha de cemento · ${home.name}`;
       Object.assign(env, { sky: '#0d1020', fog: [55, 140], hemi: ['#b8b4ff', '#2a2a33', 1.2], sun: ['#ffe9c4', 2.0], sunPos: [15, 40, -10], outer: '#3d4047' });
       fence(g, '#c0c4cc', 5);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lamp(g, sx * (L + 3.6), sz * (WD + 3.6), 9);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) lamp(g, sx * (L + 3.6), sz * (WD + 3.6), 9, luz);
       const winTex = mkTex(128, 256, (c, w, h) => { c.fillStyle = '#2a2f3a'; c.fillRect(0, 0, w, h); for (let y = 10; y < h; y += 26) for (let x = 10; x < w; x += 28) { c.fillStyle = Math.random() < 0.45 ? '#ffd27a' : '#151922'; c.fillRect(x, y, 16, 14); } });
       for (const s of [-1]) for (let i = 0; i < 7; i++) { const h = 10 + rng() * 18; const b = new THREE.Mesh(new THREE.BoxGeometry(8, h, 8), new THREE.MeshStandardMaterial({ map: winTex, emissive: '#ffffff', emissiveMap: winTex, emissiveIntensity: 0.35 })); b.position.set(-L - 4 + i * 10, h / 2, s * (WD + 12)); g.add(b); }
-      stand(g, crowd, { trapos, tk: 3, side: 's', d0: 4, rows: 3, len: 24, seat: '#8a8f98', base: '#6c717a', fill: 0.7 });
+      st({ trapos, tk: 3, side: 's', d0: 4, rows: 3, len: 24, seat: '#8a8f98', base: '#6c717a', fill: 0.7 });
       for (let i = 0; i < 6; i++) house(g, -L + i * 11, WD + 13, 8, 5, 3.5, ['#5c6370', '#7a6f63', '#4f5d6b'][i % 3], '#2f3238', Math.PI);
       for (let i = 0; i < 30; i++) crowd.add([-L + rng() * 2 * L, 0.45, -(WD + 4.2 + rng())]);
       if (spec.detail !== false) powerLine(g, WD + 9.5, -L - 10, L + 10);
@@ -354,6 +365,7 @@ export function buildVenue(spec) {
     }
   }
 
+  if (K) { if (K.nom) title = K.nom; if (K.corte !== 'auto') stripe = K.corte === 'liso' ? 'ninguno' : K.corte; if (HORAS[K.hora]) Object.assign(env, HORAS[K.hora]); if (K.luz === 'calida') env.sun = ['#ffe3b5', env.sun[1]]; }
   if (spec.detail !== false) {
     if (type !== 'tierra') { dugout(g, -7, -1, hc, hc2); dugout(g, 7, -1, away.colors[0], away.colors[1]); }
     if (['provincia', 'grande', 'altura', 'mundial'].includes(type)) {
@@ -362,23 +374,24 @@ export function buildVenue(spec) {
     }
   }
   // césped / superficie (misma medida siempre)
-  const sf = SURF[surface];
+  const sf = { ...SURF[surface] }; if (K) { const tn = (TONOS[surface === 'tierra' || surface === 'arena' || surface === 'cemento' ? surface : 'pasto'] || [])[K.tono]; if (tn) { sf.a = tn[0]; sf.b = tn[1]; if (sf.patches) sf.patches = shade(tn[0], 0.92); } if (sf.a === sf.b && stripe !== 'ninguno') sf.b = shade(sf.a, 0.9); }
   const pitch = new THREE.Mesh(new THREE.PlaneGeometry(2 * (L + 5), 2 * (WD + 4)), grassMat(pitchTexture(sf, stripe), sf.blades || surface === 'sintetico' ? 'pasto' : 'tierra'));
   pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; g.add(pitch);
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), outerMat(env.outer, ['altura', 'grande', 'mundial'].includes(type)));
   outer.rotation.x = -Math.PI / 2; outer.position.y = -0.05; outer.receiveShadow = true; g.add(outer);
-  ups.push(...makeBoards(g, type, ads, frame, spec.detail !== false));
+  ups.push(...makeBoards(g, type, ads, frame, spec.detail !== false, K));
   if (spec.detail !== false) { try { ups.push(...addLife(g, type, { rng, hc, hc2, crowd, ledMat })); } catch (er) { console.warn('vida del estadio', er); } }
   if (g.userData.sway) ups.push((t) => g.userData.sway.forEach((p, i) => { p.rotation.z = Math.sin(t * 1.3 + i) * 0.025; p.rotation.x = Math.cos(t * 1.1 + i * 1.7) * 0.02; }));
 
+  if (K) try { const S = gradas.find((q) => q.side === 'n') || gradas[0]; if (K.tifo !== 'no' && S) g.add(tifo(K, S, home, h1, h2, crowdPts)); if (K.ent !== 'auto') g.add(...entorno(K.ent, spec.seed || 1, esNocturna(K, type, spec.night))); } catch (er) { console.warn('estadio propio', er); }
   // hinchada (InstancedMesh, se anima en draw)
   const base = crowdPts.map((p) => [p[0], p[1], p[2], rng() * 6.28]);
-  const crowdMesh = makeCrowd(crowdPts, rng, fanPal, [L, WD], spec.detail === false ? 0 : spec.fine ? 340 : spec.cel ? 0 : 90, spec.fine ? 900 : spec.cel ? 130 : 380); g.add(crowdMesh);
+  const crowdMesh = makeCrowd(crowdPts, rng, fanPal, [L, WD], spec.detail === false ? 0 : spec.fine ? 340 : spec.cel ? 0 : 90, spec.fine ? 900 : spec.cel ? 130 : 380, K ? mosaico(K, h1, h2) : null); g.add(crowdMesh);
   applyLook(g);
   try { fuse(g, ups); } catch (er) { console.warn('unir piezas', er); }
 
   g.traverse((o) => { if (o.isMesh && o !== pitch && o !== outer && !o.material.transparent) o.castShadow = o.castShadow || false; });
-  return { group: g, crowd: crowdMesh, crowdBase: base, env, title, type, update: (t, dt) => { for (const u of ups) u(t, dt); } };
+  return { group: g, crowd: crowdMesh, crowdBase: base, env, title, type, look: K, fans: [h1, h2], sur: !gradas.some((q) => q.side === 'n') && gradas.some((q) => q.side === 's'), update: (t, dt) => { for (const u of ups) u(t, dt); } };
 }
 
 // une en una sola malla las piezas quietas que comparten material (menos órdenes para la tarjeta gráfica = más cuadros por segundo).
@@ -409,7 +422,7 @@ function fuse(g, ups) {
 }
 export function disposeVenue(v) {
   if (!v) return;
-  v.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { for (const x of [m.map, m.emissiveMap, m.alphaMap]) if (x && !(x.userData && x.userData.shared)) x.dispose(); m.dispose(); } });
+  v.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { for (const x of [m.map, m.emissiveMap, m.alphaMap]) if (x && !(x.userData && x.userData.shared)) x.dispose(); m.dispose(); } });
   v.group.parent && v.group.parent.remove(v.group);
 }
 

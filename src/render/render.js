@@ -1,5 +1,9 @@
 // Escena 3D (three.js): estadio, porterías, público, balón y 10 muñecos personalizables.
 import { celebrate, resetJoints, grab, fade, startFade, festKind } from './pose.js';
+import { suave } from './suave.js';
+import { PALOS, esNocturna } from '../career/sede.js';
+import { LUCES } from './sede3d.js';
+import { faseVieja } from './balon.js';
 import { cuerpo, mezcla, cargarFisica, pasoFisica, apunta, cuerpoVivo, avisoRegate } from './fisica.js';
 import { pickKick, kickPose, mirror, footTo, groundShift, floorFix, pickFall, fallPose, fallAir, slideUp, risePose, react, reactPose, gait, gaitLen, trick, TRICK, footwork, addFeet, plantLeg } from './moves.js';
 import * as THREE from '../../vendor/three.module.js';
@@ -159,7 +163,7 @@ export function initRender(cv, labels) {
   initCine({ renderer, env: () => envRT && envRT.texture, present: (s, c) => present(renderer, s, c, GFX !== 'baja'), buildFigure, animFig: (...x) => animFig(...x), botLook: (sd) => botLook(sd) });
 
   // porterías
-  const white = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.4 });
+  const white = paloM = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.4 });
   for (const side of [1, -1]) { const red = nets[side] = new Red(side); netMats[side] = [red.mat]; scene.add(palos(side, white), red.malla); }
 
   // balón
@@ -329,20 +333,22 @@ let prevCel = 0, prevCelT = 0;
 export function setPreviewAnim(anim, celeb) { prevCel = celeb | 0; prevCelT = celeb < 0 ? 0 : celeb === 18 || celeb === 22 ? 3.2 : 2.8; }
 export const CAM_NAMES = ['🎥 Cámara normal', '🛰️ Cámara aérea', '📺 Cámara TV', '🏃 Detrás de mi jugador', '⚽ Cámara clásica', '🎥 Cámara normal con zoom', '🎬 Cámara cercana'];
 // ===== HINCHADA: cabezas, banderas y bengalas (todo dentro del grupo del estadio, se borra con él) =====
-let crowdX = null, olaT = 0, hypeK = 0;
+let crowdX = null, olaT = 0, hypeK = 0, paloM = null;
 function buildCrowdExtras(v, spec) {
   crowdX = null; const base = v.crowdBase; if (!base || !base.length) return;
   const N = base.length, SK = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
-  const hc = (spec.home && spec.home.colors) || ['#e11d48', '#ffffff'], ac = (spec.away && spec.away.colors) || ['#2563eb', '#ffffff'];
-  const flags = []; const nF = Math.min(14, Math.floor(N / 25));
+  const hc = [...((spec.home && spec.home.colors) || ['#e11d48', '#ffffff'])], ac = (spec.away && spec.away.colors) || ['#2563eb', '#ffffff'];
+  const K = spec.look || null, fc = v.fans || hc; if (K && (K.p1 || K.p2)) { hc[0] = fc[0]; hc[1] = fc[1]; }
+  const flags = []; const nF = Math.min(K && K.band === 'pocas' ? 5 : K && K.band === 'muchas' ? 22 : 14, Math.floor(N / (K && K.band === 'muchas' ? 12 : 25))), pm = [];
   for (let k = 0; k < nF; k++) {
     const c = base[Math.floor((k + 0.5) * N / nF)], cs = k % 4 === 3 ? ac : hc;
     const tx = mkTex(64, 40, (x, w, h) => { x.fillStyle = cs[0]; x.fillRect(0, 0, w, h); x.fillStyle = cs[1] || '#fff'; x.fillRect(0, h * 0.36, w, h * 0.28); });
     const g = new THREE.PlaneGeometry(1.5, 0.95, 8, 1); g.translate(0.75, 0, 0);
     const fm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.9 })); fm.position.set(c[0], c[1] + 1.6, c[2]); fm.rotation.y = Math.atan2(c[0], c[2]) + Math.PI / 2; v.group.add(fm);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 4), new THREE.MeshStandardMaterial({ color: '#dddddd' })); pole.position.set(c[0], c[1] + 1.1, c[2]); v.group.add(pole);
+    pm.push(c);
     flags.push({ g, p0: g.attributes.position.array.slice(), ph: k * 1.7, fm });
   }
+  if (pm.length) { const po = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.025, 1.8, 4), new THREE.MeshStandardMaterial({ color: '#dddddd' }), pm.length), M = new THREE.Matrix4(); pm.forEach((c, i) => po.setMatrixAt(i, M.makeTranslation(c[0], c[1] + 1.1, c[2]))); po.frustumCulled = false; v.group.add(po); } // todos los palos en un solo dibujo
   const ft = mkTex(64, 64, (x) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, '#ff4400'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); });
   const fronts = base.filter((c) => Math.abs(c[2]) < WD + 6 && Math.abs(c[0]) < L).slice(0, 400);
   const flares = []; for (let k = 0; k < 8 && fronts.length; k++) { const c = fronts[Math.floor(Math.random() * fronts.length)]; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(c[0], c[1] + 1.3, c[2]); sp.scale.setScalar(1.6); sp.visible = false; v.group.add(sp); flares.push(sp); }
@@ -355,16 +361,16 @@ function crowdXFrame(t, dt, cheer) {
   for (const [i, s] of crowdX.flares.entries()) { s.visible = on; if (on) s.scale.setScalar(1.4 + Math.sin(t * 37 + i * 2) * 0.25 + Math.random() * 0.2); }
 }
 let nightG = null;
-function applyNight(on, e) {
+function applyNight(on, e, luz) {
   if (nightG) { scene.remove(nightG); nightG.traverse((o) => { if (o.geometry && !o.isSprite) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); nightG = null; }
   if (!on) return;
   nightG = new THREE.Group();
-  const poleM = new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.6 }), lampM = new THREE.MeshBasicMaterial({ color: '#fffbe6' });
+  const poleM = new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.6 }), lampM = new THREE.MeshBasicMaterial({ color: luz || '#fffbe6' });
   const glowT = mkTex(64, 64, (c, w, h) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.3, 'rgba(255,240,190,.55)'); g.addColorStop(1, 'rgba(255,240,190,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); });
   for (const [x, z] of [[-L - 6, -WD - 6], [L + 6, -WD - 6], [-L - 6, WD + 6], [L + 6, WD + 6]]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 26, 8), poleM); pole.position.set(x, 13, z); nightG.add(pole);
     const panel = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 0.4), lampM); panel.position.set(x, 26.5, z); panel.lookAt(0, 0, 0); nightG.add(panel);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(16, 16, 1); sp.position.set(x * 0.98, 26.5, z * 0.98); nightG.add(sp);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, color: luz || '#ffffff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.set(16, 16, 1); sp.position.set(x * 0.98, 26.5, z * 0.98); nightG.add(sp);
   }
   scene.add(nightG);
   const sky = new THREE.Color('#050913'); scene.background = sky; scene.fog = new THREE.Fog(sky, e.fog[0], e.fog[1]);
@@ -395,9 +401,10 @@ export function setVenue(spec) {
     scene.background = new THREE.Color(e.sky); scene.fog = new THREE.Fog(e.sky, e.fog[0], e.fog[1]);
     hemi.color.set(e.hemi[0]); hemi.groundColor.set(e.hemi[1]); hemi.intensity = e.hemi[2];
     sun.color.set(e.sun[0]); sun.intensity = e.sun[1]; sunOff = e.sunPos; sun.position.set(...e.sunPos);
-    try { applyNight(!!(spec && spec.night), e); } catch (er) { console.warn('noche', er); }
+    const K = v.look; { paloM.color.set(PALOS[K ? K.palo : 0]); for (const s of [1, -1]) nets[s].pinta(K && K.red, !!K && K.redD === 'franjas'); } // de visita vuelven a ser blancos
+    try { applyNight(!!(spec && spec.night), e, K && K.luz !== 'auto' ? LUCES[K.luz] || (spec.home && spec.home.colors[0]) : null); } catch (er) { console.warn('noche', er); }
     try { applyWeather((spec && spec.weather) || 'clear', e); } catch (er) { console.warn('clima', er); }
-    const night = !!(spec && spec.night) || ['grande', 'mundial', 'barrio', 'calle'].includes(v.type);
+    const night = esNocturna(K, v.type, spec && spec.night);
     try { setSky(scene.background && scene.background.isColor ? '#' + scene.background.getHexString() : e.sky, night); } catch (er) { console.warn('cielo', er); }
     if (scene.environment) { hemi.intensity *= night ? 0.75 : 0.55; sun.intensity *= night ? 1 : 0.9; } // el reflejo del cielo ya ilumina: no quemar los colores
     v.group.traverse((o) => { if (o.userData && o.userData.glow) { o.material.opacity = night ? 0.95 : 0.28; } });
@@ -498,7 +505,7 @@ function footTouch(f, p, st, at, t, dt, v) {
   let dx = toP.x - f.rx, dz = toP.z - f.rz; const d = Math.hypot(dx, dz) || 1, lz = -dx * s + dz * c; if (d > 1.95) { f.tw = 0; return; }
   if (!f.tF) f.tF = st === 2 || st === 24 || st === 18 ? (f.mir ? -1 : 1) : lz < -0.09 ? -1 : lz > 0.09 ? 1 : f.legL.rotation.z > f.legR.rotation.z ? -1 : 1; // el pie del lado de la pelota, o el que ya iba adelante
   const lun = (st === 2 ? clamp(d - 0.48, 0, 1) : clamp(d - 0.56, 0, 0.5)) * f.tw; glide(f, dt, dx / d * lun, -lun * 0.22, dz / d * lun, st === 2 ? 11 : 8);
-  toP.x -= dx / d * 0.17; toP.z -= dz / d * 0.17; toP.y -= 0.04; footTo(f, f.tF > 0, toP, Math.min(1, f.tw), footV);
+  toP.x -= dx / d * 0.17; toP.z -= dz / d * 0.17; toP.y -= 0.04; footTo(f, f.tF > 0, toP, Math.min(1, f.tw), footV); if (st === 2) (f.tG || (f.tG = new THREE.Vector3())).copy(toP);
 }
 // ninguna parte del cuerpo queda por debajo del pasto
 const lowV = new THREE.Vector3();
@@ -548,7 +555,7 @@ export function animFig(f, p, t, dt) {
     }
     if (f.animCode === 2 && (p.anim === 0 || p.anim === 1) && v > 0.6) { // la pierna con la que pateó baja y se vuelve el siguiente paso
       const D = clamp(0.64 - 0.042 * v, 0.3, 0.6), w0 = 2 * Math.PI * (D / 2 + 0.6 * (1 - D) + (f.mir ? 0.5 : 0)), th = ph * 1.3; ph = f.ph = (th + ((w0 - th) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / 1.3; }
-    f.prevAnim = f.animCode; f.animCode = p.anim; f.animT = 0; { const z = mezcla(f.prevAnim, p.anim); if (z) { startFade(f); f.fadeD = z; } else if (p.anim === 7) f.jfr = null; }
+    f.prevAnim = f.animCode; f.animCode = p.anim; f.animT = 0; { const z = mezcla(f.prevAnim, p.anim); f.une = f.prevAnim === 7 && p.anim === 10 ? 0.45 : z ? Math.max(0.12, z * 1.25) : 0; if (p.anim === 7) f.jfr = null; }
     // transición suave entre animaciones (más corta en golpes rápidos)
     if (p.anim === 8 || f.prevAnim === 8) { startFade(f); f.fadeD = 0.3; f.celT0 = 0; } f.blendDur = TRICK[p.anim] ? 0.13 : TRICK[f.prevAnim] ? 0.2 : [2, 9, 11, 15, 16, 19].includes(p.anim) ? 0.09 : p.anim === 7 || p.anim === 3 ? 0.14 : 0.24; f.offP = null; f.blendT = f.lastPose ? f.blendDur : 0; f.fromPose = f.lastPose ? f.lastPose.slice() : null;
   } else if (p.anim === 8 && f.celK !== p.celeb) { startFade(f); f.fadeD = 0.3; f.animT = 0; f.celT0 = 0; } // cambia de festejo
@@ -687,9 +694,9 @@ export function animFig(f, p, t, dt) {
     const s = f.sm && f.smN ? f.sm : (f.sm = { x: f.tilt.rotation.x, z: f.tilt.rotation.z }), kk = Math.min(1, dt * (tk ? 30 : 16)), id = v < 0.4 && st === 0 ? 1 : 0; f.smN = true;
     f.idl = ease1(f.idl, id, dt * 4); const sw = Math.sin(t * 0.7 + p.i * 2.1) * f.idl; f.tilt.position.z += sw * 0.035; f.tilt.rotation.x += sw * 0.02;
     s.x += (f.tilt.rotation.x - s.x) * kk; s.z += (f.tilt.rotation.z - s.z) * kk; f.tilt.rotation.x = s.x; f.tilt.rotation.z = s.z;
-    const w = st === 1 ? clamp((v - 0.5) / 1.5, 0, 0.85) : 1 - 0.7 * (rn ? f.wF || 0 : 0), fw = st === 12 ? null : footwork(f, p, BL, ph * 1.3, v, vf, t, dt, st === 22), dn = (fw && !(tk && st !== 24) ? fw.hy : 0) + (st === 13 ? 0.13 : st === 22 ? 0.08 : 0) + 0.06 * (f.wT || 0) + 0.012 * Math.sin(t * 1.9 + p.i) * f.idl + 0.1 * (f.landT || 0) / 0.18 + (tk ? tk.hy : 0);
+    const w = st === 1 ? clamp((v - 0.5) / 1.5, 0, 0.85) : 1 - 0.7 * (rn ? f.wF || 0 : 0), fw = st === 12 ? null : footwork(f, p, BL, f.vivo19 && f.fis ? faseVieja(f.fis, v) : ph * 1.3, v, vf, t, dt, st === 22), dn = (fw && !(tk && st !== 24) ? fw.hy : 0) + (st === 13 ? 0.13 : st === 22 ? 0.08 : 0) + 0.06 * (f.wT || 0) + 0.012 * Math.sin(t * 1.9 + p.i) * f.idl + 0.1 * (f.landT || 0) / 0.18 + (tk ? tk.hy : 0);
     const o = gait(ph * 1.3, f.gvx, f.gvz, gaitLen(v, wS, wB, f.run | 0), { rx: s.x, ry: f.tilt.rotation.y, rz: s.z, x: f.tilt.position.x, z: f.tilt.position.z }, f.legL, f.legR, dn, clamp((Math.abs(f.turnS || 0) - 0.6) / 2, 0, 1), fw && (!tk || st === 24) ? addFeet(tk, fw) : tk, anchor(f, dt)); if (fw && BL && BL.owner === p.i && (!tk || st === 24)) f.fwB = fw;
-    if (f.rc && fw) { const R = f.rc, q = R.w * (1 - 0.45 * clamp((v - 4) / 4, 0, 1)); aL = mx1(aL, R.aL, q); aR = mx1(aR, R.aR, q); eL = mx1(eL, R.e, q); eR = mx1(eR, R.e, q); f.armL.rotation.x = mx1(f.armL.rotation.x, R.oL, q); f.armR.rotation.x = mx1(f.armR.rotation.x, -R.oR, q); }
+    f.fwU = fw; if (f.rc && fw) { const R = f.rc, q = R.w * (1 - 0.45 * clamp((v - 4) / 4, 0, 1)); aL = mx1(aL, R.aL, q); aR = mx1(aR, R.aR, q); eL = mx1(eL, R.e, q); eR = mx1(eR, R.e, q); f.armL.rotation.x = mx1(f.armL.rotation.x, R.oL, q); f.armR.rotation.x = mx1(f.armR.rotation.x, -R.oR, q); }
     lL = mx1(lL, o.lL, w); lR = mx1(lR, o.lR, w); kL = mx1(kL, o.kL, w); kR = mx1(kR, o.kR, w); f.tilt.position.y = mx1(f.tilt.position.y, o.y, w); gL = o.xL * w; gR = o.xR * w; f.gw = w; f.gpL = o.pL; f.gpR = o.pR;
   } else { f.smN = false; f.fw = null; f.rc = null; }
   const pose = [lL, lR, aL, aR, f.tilt.rotation.x, f.tilt.rotation.y, f.tilt.rotation.z, f.tilt.position.x, f.tilt.position.y, f.tilt.position.z, f.armL.rotation.x, f.armR.rotation.x, kL, kR, eL, eR, gL, gR];
@@ -728,6 +735,7 @@ export function animFig(f, p, t, dt) {
     const pt = (f.rc ? f.rc.pit : 0) + (T ? T.fp || 0 : 0); if (pt) ((f.rc ? f.rc.k : T.s) < 0 ? f.legL : f.legR).shin.foot.rotation.z += pt;
   }
   if (st === 2 && f.kick) { if (f.mir) f.legL.rotation.y = -(f.kRy || 0); else f.legR.rotation.y = f.kRy || 0; if (f.legL.shin.foot) { const ft = (f.mir ? f.legL : f.legR).shin.foot; ft.rotation.z = f.kick === 5 || f.kick === 2 ? -0.55 : f.kick === 6 ? 0.1 : 0.12; } }
+  if (f.fis) f.fis.fwN = f.fwU; f.fwU = null;
   const FIS = cuerpo(f, p, t, dt, v, BL ? ballMesh.position : null, BL, TC.i === p.i ? t - TC.at : -1), RAG = st === 7 && FIS; f.vivo19 = FIS; if (FIS) f.ro = f.roT = 0; // movimientos y caídas de la 1.9.0
   if (BL && py < 0.3 && (st === 24 || st === 2 || st === 18)) { // el pie va de verdad al balón
     const bp = ballMesh.position, d = Math.hypot(bp.x - f.rx, bp.z - f.rz);
@@ -753,6 +761,8 @@ export function animFig(f, p, t, dt) {
     const kd = f.fest ? festKind(p.celeb | 0, f.fsT) : p.celeb | 0; if (f.fest && kd !== f.fsN) { startFade(f); f.fadeD = 0.3; f.fsN = kd; f.celT0 = at; }
     celebrate(f, kd, at, p.i, v, dt, p.co); f.lastPose = null; }
   if (f.jfr) { f.fadeT += dt; const k = f.fadeT / (f.fadeD || 0.3); if (k >= 1) f.jfr = null; else fade(f, k); }
+  suave(f, dt, f.une || 0, !(st === 2 && at < 0.14) && !(p.role === 'POR' && st !== 0 && st !== 13 && st !== 8) && st !== 9 && st !== 19, st === 7, f.une && (st === 2 || st === 1 || st === 25) ? 0.06 : f.une || 0, st === 10 || st === 7); f.une = 0;
+  if (st === 2 && at < 0.09 && f.tw > 0.02 && f.tG) footTo(f, f.tF > 0, f.tG, Math.min(1, f.tw) * (1 - EZ((at - 0.02) / 0.07)), footV); // en el golpe manda el balón, no la inercia
   grab(f);
 }
 
@@ -812,6 +822,23 @@ let prevMenu = false, prevNext = 0;
 // vista del editor: qué parte se mira, giro con el mouse y acercamiento
 export const PV = { focus: 'cuerpo', yaw: 0, zoom: 1, cy: 1, d: 4.4, move: 0 };
 export function setPreviewMove(kind) { PV.move = kind || 0; }
+// VISTA DEL ESTADIO para personalizarlo: gira alrededor de lo que se está cambiando. marco = lo que tapa el panel [derecha, abajo]
+export const vista = { yaw: 0, pitch: 0.4, zoom: 1 }; let VV = null;
+const MIRA = { cancha: [0, 0, 1, 58, 0.62, 0], vallas: [0, 1, -WD, 27, 0.3, 0.25], arcos: [L, 1.1, 0, 15, 0.3, -1.05], tribuna: [0, 4, -WD - 5, 46, 0.3, 0.3], hinchada: [0, 5, -WD - 7, 36, 0.3, 0], ambiente: [0, 7, -6, 66, 0.3, 0.35] }; // punto, distancia, altura y giro
+export function setVenueView(k, marco = [0, 0]) {
+  if (!k) { if (VV) { VV = null; camera.clearViewOffset(); camera.fov = 42; camera.updateProjectionMatrix(); } return; }
+  let M = MIRA[k] || null; if (M && venue && venue.sur && (k === 'tribuna' || k === 'hinchada')) M = [M[0], 1.6, -M[2] - 2, 27, 0.26, Math.PI + 0.25]; // la única tribuna está del lado de la cámara: se mira desde el otro
+  if (M && venue && venue.type === 'mundial' && k !== 'vallas' && k !== 'arcos' && k !== 'cancha') M = [M[0], 5, M[2], 29, 0.24, M[5]]; // bajo el techo
+  const nueva = !VV || VV.k !== k; if (nueva && M) { vista.zoom = 1; vista.pitch = M[4]; vista.yaw = M[5]; } VV = { ...(VV || { p: M ? [...M] : null, o: [...marco] }), k, M, marco }; if (M && !VV.p) VV.p = [...M];
+}
+function venueCam(dt) {
+  const f = Math.min(1, dt * 6); for (const i of [0, 1]) VV.o[i] += (VV.marco[i] - VV.o[i]) * f; const w = innerWidth, h = innerHeight, vfov = VV.M ? 42 : 2 * Math.atan(Math.tan(21 * Math.PI / 180) * 0.72 * (CEL ? 0.84 : 1)) * 57.2958;
+  if (camera.fov !== vfov) camera.fov = vfov; camera.setViewOffset(w, h, VV.o[0] / 2, VV.o[1] / 2, w, h);
+  if (!VV.M) { camera.position.set(0, 27, 30); camera.lookAt(0, 0, 1); return; }
+  vista.pitch = clamp(vista.pitch, 0.1, 1.35); vista.zoom = clamp(vista.zoom, 0.5, 1.6); const P = VV.p; for (let i = 0; i < 6; i++) P[i] += ((i === 4 ? vista.pitch : i === 5 ? vista.yaw : VV.M[i]) - P[i]) * f;
+  const util = Math.max(0.45, (w - VV.o[0]) / Math.max(1, h - VV.o[1])), c = Math.cos(P[4]); let d = P[3] * vista.zoom * clamp(1.35 / util, 1, 1.9); if (venue && venue.look && venue.look.ent !== 'auto') { const e = Math.hypot((P[0] + Math.sin(P[5]) * c * d) / (L + 32), (P[2] + Math.cos(P[5]) * c * d) / (WD + 32)); if (e > 1) d /= e; } // sin meterse dentro de los edificios
+  camera.position.set(P[0] + Math.sin(P[5]) * c * d, Math.max(1.2, P[1] + Math.sin(P[4]) * d), P[2] + Math.cos(P[5]) * c * d); camera.lookAt(P[0], P[1], P[2]);
+}
 export function setPreview(o, menu = false) {
   prevMenu = menu; prevNext = 0;
   if (preview) { disposeFig(preview); preview = null; }
@@ -853,6 +880,7 @@ export function draw(m, dt, t, me, opts = {}) {
     for (const b of blobs) b.visible = false; for (const r of rings) r.visible = false;
     ballMesh.visible = false; ballShadow.visible = false; trail.visible = false; if (ref) ref.root.visible = false;
     for (const l of labelEls) l.style.display = 'none';
+    if (VV) { venueCam(dt); present(renderer, scene, camera, GFX !== 'baja'); return; }
     if (preview) {
       const ry = prevMenu ? -Math.PI / 2 + 0.38 + Math.sin(t * 0.5) * 0.1 : -Math.PI / 2 + PV.yaw;
       if (prevMenu) { if (!prevNext) prevNext = t + 3; else if (t > prevNext) { prevNext = t + 9; prevCelT = 2.6; } }

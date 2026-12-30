@@ -1,5 +1,6 @@
 // DECISIONES DE CARRERA: entrevistas, escándalos, camiseta, patrocinios y la burla del DT rival.
 // Pura (sin DOM): el anfitrión la usa para armar la decisión, mandarla a todos y aplicar lo que se eligió.
+import { sanitizeSede, limpiaHave } from './sede.js';
 import { makeRng, clamp } from '../sim/const.js';
 
 // medidores del club (0..100): popularidad, moral del vestuario, relación con la directiva
@@ -118,6 +119,9 @@ export function homeVenue(c, stageVenue) {
   const lv = clamp(c.stadium | 0, 0, STADIUMS.length - 1);
   return lv > 0 && STADIUMS[lv] && (VENUE_RANK[STADIUMS[lv].type] ?? 0) > (VENUE_RANK[stageVenue] ?? 0) ? STADIUMS[lv].type : stageVenue;
 }
+// sedes que se pueden elegir como cancha propia: todas las que no superan lo que ya alcanzaron
+export function basesSede(c, stageVenue) { const r = Math.max(VENUE_RANK[stageVenue] ?? 0, VENUE_RANK[STADIUMS[clamp(c.stadium | 0, 0, STADIUMS.length - 1)].type] ?? 0); return Object.keys(VENUE_RANK).filter((k) => VENUE_RANK[k] <= r); }
+export function sedeTipo(c, stageVenue) { const b = c.sede && c.sede.base; return b && b !== 'auto' && basesSede(c, stageVenue).includes(b) ? b : homeVenue(c, stageVenue); }
 export function buyStadium(c) {
   const lv = clamp(c.stadium | 0, 0, STADIUMS.length - 1), nx = STADIUMS[lv + 1];
   if (!nx) return { ok: false, why: 'Ya tienen el mejor estadio' };
@@ -140,6 +144,7 @@ export function sanitizeExtras(o) {
   meters(o);
   o.streak = Number.isInteger(o.streak) && o.streak >= 0 ? Math.min(o.streak, 9999) : 0;
   o.stadium = Number.isInteger(o.stadium) ? clamp(o.stadium, 0, STADIUMS.length - 1) : 0;
+  o.sede = sanitizeSede(o.sede); o.sedeHave = limpiaHave(o.sedeHave);
   const g = o.gear && typeof o.gear === 'object' ? o.gear : {}; o.gear = {}; for (const x of GEAR) if (g[x.k] === true) o.gear[x.k] = true;
   const p = o.promise; o.promise = p && typeof p === 'object' && (p.type === null || ['win', 'winby2'].includes(p.type)) ? { type: p.type, who: String(p.who || '').slice(0, 20), taunt: !!p.taunt } : null;
   const s = o.sponsor; o.sponsor = s && typeof s === 'object' && ['win', 'winby2', 'nolose'].includes(s.need) && Number.isFinite(+s.pay) && Number.isFinite(+s.left)

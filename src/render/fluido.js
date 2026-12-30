@@ -10,8 +10,8 @@ export function fija(F, f, o, v, lat, esc, dt) {
   const A = F.an || (F.an = { I: pie0(), D: pie0(), rx: f.rx, rz: f.rz }), c = Math.cos(f.rf), s = Math.sin(f.rf); if (hypot(f.rx - A.rx, f.rz - A.rz) > 0.6) { A.I = pie0(); A.D = pie0(); } A.rx = f.rx; A.rz = f.rz; // lo cambiaron de sitio: empieza de nuevo
   const z = esc * paso(lat), du = 2 * min(0.42, 0.2 + 0.1 * v) * z / (stride(v) * z), quieto = v < 0.25;
   for (const [L, m] of LADOS) {
-    const q = A[L], u = ((F.ph + m) % 1) / du; if (F.plt && F.plt.L === L) { q.on = q.cx = q.cz = q.s = 0; continue; }
-    const wx = f.rx + o['fz' + L] * c + o['fx' + L] * s, wz = f.rz + o['fz' + L] * s - o['fx' + L] * c;
+    const q = A[L], u = ((F.ph + m) % 1) / du; const wx = f.rx + o['fz' + L] * c + o['fx' + L] * s, wz = f.rz + o['fz' + L] * s - o['fx' + L] * c;
+    if (F.plt && F.plt.L === L) { q.on = q.cx = q.cz = q.s = 0; if (F.plt.c) { q.on = 1; q.x = F.plt.x; q.z = F.plt.z; q.cx = q.x - wx; q.cz = q.z - wz; } continue; } // quiebre: después sigue desde ahí
     if (q.s > 0 && quieto) { q.s = min(1, q.s + dt / 0.26); const e = 1 - sm(0, 1, q.s); q.cx = q.sx * e; q.cz = q.sz * e; o['fy' + L] += 0.09 * sin(PI * q.s); o['fp' + L] += 0.35 * sin(PI * q.s); if (q.s >= 1) q.s = q.on = 0; }
     else if (u < 0.97 || quieto) {
       q.s = 0; if (!q.on) { q.on = 1; q.x = wx + q.cx; q.z = wz + q.cz; } q.cx = q.x - wx; q.cz = q.z - wz; const l = hypot(q.cx, q.cz);

@@ -15,6 +15,12 @@ export class Red {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setIndex(this.l.flatMap((q) => [q[0], q[1]]));
     this.mat = new THREE.LineBasicMaterial({ color: '#fff', transparent: true, opacity: 0.6 }); this.malla = new THREE.LineSegments(g, this.mat); this.malla.frustumCulled = false; for (let i = 0; i < 120; i++) this.paso(null, 0); g.attributes.position.needsUpdate = true; this.quieta = 9;
   }
+  // color de la red del club: lisa o a franjas
+  pinta(col, dib) {
+    const g = this.malla.geometry, n = this.p.length / 3, c = new Float32Array(n * 3), A = new THREE.Color(col || '#ffffff'), B = new THREE.Color('#ffffff'); if (dib && !col) A.set('#ffd62e');
+    for (let i = 0; i < n; i++) (dib && Math.floor((this.r[i * 3 + 2] + 20) / 0.9) % 2 ? B : A).toArray(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    const vc = !!(col || dib); if (this.mat.vertexColors !== vc) { this.mat.vertexColors = vc; this.mat.needsUpdate = true; } this.mat.opacity = vc ? 0.85 : 0.6;
+  }
   // b = balón que se ve, R = su radio, dt = segundos
   mueve(b, R, dt) {
     const d = this.sg * b.x - L, cerca = d > 0.02 && d < 3.4 && Math.abs(b.z) < GW + 1 && b.y < GHT + 0.9;

@@ -8,6 +8,9 @@ const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
 const cl = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (a, b, x) => { const k = cl((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, fr = (x) => x - Math.floor(x);
 const back = (k) => { k = cl(k, 0, 1) - 1; return 1 + 2.4 * k * k * k + 1.4 * k * k; }; // llega, se pasa un poquito y vuelve
 
+// la rodilla no llega de golpe al tope: en los últimos centímetros la pierna se estira cada vez más despacio
+export const blando = (d, m, s = 0.05) => (d > m - s ? m - s * Math.exp(-(d - m + s) / s) : d);
+
 // cadera: desplazamiento desde la postura de pie y giro
 function hips(f, x, y, z, rx = 0, ry = 0, rz = 0) {
   q0.setFromEuler(e0.set(rx, ry, rz, 'YXZ')); f.tilt.quaternion.copy(q0);
@@ -17,7 +20,7 @@ function hips(f, x, y, z, rx = 0, ry = 0, rz = 0) {
 function foot(f, s, x, y, z, pitch = 0, yaw = 0) {
   const leg = s < 0 ? f.legL : f.legR; q0.copy(f.tilt.quaternion).invert();
   v0.set(x, y + ANK, z).sub(f.tilt.position).applyQuaternion(q0); v0.x -= leg.position.x; v0.y -= leg.position.y; v0.z -= leg.position.z;
-  const D = cl(v0.length(), 0.22, L1 + L2 - 0.002), b = Math.hypot(v0.y, v0.z);
+  const D = cl(blando(v0.length(), L1 + L2 - 0.002), 0.22, L1 + L2 - 0.002), b = Math.hypot(v0.y, v0.z);
   const kn = PI - Math.acos(cl((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2), -1, 1)), of = Math.acos(cl((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1));
   leg.rotation.set(Math.atan2(-v0.z, -v0.y), 0, Math.atan2(v0.x, b) + of); leg.shin.rotation.set(0, 0, -kn);
   if (leg.shin.foot) { q1.copy(f.tilt.quaternion).multiply(leg.quaternion).multiply(leg.shin.quaternion).invert(); leg.shin.foot.quaternion.copy(q1).multiply(q2.setFromEuler(e0.set(0, yaw, pitch, 'YXZ'))); }
@@ -202,4 +205,6 @@ const list = (f) => f.jl || (f.jl = [f.tilt, f.chest, f.head, f.legL, f.legR, f.
 export function grab(f) { const J = list(f), s = f.jsn || (f.jsn = { q: J.map(() => new THREE.Quaternion()), p: new THREE.Vector3(), b: new THREE.Vector3(), y: 0 }); J.forEach((j, i) => s.q[i].copy(j.quaternion)); s.p.copy(f.tilt.position); s.b.copy(f.body.position); s.y = f.body.rotation.y; }
 const fa = new THREE.Vector3(), fb = new THREE.Vector3();
 export function fade(f, k) { const s = f.jfr; if (!s) return; const e = k * k * (3 - 2 * k); fa.set(0, 1, 0).applyQuaternion(s.q[0]).add(s.p); fb.set(0, 1, 0).applyQuaternion(f.tilt.quaternion).add(f.tilt.position); list(f).forEach((j, i) => { q0.copy(s.q[i]).slerp(j.quaternion, e); j.quaternion.copy(q0); }); f.tilt.position.copy(fa.lerp(fb, e)).sub(fb.set(0, 1, 0).applyQuaternion(f.tilt.quaternion)); /* gira alrededor de la cadera: así no atraviesa el pasto */ f.body.position.lerpVectors(s.b, f.body.position, e); let d = f.body.rotation.y - s.y; d = Math.atan2(Math.sin(d), Math.cos(d)); f.body.rotation.y = s.y + d * e; }
+const tope = (q, s) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); if (q.z * s < 0.012) { q.z = 0.012 * s; q.normalize(); } };
+export function rodillas(f) { if (f.legL.shin) { tope(f.legL.shin.quaternion, -1); tope(f.legR.shin.quaternion, -1); } if (f.armL.fore) { tope(f.armL.fore.quaternion, 1); tope(f.armR.fore.quaternion, 1); } }
 export function startFade(f) { if (!f.jsn) return; f.jfr = { q: f.jsn.q.map((q) => q.clone()), p: f.jsn.p.clone(), b: f.jsn.b.clone(), y: f.jsn.y }; f.fadeT = 0; }

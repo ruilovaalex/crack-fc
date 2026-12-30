@@ -1,6 +1,7 @@
 // Modo carrera: escalera de ligas, sorteo de rivales, resultados, XP, periódico y guardado.
 // Puro (sin DOM): el almacenamiento se inyecta (localStorage en el navegador, objeto en las pruebas).
 import { sanitizeExtras, settleAfterMatch } from './events.js';
+import { darPorEtapa } from './sede.js';
 import { fanWall } from './wall.js';
 import { addTrain, sanitizePlantel, growSquad } from './plantel.js';
 import { sanitizeBadge } from './crest.js';
@@ -473,6 +474,7 @@ export function recordResult(c, res) {
   } else if (outcome === 'failed') {
     startTour(c); // se repite el torneo con otro sorteo
   }
+  darPorEtapa(c);
   const next = nextFixture(c);
   const news = makeNews(c, { fx, res, win, draw, outcome, trophy, next, tabla, rival, money, revengeDone, rvBefore, season, settle, av });
   return { kind: outcome, fin: av && av.fin ? av.fin.k : null, win, draw, xpGain, money, trophy, news, next, season, revengeDone, settle };

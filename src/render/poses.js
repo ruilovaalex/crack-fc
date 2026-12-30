@@ -11,14 +11,14 @@ export const pose = (o) => ({ ...STAND, ...o });
 export const blend = (a, b, k) => { const r = {}; for (const q of KEYS) r[q] = a[q] + (b[q] - a[q]) * k; return r; };
 const both = (o) => { const r = {}; for (const [k, v] of Object.entries(o)) if (/^(sw|ab|el|fy|fz|fp)$/.test(k)) { r[k + 'I'] = v; r[k + 'D'] = v; } else r[k] = v; return pose(r); };
 
-export function locomotion(ph, vf, vs, T, face = 0, esc = 1) { // correr / caminar: vf hacia adelante, vs hacia el costado
-  const v = Math.hypot(vf, vs), k = sm(0.1, 0.7, v), idle = pose({ y: 0.955 + sin(T * 1.9) * 0.004, cp: 0.04 + sin(T * 1.9) * 0.015, hy: face });
+export function locomotion(ph, vf, vs, T, face = 0, esc = 1, vk = Math.hypot(vf, vs)) { // correr / caminar: vf hacia adelante, vs hacia el costado
+  const v = Math.hypot(vf, vs), k = sm(0.1, 0.7, vk), idle = pose({ y: 0.955 + sin(T * 1.9) * 0.004, cp: 0.04 + sin(T * 1.9) * 0.015, hy: face });
   if (k <= 0) return idle;
   const ux = vs / v, uz = vf / v, lat = Math.abs(ux), z = esc * paso(lat), a = min(0.42, 0.2 + 0.1 * v) * z, S = stride(v) * z, duty = 2 * a / S, run = sm(2.2, 5, v), r = pose({});
   for (const [L, s, o] of [['I', 1, 0], ['D', -1, 0.5]]) {
     const p = (ph + o) % 1; let d, y, tilt;
     if (p < duty) { const q = p / duty, off = sm(0.55, 1, q); d = mix(0.8 * a, -1.2 * a, q); y = 0.09 + 0.1 * off; tilt = mix(-0.18 * (1 - sm(0, 0.25, q)), 0.75, off); }
-    else { const q = (p - duty) / (1 - duty), e = q * q * (3 - 2 * q); d = mix(-1.2 * a, 0.8 * a, e) + 0.05 * run * uz * sin(PI * q) * q; y = 0.09 + 0.1 * (1 - q) * (1 - q) + sin(PI * Math.pow(q, 0.8)) * mix(0.09, 0.2 + 0.035 * v, run); tilt = mix(0.75 + 0.5 * run * sin(PI * q), -0.18, sm(0.2, 0.95, q)); }
+    else { const q = (p - duty) / (1 - duty), e = q * q * (3 - 2 * q), g = 2 * a * (1 - duty) / duty; d = mix(-1.2 * a, 0.8 * a, e) - g * (0.4 * q * (1 - q) * (1 - q) - 0.3 * q * q * (1 - q)) * mix(0.5, 1, run) + /* despega siguiendo el envión y baja ya yendo hacia atrás: la rodilla no pega el tirón */ 0.05 * run * uz * sin(PI * q) * q; y = 0.09 + 0.1 * (1 - q) * (1 - q) + sin(PI * Math.pow(q, 0.8)) * mix(0.09, 0.2 + 0.035 * v, run); tilt = mix(0.75 + 0.5 * run * sin(PI * q), -0.18, sm(0.2, 0.95, q)); }
     r['fx' + L] = s * (mix(0.11, 0.08, run) + 0.1 * lat) + d * ux; r['fz' + L] = d * uz; r['fy' + L] = y; r['fp' + L] = tilt * (uz >= -0.2 ? 1 : 0.4);
     const w = cos(2 * PI * (p - duty * 0.5)) ; // el brazo va contrario a su pierna
     r['sw' + L] = mix(0.05, 0.12, run) - w * -mix(0.35, 0.85, run) * (uz < 0 ? -0.5 : 1) * -1; r['ab' + L] = mix(0.14, 0.2, run); r['el' + L] = mix(0.4, 1.45, run) - w * 0.2 * run;
@@ -41,7 +41,7 @@ const SIT = both({ y: 0.15, z: -0.42, pi: -0.35, cp: 0.55, hp: 0.1, sw: -0.55, a
 const KNEEL = both({ y: 0.5, pi: 1.15, cp: 0.1, hp: -0.7, sw: 1.35, ab: 0.2, el: 0.15, fzI: -0.1, fzD: -0.5, fyD: 0.16, fpD: 0.9 });
 export function getup(u, prone) { // u: 0 tumbado → 1 de pie
   const K = prone ? [LIEP, KNEEL, SQUAT, STAND] : [LIE, SIT, SQUAT, STAND], t = [0.12, 0.45, 0.72, 1]; if (u <= t[0]) return K[0];
-  for (let i = 0; i < 3; i++) if (u <= t[i + 1]) return blend(K[i], K[i + 1], sm(t[i], t[i + 1], u)); return K[3];
+  for (let i = 0; i < 3; i++) if (u <= t[i + 1]) { const x = (u - t[i]) / (t[i + 1] - t[i]); return blend(K[i], K[i + 1], mix(x, sm(0, 1, x), i ? 0.3 : 0.6)); } return K[3]; // sigue de largo de una postura a la otra, sin pararse en cada una
 }
 // curva suave que pasa por puntos clave: kf(t, [[t0, v0], [t1, v1], ...])
 export function kf(t, K) { const n = K.length - 1; if (t <= K[0][0]) return K[0][1]; if (t >= K[n][0]) return K[n][1]; let i = 0; while (t > K[i + 1][0]) i++; const m = (j) => (j <= 0 || j >= n ? 0 : (K[j + 1][1] - K[j - 1][1]) / (K[j + 1][0] - K[j - 1][0])), h = K[i + 1][0] - K[i][0], u = (t - K[i][0]) / h, a = u * u, b = a * u; return (2 * b - 3 * a + 1) * K[i][1] + (b - 2 * a + u) * h * m(i) + (3 * a - 2 * b) * K[i + 1][1] + (b - a) * h * m(i + 1); }

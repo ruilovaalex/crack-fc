@@ -155,7 +155,7 @@ export function bystander(shirt, pants = '#2b3340', skin = '#c68642', sit = fals
 }
 const SKIN = ['#e3b48a', '#d09a68', '#c68642', '#a86b3c', '#7d4a28'], HAIR = ['#14100d', '#1f1610', '#2b1c12', '#3b2716', '#0f0f12', '#8b8b8b', '#6b4423'], CIV = ['#3b4a60', '#6b7078', '#a8a294', '#d8d4c8', '#2a2c31', '#5b4636', '#48583f', '#7c3b36', '#c9b27a', '#8fa3b5'], PANT = ['#26324a', '#1c2330', '#3a4a66', '#4a4238', '#22242a', '#6b6250', '#54657e'];
 // público: los más cercanos a la cancha llevan el modelo detallado y los de atrás el liviano
-export function makeCrowd(pts, rng, teamPal, edge, hd = 420, mid = 900) {
+export function makeCrowd(pts, rng, teamPal, edge, hd = 420, mid = 900, pat = null) {
   const U = { uT: { value: 0 }, uCheer: { value: 0 }, uHype: { value: 0 }, uOla: { value: -99 } }, near = pts.map((p) => Math.max(Math.abs(p[0]) - edge[0], Math.abs(p[2]) - edge[1]));
   const ix = pts.map((_, i) => i).sort((a, b) => near[a] - near[b]), md = hd + mid, A = ix.slice(0, hd).map((i) => pts[i]), B = ix.slice(hd, md).map((i) => pts[i]), C = ix.slice(md).map((i) => pts[i]);
   // por sectores: así la tarjeta gráfica solo dibuja la tribuna que se está viendo
@@ -163,11 +163,11 @@ export function makeCrowd(pts, rng, teamPal, edge, hd = 420, mid = 900) {
   for (const [L, geo] of [[A, standHD], [B, stand0], [C, standLo]]) {
     if (!L.length) continue; const S = Array.from({ length: SC }, () => []); for (const p of L) S[Math.min(SC - 1, Math.floor((Math.atan2(p[2] / edge[1] || 0, p[0] / edge[0] || 0) / (Math.PI * 2) + 0.5) * SC))].push(p);
     const base = {}, g = geo(); for (const k in g.attributes) base[k] = g.attributes[k].clone(); const bi = g.index.clone();
-    for (const s of S) if (s.length) m.add(crowdMesh(s, rng, teamPal, edge, U, base, share, bi));
+    for (const s of S) if (s.length) m.add(crowdMesh(s, rng, teamPal, edge, U, base, share, bi, pat));
   }
   let ch = 0; m.userData.tick = (t, dt, cheer, hype, ola) => { ch += ((cheer ? 1 : 0) - ch) * Math.min(1, dt * 5); U.uT.value = t % 1000; U.uCheer.value = ch; U.uHype.value = hype; U.uOla.value = ola; }; return m;
 }
-function crowdMesh(pts, rng, teamPal, edge, U, base, share, bi) {
+function crowdMesh(pts, rng, teamPal, edge, U, base, share, bi, pat) {
   const n = pts.length, ig = new THREE.InstancedBufferGeometry(); for (const k in base) ig.setAttribute(k, base[k]); ig.setIndex(bi);
   const S = new Float32Array(n * 3), S2 = new Float32Array(n * 3), SK = new Float32Array(n * 3), HR = new Float32Array(n * 3), PN = new Float32Array(n * 3), SD = new Float32Array(n * 4);
   const mat = share.mat || (share.mat = new THREE.MeshLambertMaterial({ color: '#ffffff' })), pick = (a) => a[Math.floor(rng() * a.length)];
@@ -212,7 +212,8 @@ function crowdMesh(pts, rng, teamPal, edge, U, base, share, bi) {
   pts.forEach((p, i) => {
     const ox = Math.abs(p[0]) - edge[0], oz = Math.abs(p[2]) - edge[1], ry = (p[3] ?? (oz > ox ? (p[2] > 0 ? Math.PI : 0) : (p[0] > 0 ? -Math.PI / 2 : Math.PI / 2))) + (rng() - 0.5) * 0.5, h = (rng() < 0.07 ? 0.72 : 0.9) + rng() * 0.13, w = 0.88 + rng() * 0.24;
     M.compose(po.set(p[0], p[1] - 0.42, p[2]), q.setFromAxisAngle(up, ry), sc.set(h * w, h, h * (w * 0.6 + 0.4))); m.setMatrixAt(i, M);
-    const team = rng() < 0.62, k = 0.72 + rng() * 0.3, a = team ? pick(teamPal) : pick(CIV); lin(mute(a, 0.85, 0.9)).multiplyScalar(k).toArray(S, i * 3); lin(mute(team ? teamPal[2] : pick(CIV), 0.85, 0.9)).multiplyScalar(k).toArray(S2, i * 3); lin(pick(SKIN)).multiplyScalar(0.9).toArray(SK, i * 3); lin(pick(HAIR)).toArray(HR, i * 3); lin(pick(PANT)).multiplyScalar(0.7 + rng() * 0.4).toArray(PN, i * 3); SD.set([rng() * 6.28, rng(), rng(), rng()], i * 4);
+    const team = rng() < 0.62, k = 0.72 + rng() * 0.3; let a = team ? pick(teamPal) : pick(CIV); if (pat && (team || i % 5)) a = pat(p[0], p[1], p[2]); // mosaico: casi todos llevan el color de su sector
+    lin(mute(a, 0.85, 0.9)).multiplyScalar(k).toArray(S, i * 3); lin(mute(team ? teamPal[2] : pick(CIV), 0.85, 0.9)).multiplyScalar(k).toArray(S2, i * 3); lin(pick(SKIN)).multiplyScalar(0.9).toArray(SK, i * 3); lin(pick(HAIR)).toArray(HR, i * 3); lin(pick(PANT)).multiplyScalar(0.7 + rng() * 0.4).toArray(PN, i * 3); SD.set([rng() * 6.28, rng(), rng(), rng()], i * 4);
   });
   for (const [k, a, z] of [['aS', S, 3], ['aS2', S2, 3], ['aK', SK, 3], ['aH', HR, 3], ['aP', PN, 3], ['aD', SD, 4]]) ig.setAttribute(k, new THREE.InstancedBufferAttribute(a, z));
   m.computeBoundingSphere(); m.boundingSphere.radius += 1.2; return m;

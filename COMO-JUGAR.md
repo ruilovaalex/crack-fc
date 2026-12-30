@@ -262,6 +262,20 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.11.0: tu estadio, mejor celular y jugadores más fluidos
+
+**Personaliza tu estadio.** En la sala, pestaña **Club** → **🎨 Personalizar estadio** (lo hace el dueño del club). El estadio se ve de fondo y cambia al momento: arrastra para girarlo y acerca con dos dedos o con la rueda.
+- **Cancha:** nombre, tipo, color y dibujo del pasto. **Vallas:** 4 frases tuyas con su dibujo, estilo y colores. **Arcos:** color de los postes y de la red.
+- **Tribuna:** asientos, tamaño, techo y luces. **Hinchada:** colores de la gente, tifo gigante, pancartas y banderas. **Ambiente:** hora, clima y alrededores.
+- Casi todo es gratis. Seis extras cuestan monedas una sola vez, o se regalan al llegar a cierta categoría: luces, estilos de vallas, tifo, alrededores, techo y tribuna amplia. Puedes probarlos antes de comprarlos.
+- Se ve en tus partidos **de local**, y tus amigos lo ven igual. También sale en **Partido rápido → Mi estadio**.
+
+**En el celular:** botones de tamaño y transparencia a tu gusto, palanca a la izquierda o a la derecha, correr siempre, vibración, y botón para instalar el juego como aplicación.
+
+**Animaciones:** los jugadores ya no saltan de una postura a otra: frenan, giran, reciben, se levantan y patean de corrido.
+
+**Arreglado:** en los goles el comentarista ya no grita "tarjeta roja".
+
 ### Versión 1.10.0: en el celular y rivales con personalidad
 - **Celular**: abre el mismo link en Chrome (Android) o Safari (iPhone) y gira el teléfono. Pulgar izquierdo = palanca (si la llevas lejos, corre). A la derecha: TIRO, PASE, REGATE, CORRER y PICA. Al defender cambian a QUITAR, BARRIDA y PRESIÓN. Mantener TIRO o PASE da más fuerza, igual que en el teclado.
 - Arriba a la derecha: pausa, cámara 🎥 y grito al DT 📣. Las opciones numeradas se tocan con el dedo.
