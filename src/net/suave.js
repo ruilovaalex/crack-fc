@@ -2,6 +2,7 @@
 // adelantados además lo que tarda la red (igual que la predicción con tu propio jugador). Al llegar la foto nueva no saltan:
 // la diferencia se reparte en unos cuadros. Solo cambia lo que se dibuja, nunca el partido.
 import { TUNE } from '../sim/tune.js';
+import { L, WD, GW, GD, GHT, clamp } from '../sim/const.js';
 export const ADE = { k: 1, max: 0.12, e: 9, eb: 14, calla: 0.15 }; // k: parte del viaje que se adelanta · e: rapidez con que se borra la diferencia · calla: sin noticias más que esto, se quedan quietos
 // RELOJ: cada foto trae la hora del anfitrión. La que menos tardó en los últimos segundos marca lo normal; lo que otra tarde de más se descuenta (así el internet disparejo no hace temblar a nadie). Devuelve ms de atraso.
 export const newReloj = () => ({ a: Infinity, b: Infinity, t: 0 });
@@ -14,7 +15,13 @@ const cuanto = (S, m, now, rtt) => (Math.min(ADE.calla, Math.max(0, (now - S.at)
 const va = (p) => !(p.anim === 14 || p.outT > 0);
 function balon(m, a) { // con dueño, el balón viaja con él; suelto, sigue su vuelo
   const b = m.ball, o = b.owner >= 0 ? m.P[b.owner] : null, vx = o ? o.vx : b.vx, vz = o ? o.vz : b.vz;
-  return [b.x + vx * a, o || b.y < 0.25 ? b.y : Math.max(0.2, b.y + b.vy * a - 9 * a * a), b.z + vz * a];
+  let x = b.x + vx * a, z = b.z + vz * a, y = o || b.y < 0.25 ? b.y : Math.max(0.2, b.y + b.vy * a - 9 * a * a); const ax = Math.abs(x), red = Math.abs(b.x) > L && Math.abs(b.z) < GW && b.y < GHT, az = Math.abs(z);
+  if (!o) { // el adelanto también choca: no se sale por la valla ni rompe la red
+    if (az > WD) z = Math.sign(z) * (WD - (az - WD) * 0.6);
+    if (ax > L) { const zc = b.z + vz * a * clamp((L - Math.abs(b.x)) / Math.max(0.01, ax - Math.abs(b.x)), 0, 1); // ¿por dónde cruza la línea?
+      if (red || (Math.abs(zc) < GW && y < GHT)) { y = Math.min(y, GHT - 0.1); x = Math.sign(x) * Math.min(ax, Math.max(Math.abs(b.x), L + GD * 0.6)); z = clamp(z, -GW + 0.2, GW - 0.2); } else x = Math.sign(x) * (L - (ax - L) * 0.62); }
+  }
+  return [x, y, z];
 }
 // justo después de aplicar la foto: anota la diferencia entre lo que se veía y lo que ahora toca ver
 export function suaveFoto(S, m, now, rtt = 0, me = -1, late = 0) {
@@ -24,7 +31,7 @@ export function suaveFoto(S, m, now, rtt = 0, me = -1, late = 0) {
     if (!S.ok || q.ex * q.ex + q.ez * q.ez > 6) q.ex = q.ez = q.ef = 0; // lo recolocaron: ahí sí salta
   });
   if (me >= 0 && m.ball.owner === me && S.mio) { S.ok = true; return; } // tu balón ya va parejo en tu PC: las fotos no lo mueven
-  const B = S.b, [x, y, z] = balon(m, a); B.ex = B.x + B.vx * d - x; B.ey = B.y - y; B.ez = B.z + B.vz * d - z; if (!S.ok || B.ex * B.ex + B.ez * B.ez > 9) B.ex = B.ey = B.ez = 0; S.ok = true;
+  const B = S.b, [x, y, z] = balon(m, a); B.ex = B.x + B.vx * d - x; B.ey = B.y - y; B.ez = B.z + B.vz * d - z; if (!S.ok || B.ex * B.ex + B.ez * B.ez > (m.ph === 'play' ? 49 : 9)) B.ex = B.ey = B.ez = 0; S.ok = true; // jugando nunca aparece en otro lado: llega rápido, pero se ve llegar
 }
 // en cada cuadro: coloca todo donde toca dibujarlo y devuelve la función que lo deja como estaba. me: tu jugador (ya lo adelanta la predicción)
 export function suaveCuadro(S, m, me, now, dt, rtt = 0) {
@@ -36,7 +43,9 @@ export function suaveCuadro(S, m, me, now, dt, rtt = 0) {
     if (i === me) { q.x = p.x; q.z = p.z; q.f = p.f; q.ex = q.ez = q.ef = q.vx = q.vz = 0; return; }
     const g = va(p) ? a : 0; q.ex *= k; q.ez *= k; q.ef *= kb; q.vx = g ? p.vx * rit : 0; q.vz = g ? p.vz * rit : 0; q.x = p.x += p.vx * g + q.ex; q.z = p.z += p.vz * g + q.ez; q.f = p.f += q.ef;
   });
-  if (mio && !S.mio) { B.ex = B.x - nx; B.ey = B.y - ny; B.ez = B.z - nz; if (B.ex * B.ex + B.ez * B.ez > 9) B.ex = B.ey = B.ez = 0; } S.mio = mio; // recién lo recibes: del que se veía al tuyo, sin salto
+  if (mio && !S.mio) { B.ex = B.x - nx; B.ey = B.y - ny; B.ez = B.z - nz; if (B.ex * B.ex + B.ez * B.ez > 9) B.ex = B.ey = B.ez = 0; }
+  else if (mio && m.ph === 'play') { const jx = nx - S.nx - B.vx * dt, jz = nz - S.nz - B.vz * dt, j = Math.hypot(jx, jz); if (j > 0.3 && j < 5) { B.ex -= jx; B.ez -= jz; } } // pasó de moverlo tu PC a moverlo el anfitrión (o al revés): también sin salto
+  S.nx = nx; S.nz = nz; S.mio = mio; // recién lo recibes: del que se veía al tuyo, sin salto
   B.ex *= kb; B.ey *= kb; B.ez *= kb; B.x = b.x = nx + B.ex; B.y = b.y = Math.max(Math.min(by, 0.2), ny + B.ey); B.z = b.z = nz + B.ez;
   return () => { m.P.forEach((p, i) => { p.x = sv[i * 3]; p.z = sv[i * 3 + 1]; p.f = sv[i * 3 + 2]; }); b.x = bx; b.y = by; b.z = bz; };
 }

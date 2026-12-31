@@ -262,6 +262,12 @@ Algunos partidos se juegan con **🌧️ lluvia** o **🌫️ neblina** (en la a
 - **Arqueros:** esperan a que salgan los rivales y ya no sacan por donde hay uno tapando el pase.
 - Todos los amigos necesitan la 1.9.4 para jugar juntos.
 
+### Versión 1.13.1: revisión completa y arreglos
+
+**Partido:** un penal pitado al final siempre se patea (el reloj lo espera). En el saque de arco el balón vuela a las manos del arquero en vez de aparecer ahí, y si había subido a atacar vuelve corriendo. Los bots llegan al balón antes de pegarle y ya no se quedan mirando un balón suelto si tú no vas por él.
+
+**Online:** el balón ya no salta de un lado a otro cuando el internet va mal ni atraviesa la red o la valla, y tu jugador no se sale de la cancha, no se desliza en los penales ni se adelanta al cargar un tiro. Salir de la sala con una votación abierta ya no puede tocar tu propio club, y dos personas no pueden entrar con el mismo perfil.
+
 ### Versión 1.13.0: penales nuevos, física de choques y online más parejo
 
 **Penales:** cámara fija detrás del pateador, carrera de verdad y un aro que muestra adónde va. ← → elige la esquina, mantén **Espacio** para darle altura y suelta para patear; si te pasas de fuerza, se va por arriba. De arquero, elige tu lado con ← → **antes** del tiro (Espacio = te quedas al centro).

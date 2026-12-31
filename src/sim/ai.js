@@ -44,7 +44,7 @@ function ranking(m, t) {
   const b = m.ball;
   const tx = b.x + b.vx * 0.3, tz = b.z + b.vz * 0.3;
   R.list = m.P.filter((q) => q.t === t && q.role !== 'POR' && q.stun <= 0)
-    .map((q) => ({ q, d: hyp(q.x - tx, q.z - tz) - (R.first === q.i ? 0.8 : 0) })) // el que ya iba sigue yendo
+    .map((q) => { let d = hyp(q.x - tx, q.z - tz); if (q.human && b.owner < 0) { const va = (q.vx * (tx - q.x) + q.vz * (tz - q.z)) / (d || 1); if (va > 1 || d < 1.5 || !(q.nova >= 0)) q.nova = m.elapsed; if (m.elapsed - q.nova > 0.6) d += 9; } else q.nova = m.elapsed; return { q, d: d - (R.first === q.i ? 0.8 : 0) }; }) // si el humano no va por el balón suelto, a los 0,75 s va un compañero // el que ya iba sigue yendo
     .sort((a, b2) => a.d - b2.d);
   R.tick = m.tick; R.first = R.list.length ? R.list[0].q.i : -1;
   return R.list;
@@ -138,7 +138,7 @@ function keeperThink(m, p, s) {
     const q = bestPass(m, p, s, true);
     if (q && q.score > -1 && !(b.hold && b.holdT < 2.2 && q.d > 18 && Q.k > 0.4)) p.intent = { k: 'pass', target: q.q.i, long: porAlto(m, p, q.q, q.d), c: 0.5 };
     else if (b.hold && b.holdT < 2.4) { p.in.x = p.in.z = 0; } // nadie libre: aguanta el balón y espera
-    else p.intent = { k: 'shot', c: 0.7, dir: Math.atan2(-p.z * 0.3, sg) };
+    else p.intent = { k: 'shot', c: 0.7, dir: despeja(m, p, sg) };
     return;
   }
   const carrier = b.owner >= 0 ? m.P[b.owner] : null, riv = carrier && carrier.t !== p.t;
@@ -321,19 +321,26 @@ function bestPass(m, p, s, keeper) {
     if (keeper && q.role === 'POR') continue;
     const dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz);
     if (d < 4 || d > 34) continue;
-    let open = 9, blocked = 0;
+    let open = 9, blocked = 0, tapa = false;
     for (const o of m.P) {
       if (o.t === p.t) continue;
       open = Math.min(open, hyp(o.x - q.x, o.z - q.z));
       const ox = o.x - p.x, oz = o.z - p.z, pr = (ox * dx + oz * dz) / (d * d);
-      if (pr > 0.05 && pr < 1) { const px = p.x + dx * pr - o.x, pz = p.z + dz * pr - o.z; const h = hyp(px, pz); if (h < 1.4) blocked++; if (keeper && h < 3 && pr * d < 14) blocked += 2; } // el arquero no saca por donde un rival puede cortarla
+      if (pr > 0.05 && pr < 1) { const px = p.x + dx * pr - o.x, pz = p.z + dz * pr - o.z; const h = hyp(px, pz); if (h < 1.4) blocked++; if (keeper && h < 3 && pr * d < 14) { blocked += 2; tapa = true; } } // el arquero no saca por donde un rival puede cortarla
     }
     const progress = sg * (q.x - p.x);
     const sty = styleOf(m, p.t), styB = sty === 'toque corto' ? (d > 16 ? -1.5 : 0.6) : sty === 'pelotazo' ? (d > 18 ? 1.6 : -0.3) : ctr ? progress * 0.16 : sty === 'contraataque' ? progress * 0.06 : 0;
     const score = styB + progress * 0.15 + Math.min(open, 6) * 0.4 - blocked * (d > 18 && !keeper ? 0.6 : 2) - d * 0.03 + (q.human ? 1.2 : 0) + (q.call > 0 ? 3 : 0) + (m.rng() - 0.5) * (1.2 - Math.min(1, s));
+    if (tapa && m.ball.hold) continue; // con el balón en las manos, nunca se lo tira al rival que espera en el borde
     if (!best || score > best.score) best = { q, score, d };
   }
   return best;
+}
+// despeje del arquero: hacia el frente, por el lado más lejos de los rivales que esperan cerca
+function despeja(m, p, sg) {
+  let mejor = 0, pt = -1e9;
+  for (let a = -1; a <= 1.01; a += 0.2) { const dx = Math.cos(a) * sg, dz = Math.sin(a); let lib = 6; for (const o of m.P) { if (o.t === p.t || o.outT > 0) continue; const ox = o.x - p.x, oz = o.z - p.z, al = ox * dx + oz * dz; if (al > 0 && al < 13) lib = Math.min(lib, Math.abs(ox * dz - oz * dx)); } const s = lib - Math.abs(a) * 1.2; if (s > pt) { pt = s; mejor = a; } }
+  return Math.atan2(Math.sin(mejor), Math.cos(mejor) * sg);
 }
 
 function withBall(m, p, s) {

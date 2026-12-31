@@ -9,7 +9,7 @@ export const PEND_KEY = 'crackfc.pend'; // en la PC de los amigos: resultado por
 export const RELAY_MAX = 2; // con 3 jugadores solo puede haber dos relevos seguidos
 export const relayRoom = (code, n) => code + 'relevo' + n;
 
-const SKIP = new Set(['cfg', 'hist', 'look', 'ev', 'dtl']);
+const SKIP = new Set(['cfg', 'hist', 'look', 'ev', 'dtl', 'dribO']);
 // los jugadores van en tabla (los nombres de los campos una sola vez): pesa la mitad
 const FALTA = '~', tabla = (P) => { const k = [...new Set(P.flatMap(Object.keys))]; return { k, v: P.map((p) => k.map((c) => (p[c] === undefined ? FALTA : p[c]))) }; };
 const lista = (T) => (Array.isArray(T) ? T : T.v.map((v) => { const p = {}; T.k.forEach((c, i) => { if (v[i] !== FALTA) p[c] = v[i]; }); return p; }));
@@ -35,7 +35,7 @@ export function cleanPack(p) {
   if (!p || typeof p !== 'object' || !p.res || typeof p.res !== 'object' || !p.code) return null;
   const R = p.res, L = p.last && typeof p.last === 'object' ? p.last : {}, col = (c) => (Array.isArray(c) && c.length >= 2 && c.every((x) => /^#[0-9a-f]{6}$/i.test(x)) ? c.slice(0, 2) : null);
   const list = (a, n) => (Array.isArray(a) ? a.slice(0, n) : []);
-  const res = { gf: int(R.gf, 0, 99), ga: int(R.ga, 0, 99), pens: two(R.pens, 60), recs: list(R.recs, 5).map(rec), bots: list(R.bots, 5).map(rec), mvpCtl: R.mvpCtl ? str(R.mvpCtl, 40) : null, mvpName: R.mvpName ? str(R.mvpName, 20) : null, scorers: list(R.scorers, 40).map((x) => str(x, 20)), dog: !!R.dog, refErr: int(R.refErr, 0, 50), wx: ['clear', 'rain', 'fog'].includes(R.wx) ? R.wx : null, night: !!R.night };
+  const res = { gf: int(R.gf, 0, 99), ga: int(R.ga, 0, 99), pens: two(R.pens, 60), recs: list(R.recs, 5).map(rec), bots: list(R.bots, 5).map(rec), mvpCtl: R.mvpCtl ? str(R.mvpCtl, 40) : null, mvpName: R.mvpName ? str(R.mvpName, 20) : null, scorers: list(R.scorers, 40).map((x) => str(x, 20)), dog: !!R.dog, refErr: int(R.refErr, 0, 50), wx: ['clear', 'rain', 'fog'].includes(R.wx) ? R.wx : null, night: !!R.night, casa: R.casa === true, tipo: R.tipo ? str(R.tipo, 20) : undefined };
   const last = { us: str(L.us, 40), them: str(L.them, 40), c0: col(L.c0), c1: col(L.c1), sc: [res.gf, res.ga], pens: res.pens, mvp: int(L.mvp, 0, 9), recs: list(L.recs, 10).map((r) => { const q = rec(r); return { name: q.name, t: q.t, h: r && r.h ? 1 : 0, k: r && r.k ? str(r.k, 40) : null, g: q.g, a: q.a, sh: q.sh, pc: q.pc, ps: q.ps, tk: q.tk, sv: q.sv }; }) };
   return { code: str(p.code, 20), no: int(p.no, 0, 1e6), seed: p.seed >>> 0, fl: !!p.fl, res, last };
 }

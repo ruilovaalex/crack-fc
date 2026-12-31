@@ -319,6 +319,7 @@ function hostCareer(direct, solo, code, noBusy) {
     onStatus: (s) => { G.lobby.status = '🟡 ' + s; renderLobby(); },
     onError: (s) => { G.lobby.status = '🔴 ' + s + ' (puedes jugar solo igual)'; renderLobby(); },
     onJoin: (key, prof) => {
+      if (key === G.profile.key) return { ok: false, why: 'Ese perfil ya está en la sala: usa otro jugador' };
       const p = newProfile(key, prof);
       const online = [...G.lobby.players.values()].filter((x) => x.online && x.key !== key).length;
       if (online >= 3) return { ok: false, why: 'La sala está llena (3 jugadores)' };
@@ -844,7 +845,7 @@ function becomeRelay(h, n) {
   Object.assign(h.h, hostBase(), {
     onOpen: null, onError: null, onStatus: null, onTaken: null,
     onJoin: (key, prof) => {
-      if (!G.m || G.screen !== 'match' || !G.m.P.some((p) => p.ctl === key)) return { ok: false, why: 'Este partido ya empezó' };
+      if (key === G.profile.key || !G.m || G.screen !== 'match' || !G.m.P.some((p) => p.ctl === key)) return { ok: false, why: 'Este partido ya empezó' };
       const p = newProfile(key, prof); G.lobby.players.set(key, { key, prof: p, online: true, ping: 0, fresh: true }); toast('👋 ' + p.name + ' volvió', -1);
       rejoinMatch(key); return { ok: true };
     },
@@ -1951,13 +1952,13 @@ function drawPause() {
     <div class="row"><button class="alt" id="pmVoice"></button><button class="alt solotecla" id="pmKeys">Cambiar controles</button><button class="alt solotactil" id="pmTac">Mis botones</button></div>
     <div class="muted" id="pmNet"></div>
     <button class="alt" id="pmOut">${mayPause() ? 'Salir al menú' : G.role === 'host' ? 'Terminar y salir al menú' : 'Dejar el partido'}</button></div>`;
-  const vt = () => { $('pmVoice').textContent = 'Comentarios: ' + (voiceOn() ? 'Sí' : 'No'); }; vt();
+  const vb = $('pmVoice'), vt = () => { vb.textContent = 'Comentarios: ' + (voiceOn() ? 'Sí' : 'No'); }; vt();
   netLine(); for (const b of el.querySelectorAll('[data-ps]')) b.onclick = () => { const s = +b.dataset.ps; if (G.role === 'guest') G.net && G.net.send({ t: 'pos', s }); else swapAsk(G.profile.key, s); closePause(); };
   for (const b of el.querySelectorAll('[data-dif]')) b.onclick = () => { if (G.role === 'host' && G.m) G.m.difQ = +b.dataset.dif; closePause(); };
   $('pmGo').onclick = closePause; $('pmOut').onclick = exitMatch;
-  $('pmVoice').onclick = () => { setVoiceOn(!voiceOn()); vt(); };
+  vb.onclick = () => { setVoiceOn(!voiceOn()); vt(); };
   $('pmTac').onclick = () => guiaTactil(); $('pmKeys').onclick = () => { G.pauseKeys = true; showKeys(); };
-  el.querySelectorAll('input').forEach((i) => { i.oninput = () => { audioInit(); setVol(i.dataset.k, i.value / 100); musicVol(); $('pv_' + i.dataset.k).textContent = i.value; }; i.onchange = () => { i.blur(); if (i.dataset.k === 'g') sfx('pase1', 0.8); if (i.dataset.k === 'v') say('ataja', 5, { cut: 1, gap: 0 }); }; });
+  el.querySelectorAll('input').forEach((i) => { i.oninput = () => { audioInit(); setVol(i.dataset.k, i.value / 100); musicVol(); i.nextElementSibling.textContent = i.value; }; i.onchange = () => { i.blur(); if (i.dataset.k === 'g') sfx('pase1', 0.8); if (i.dataset.k === 'v') say('ataja', 5, { cut: 1, gap: 0 }); }; });
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 function exitMatch() {
@@ -1989,7 +1990,7 @@ const teclaGlobal = (code, e, act) => {
   if (code === 'Enter' && G.news) { if (G.role === 'host') { const b = $('nGo'); if (b) b.click(); } else closeNews(); }
 };
 setKeyHandler(teclaGlobal);
-function leaveNet() { G.clubStore = null; if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
+function leaveNet() { if (G.vote) { clearInterval(G.vote.tm); G.vote = null; } G.clubStore = null; /* una votación abierta no puede comprar después, ya en tu propio club */ if (G.soloCareer) { G.soloCareer = false; G.career = null; G.flash = null; } G.relaying = null; G.relay = null; G.exitTo = null; if (G.net) { try { G.net.close(); } catch { /* */ } G.net = null; } G.guestLobby = null; }
 
 /* ================= bucle ================= */
 // Animación extra (cabeza que mira el balón, pasos que no patinan, pisada al frenar, patada con continuación) e interpolación del dibujo.
@@ -2070,6 +2071,7 @@ function simTick() {
             stAcc += 1 / 30; sigAcc += 1 / 30;
             const k = m.ph + '/' + m.half + '/' + m.sc.join('-') + '/' + (m.golden ? 1 : 0);
             if (G.net.count() && (stAcc >= 2 || k !== G.stKey)) { stAcc = 0; G.stKey = k; G.net.broadcast({ t: 'st', d: packMatch(m), sc: G.scorers }); } // copia completa para el relevo
+            if (m.ev.length) { const ex = m.ev.splice(0); for (const e of ex) handleEvent(e); G.netBuf.push(...ex); } // avisos que nacen fuera del partido (encebollado, táctica): antes se perdían
             m.ev = G.netBuf.slice(-120); G.netBuf = []; const sn = snapshot(m); sn.sd = (G.cfg.seed >>> 0) % 65536; sn.ht = Math.round(performance.now()); G.net.sendSnap(sn);
             if (sigAcc >= 1) { sigAcc = 0; sigHost(); }
           }

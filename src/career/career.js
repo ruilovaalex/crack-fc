@@ -133,11 +133,12 @@ export function playerStats(prof) {
 export function newProfile(key, data = {}) {
   return {
     key, name: sanitizeName(data.name), pos: ['POR', 'DEF', 'MED', 'DEL'].includes(data.pos) ? data.pos : 'MED',
-    style: STYLES[data.style] ? data.style : 'equilibrado', num: clamp(Math.round(+data.num || 10), 1, 99),
+    style: Object.hasOwn(STYLES, data.style) ? data.style : 'equilibrado', num: clamp(Math.round(+data.num || 10), 1, 99),
     look: sanitizeLook(data.look), xp: 0, lvl: 1, tot: { pj: 0, g: 0, a: 0, sv: 0, mvp: 0 },
   };
 }
-export function sanitizeLook(l = {}) {
+export function sanitizeLook(l) {
+  l = l && typeof l === 'object' ? l : {};
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
   const int = (v, a, b, d) => (Number.isFinite(+v) ? clamp(Math.round(+v), a, b) : d);
   return {
